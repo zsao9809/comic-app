@@ -1,0 +1,77 @@
+{
+  "result": "ok",
+  "response": "collection",
+  "limit": 4,
+  "offset": 0,
+  "total": 4,
+  "data": [
+    {
+      "id": "ch-57-1",
+      "type": "chapter",
+      "attributes": {
+        "title": "The first gate",
+        "volume": "10",
+        "chapter": "57.1",
+        "translatedLanguage": "zh",
+        "externalUrl": null,
+        "publishAt": "2026-01-01T00:00:00+00:00",
+        "readableAt": "2026-01-01T00:00:00+00:00",
+        "pages": 18,
+        "version": 1
+      },
+      "relationships": [
+        {"id": "group-1", "type": "scanlation_group", "attributes": {"name": "Example Group"}}
+      ]
+    },
+    {
+      "id": "ch-oneshot",
+      "type": "chapter",
+      "attributes": {
+        "title": "Oneshot",
+        "volume": null,
+        "chapter": null,
+        "translatedLanguage": "zh-hk",
+        "externalUrl": null,
+        "publishAt": "2025-06-01T10:00:00+00:00",
+        "readableAt": "2025-06-01T10:00:00+00:00",
+        "pages": 24,
+        "version": 2
+      },
+      "relationships": []
+    },
+    {
+      "id": "ch-external",
+      "type": "chapter",
+      "attributes": {
+        "title": "External only",
+        "volume": null,
+        "chapter": "62",
+        "translatedLanguage": "zh",
+        "externalUrl": "https://example.invalid/read",
+        "publishAt": "2025-07-01T10:00:00+00:00",
+        "readableAt": "2025-07-01T10:00:00+00:00",
+        "pages": 0,
+        "version": 1
+      },
+      "relationships": []
+    },
+    {
+      "id": "ch-57-2",
+      "type": "chapter",
+      "attributes": {
+        "title": null,
+        "volume": "10",
+        "chapter": "57.2",
+        "translatedLanguage": "zh",
+        "externalUrl": null,
+        "publishAt": "2026-01-02T00:00:00+00:00",
+        "readableAt": "2026-01-02T00:00:00+00:00",
+        "pages": 16,
+        "version": 1
+      },
+      "relationships": [
+        {"id": "group-2", "type": "scanlation_group", "attributes": {"name": "Second Group"}}
+      ]
+    }
+  ]
+}

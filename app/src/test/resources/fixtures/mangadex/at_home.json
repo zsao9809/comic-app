@@ -1,0 +1,9 @@
+{
+  "result": "ok",
+  "baseUrl": "https://cdn.example.invalid/temporary-token",
+  "chapter": {
+    "hash": "redactedhash",
+    "data": ["1-redacted.jpg", "2-redacted.png"],
+    "dataSaver": ["1-redacted-saver.jpg", "2-redacted-saver.png"]
+  }
+}

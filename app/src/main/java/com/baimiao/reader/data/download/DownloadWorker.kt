@@ -14,6 +14,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -61,7 +62,7 @@ class DownloadWorker(
             val pageFiles = mutableListOf<String>()
             var totalBytes = 0L
             pages.forEachIndexed { index, page ->
-                ensureActive()
+                currentCoroutineContext().ensureActive()
                 val (bytes, extension) = withContext(Dispatchers.IO) {
                     fetchBytes(page.imageUrl, container.okHttpClient)
                 }

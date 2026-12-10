@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +45,7 @@ fun ContinueReadingCard(
     modifier: Modifier = Modifier,
 ) {
     HeroSurface(
-        modifier = modifier,
+        modifier = modifier.testTag("continue_reading"),
         onClick = onClick,
     ) {
         HeroBody(
@@ -69,7 +70,7 @@ fun TodayPickCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    HeroSurface(modifier = modifier, onClick = onClick) {
+    HeroSurface(modifier = modifier.testTag("today_pick"), onClick = onClick) {
         HeroBody(
             coverUrl = manga.coverUrl,
             title = manga.title,

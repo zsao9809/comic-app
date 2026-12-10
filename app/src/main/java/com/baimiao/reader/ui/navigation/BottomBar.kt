@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -104,6 +105,7 @@ private fun BottomBarItem(
     )
     Column(
         modifier = modifier
+            .testTag("tab_${tab.name.lowercase()}")
             .selectable(
                 selected = selected,
                 onClick = onClick,

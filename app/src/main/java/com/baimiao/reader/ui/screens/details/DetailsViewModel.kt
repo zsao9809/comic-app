@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.baimiao.reader.core.model.Chapter
+import com.baimiao.reader.core.model.ChapterOrdering
 import com.baimiao.reader.core.model.ChapterReadState
 import com.baimiao.reader.core.model.DownloadItem
 import com.baimiao.reader.core.model.DownloadStatus
@@ -16,7 +17,6 @@ import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
-import java.math.BigDecimal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -70,6 +70,7 @@ class DetailsViewModel(
     val state: StateFlow<DetailsUiState> = _state.asStateFlow()
 
     private var loadedRawChapterOffset = 0
+    private var loadedRawChapters: List<Chapter> = emptyList()
 
     init {
         libraryRepository.observeIsFollowed(sourceId, mangaId)
@@ -140,10 +141,12 @@ class DetailsViewModel(
                 }
                 _state.update { it.copy(manga = manga, detailsLoading = false) }
                 loadedRawChapterOffset = chapterPage.items.size
-                val deduped = dedupe(chapterPage.items)
+                loadedRawChapters = ChapterOrdering.dedupe(chapterPage.items)
                 _state.update { current ->
-                    val sorted = sortChapters(deduped)
-                    val shown = if (current.chaptersDescending) sorted.asReversed() else sorted
+                    val shown = ChapterOrdering.sorted(
+                        loadedRawChapters,
+                        descending = current.chaptersDescending,
+                    )
                     current.copy(
                         chapters = shown,
                         chaptersLoading = false,
@@ -194,11 +197,13 @@ class DetailsViewModel(
                 } else {
                     loadedRawChapterOffset + page.items.size
                 }
-                val merged = if (reset) page.items else _state.value.chapters + page.items
-                val deduped = dedupe(merged)
+                val raw = if (reset) page.items else loadedRawChapters + page.items
+                loadedRawChapters = ChapterOrdering.dedupe(raw)
                 _state.update { current ->
-                    val sorted = sortChapters(deduped)
-                    val shown = if (current.chaptersDescending) sorted.asReversed() else sorted
+                    val shown = ChapterOrdering.sorted(
+                        loadedRawChapters,
+                        descending = current.chaptersDescending,
+                    )
                     current.copy(
                         chapters = shown,
                         chaptersLoading = false,
@@ -225,9 +230,10 @@ class DetailsViewModel(
 
     fun toggleSort() {
         _state.update { current ->
+            val descending = !current.chaptersDescending
             current.copy(
-                chaptersDescending = !current.chaptersDescending,
-                chapters = current.chapters.reversed(),
+                chaptersDescending = descending,
+                chapters = ChapterOrdering.sorted(loadedRawChapters, descending),
             )
         }
     }
@@ -286,45 +292,7 @@ class DetailsViewModel(
                 language = "zh",
             )
         }
-        val ascending = sortChapters(current.chapters)
+        val ascending = ChapterOrdering.sortedAscending(current.chapters)
         return ascending.firstOrNull { readStates[it.id]?.completed != true } ?: ascending.firstOrNull()
     }
-
-    private fun dedupe(chapters: List<Chapter>): List<Chapter> {
-        return chapters
-            .groupBy { chapter ->
-                val numberKey = chapter.number ?: chapter.title
-                "${chapter.volume.orEmpty()}|$numberKey"
-            }
-            .map { (_, options) ->
-                options.sortedWith(
-                    compareByDescending<Chapter> { it.language == "zh" }
-                        .thenByDescending { it.pageCount }
-                        .thenByDescending { it.publishedAt ?: 0L },
-                ).first()
-            }
-    }
-
-    private fun sortChapters(chapters: List<Chapter>): List<Chapter> =
-        chapters.sortedWith { first, second ->
-            compareNullableNumbers(first.number, second.number)
-                .takeIf { it != 0 }
-                ?: compareNullableNumbers(first.volume, second.volume)
-                    .takeIf { it != 0 }
-                    ?: ((first.publishedAt ?: 0L).compareTo(second.publishedAt ?: 0L))
-        }
-
-    private fun compareNullableNumbers(first: String?, second: String?): Int {
-        val firstNumber = first?.toBigDecimalOrNull()
-        val secondNumber = second?.toBigDecimalOrNull()
-        return when {
-            firstNumber != null && secondNumber != null -> firstNumber.compareTo(secondNumber)
-            firstNumber != null -> -1
-            secondNumber != null -> 1
-            else -> 0
-        }
-    }
-
-    private fun String.toBigDecimalOrNull(): BigDecimal? =
-        runCatching { BigDecimal(this) }.getOrNull()
 }

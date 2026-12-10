@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ fun MangaTile(
 ) {
     Column(
         modifier = modifier
+            .testTag("manga_${manga.id}")
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         MangaCover(

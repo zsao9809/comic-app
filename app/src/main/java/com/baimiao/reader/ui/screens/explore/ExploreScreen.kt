@@ -163,6 +163,7 @@ fun ExploreScreen(
             }
 
             if (state.hasSearched) {
+                val searchError = state.error
                 item(span = { GridItemSpan(maxLineSpan) }, key = "results-toolbar") {
                     ResultsToolbar(
                         query = state.activeQuery,
@@ -179,10 +180,10 @@ fun ExploreScreen(
                             InlineLoading(label = "正在寻找故事")
                         }
                     }
-                    state.error != null && state.results.isEmpty() -> {
+                    searchError != null && state.results.isEmpty() -> {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "search-error") {
                             ErrorState(
-                                message = state.error.toUserMessage(),
+                                message = searchError.toUserMessage(),
                                 onRetry = viewModel::retry,
                             )
                         }
@@ -213,10 +214,10 @@ fun ExploreScreen(
                                 showChapter = true,
                             )
                         }
-                        if (state.error != null) {
+                        if (searchError != null) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "load-more-error") {
                                 LoadMoreError(
-                                    message = state.error.toUserMessage(),
+                                    message = searchError.toUserMessage(),
                                     onRetry = viewModel::loadMore,
                                 )
                             }
@@ -250,9 +251,10 @@ fun ExploreScreen(
                         InlineLoading(label = "正在翻开榜单")
                     }
                 } else if (state.error != null && state.popular.isEmpty()) {
+                    val rankingError = state.error
                     item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-error") {
                         ErrorState(
-                            message = state.error.toUserMessage(),
+                            message = rankingError!!.toUserMessage(),
                             onRetry = viewModel::retry,
                         )
                     }

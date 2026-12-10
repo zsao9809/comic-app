@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.AppContainer
@@ -38,32 +40,34 @@ fun BaimiaoApp(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val currentSettings = settings
 
-    BaimiaoTheme(themeMode = currentSettings?.themeMode ?: ThemeMode.SYSTEM) {
-        if (currentSettings == null) {
-            LaunchGate()
-            return@BaimiaoTheme
-        }
-        Crossfade(
-            targetState = currentSettings.onboardingComplete,
-            animationSpec = tween(360),
-            label = "root-onboarding",
-        ) { complete ->
-            if (complete) {
-                MainNavigation(viewModelFactory = factory)
-            } else {
-                OnboardingScreen(
-                    initialThemeMode = currentSettings.themeMode,
-                    initialReaderMode = currentSettings.reader.mode,
-                    onThemeSelected = { mode ->
-                        scope.launch { container.settingsRepository.setThemeMode(mode) }
-                    },
-                    onReaderModeSelected = { mode ->
-                        scope.launch { container.settingsRepository.setReaderMode(mode) }
-                    },
-                    onFinish = {
-                        scope.launch { container.settingsRepository.setOnboardingComplete(true) }
-                    },
-                )
+    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+        BaimiaoTheme(themeMode = currentSettings?.themeMode ?: ThemeMode.SYSTEM) {
+            if (currentSettings == null) {
+                LaunchGate()
+                return@BaimiaoTheme
+            }
+            Crossfade(
+                targetState = currentSettings.onboardingComplete,
+                animationSpec = tween(360),
+                label = "root-onboarding",
+            ) { complete ->
+                if (complete) {
+                    MainNavigation(viewModelFactory = factory)
+                } else {
+                    OnboardingScreen(
+                        initialThemeMode = currentSettings.themeMode,
+                        initialReaderMode = currentSettings.reader.mode,
+                        onThemeSelected = { mode ->
+                            scope.launch { container.settingsRepository.setThemeMode(mode) }
+                        },
+                        onReaderModeSelected = { mode ->
+                            scope.launch { container.settingsRepository.setReaderMode(mode) }
+                        },
+                        onFinish = {
+                            scope.launch { container.settingsRepository.setOnboardingComplete(true) }
+                        },
+                    )
+                }
             }
         }
     }

@@ -556,7 +556,7 @@ private fun DetailsActions(
             },
             onClick = onRead,
             enabled = state.continueChapter != null,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).testTag("details_read"),
             leading = {
                 Icon(
                     imageVector = Icons.Outlined.PlayArrow,

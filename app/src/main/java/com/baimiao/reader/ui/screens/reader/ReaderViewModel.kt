@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.baimiao.reader.core.model.Chapter
+import com.baimiao.reader.core.model.ChapterOrdering
 import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.ImageFit
 import com.baimiao.reader.core.model.Manga
@@ -18,7 +19,6 @@ import com.baimiao.reader.data.repository.DownloadRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
-import java.math.BigDecimal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -232,7 +232,7 @@ class ReaderViewModel(
                             number = item.chapterNumber,
                             pageCount = item.pageCount,
                         )
-                    }.sortedWith(chapterComparator)
+                    }.let { ChapterOrdering.sortedAscending(it) }
                     val chapter = localChapters.firstOrNull { it.id == initialChapterId }
                         ?: Chapter(
                             sourceId = sourceId,
@@ -267,12 +267,10 @@ class ReaderViewModel(
                     return@launch
                 }
 
-                var metadataError: Exception? = null
                 val mangaResult = runCatching {
                     catalogRepository.manga(mangaId = mangaId, sourceId = sourceId)
-                }.onFailure { metadataError = it }
+                }
                 val chaptersResult = runCatching { loadAllChapters() }
-                    .onFailure { metadataError = it }
                 val manga = mangaResult.getOrNull() ?: Manga(
                     sourceId = sourceId,
                     id = mangaId,
@@ -348,39 +346,9 @@ class ReaderViewModel(
         return dedupeChapters(raw)
     }
 
-    private fun dedupeChapters(chapters: List<Chapter>): List<Chapter> = chapters
-        .groupBy { chapter -> "${chapter.volume.orEmpty()}|${chapter.number ?: chapter.title}" }
-        .map { (_, options) ->
-            options.sortedWith(
-                compareByDescending<Chapter> { it.language == "zh" }
-                    .thenByDescending { it.pageCount }
-                    .thenByDescending { it.publishedAt ?: 0L },
-            ).first()
-        }
-        .sortedWith(chapterComparator)
+    private fun dedupeChapters(chapters: List<Chapter>): List<Chapter> =
+        ChapterOrdering.dedupeAndSort(chapters)
 
     private fun sortChapters(chapters: List<Chapter>): List<Chapter> =
-        chapters.distinctBy { it.id }.sortedWith(chapterComparator)
-
-    private val chapterComparator = Comparator<Chapter> { first, second ->
-        compareNullableNumbers(first.number, second.number)
-            .takeIf { it != 0 }
-            ?: compareNullableNumbers(first.volume, second.volume)
-                .takeIf { it != 0 }
-                ?: ((first.publishedAt ?: 0L).compareTo(second.publishedAt ?: 0L))
-    }
-
-    private fun compareNullableNumbers(first: String?, second: String?): Int {
-        val firstNumber = first?.toBigDecimalOrNull()
-        val secondNumber = second?.toBigDecimalOrNull()
-        return when {
-            firstNumber != null && secondNumber != null -> firstNumber.compareTo(secondNumber)
-            firstNumber != null -> -1
-            secondNumber != null -> 1
-            else -> 0
-        }
-    }
-
-    private fun String.toBigDecimalOrNull(): BigDecimal? =
-        runCatching { BigDecimal(this) }.getOrNull()
+        ChapterOrdering.sortedAscending(chapters)
 }

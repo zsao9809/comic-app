@@ -1,0 +1,54 @@
+{
+  "result": "ok",
+  "response": "collection",
+  "limit": 2,
+  "offset": 0,
+  "total": 42,
+  "data": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "type": "manga",
+      "attributes": {
+        "title": {"ja-ro": "Tsuki no Yama"},
+        "altTitles": [{"zh": "山月记"}, {"en": "Mountain Moon"}],
+        "description": {
+          "en": "<p>A quiet story about <strong>mountains</strong>.<br>Second line.</p>"
+        },
+        "originalLanguage": "ja",
+        "lastVolume": "",
+        "lastChapter": "12",
+        "contentRating": "safe",
+        "status": "ongoing",
+        "year": 2026,
+        "tags": [
+          {"id": "tag-fantasy", "type": "tag", "attributes": {"name": {"en": "Fantasy"}, "description": {}, "group": "genre"}},
+          {"id": "tag-unknown", "type": "tag", "attributes": {"name": {"en": "Unmapped Feeling"}, "description": {}, "group": "theme"}}
+        ],
+        "availableTranslatedLanguages": ["zh", "zh-hk"],
+        "updatedAt": "2026-12-01T12:30:00+00:00"
+      },
+      "relationships": [
+        {"id": "cover-1", "type": "cover_art", "attributes": {"fileName": "cover-redacted.jpg"}},
+        {"id": "author-1", "type": "author", "attributes": {"name": "Shen Yan"}},
+        {"id": "artist-1", "type": "artist", "attributes": {"name": "Shen Yan"}}
+      ]
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "type": "manga",
+      "attributes": {
+        "title": {"en": "Paper City"},
+        "altTitles": [],
+        "description": {},
+        "originalLanguage": "zh",
+        "lastChapter": "",
+        "contentRating": "safe",
+        "status": "completed",
+        "year": null,
+        "tags": [],
+        "availableTranslatedLanguages": ["zh"]
+      },
+      "relationships": []
+    }
+  ]
+}

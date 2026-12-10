@@ -29,7 +29,7 @@ data class ProfileUiState(
 
 class ProfileViewModel(
     readingRepository: ReadingRepository,
-    downloadRepository: DownloadRepository,
+    private val downloadRepository: DownloadRepository,
     settingsRepository: SettingsRepository,
     sources: SourceRegistry,
 ) : ViewModel() {
