@@ -5,7 +5,7 @@ Target: stay below 0.5 GB of GitHub Actions artifact/cache storage.
 - All uploads use `retention-days: 1`; screenshots and test evidence are also 1 day.
 - Gradle caching is intentionally disabled (`cache-disabled: true`), so multi-GB Gradle caches are not retained.
 - Per successful `verify`: debug APK (~23 MB), androidTest APK (additional), schemas and reports.
-- Per QA: a compressed screenshot artifact (~4 MB) plus failure logs only when tests fail.
+- Per QA: a compressed screenshot artifact (~4–5 MB) plus failure logs only when tests fail.
 - `.github/workflows/cleanup.yml` runs daily and deletes artifacts/caches older than 24h.
 - For a burst of many `[shots]` runs, manually run **Storage cleanup** and check `du`-equivalent totals in the workflow log.
 

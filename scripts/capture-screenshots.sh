@@ -161,6 +161,16 @@ capture "11-profile-light.png" || true
 tap_id "profile_settings" || true
 wait_for_id "settings_screen" || true
 capture "12-settings-light.png" || true
+# Scroll the settings page to the new privacy/licenses row.
+"${ADB[@]}" shell input swipe 540 1850 540 920 320
+sleep 1
+tap_text "隐私与许可"
+wait_for_id "privacy_screen"
+wait_for_text "白描不需要账号"
+sleep 1
+capture "12b-privacy.png"
+"${ADB[@]}" shell input keyevent 4
+wait_for_id "settings_screen" || true
 "${ADB[@]}" shell input keyevent 4
 wait_for_id "profile_screen" || true
 tap_id "profile_history" || true
@@ -202,4 +212,4 @@ fi
 
 COUNT=$(find "$OUT_DIR" -maxdepth 1 -name '*.png' | wc -l)
 echo "Captured $COUNT screenshots"
-[ "$COUNT" -ge 15 ]
+[ "$COUNT" -eq 18 ]

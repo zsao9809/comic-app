@@ -428,7 +428,7 @@ private fun MangaHero(
                     alignment = Alignment.BottomCenter,
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(0.32f),
+                        .alpha(0.12f),
                 )
             }
             Box(

@@ -60,7 +60,7 @@
 ```
 
 - `verify`：单元 / Room / ViewModel 测试、Lint、debug APK、androidTest APK；失败报告保留 1 天
-- `android-qa`：API 30 Emulator 上运行 5 个 Compose 旅程测试，并截图 17 个浅色 / 深色 / 阅读器 / 设置 / Onboarding 场景；测试失败也会继续截图以便定位
+- `android-qa`：API 30 Emulator 上运行 5 个 Compose 旅程测试，并截图 18 个浅色 / 深色 / 阅读器 / 设置 / 隐私 / Onboarding 场景；测试失败也会继续截图以便定位
 - 截图与测试报告：Actions artifact（1 天）与 [docs/screenshots](docs/screenshots)
 - Release：仅在 `main` 上的手动 dispatch，且 `verify` 与 `android-qa` 均通过后发布技术预览
 - Storage cleanup：每日清理过期 artifact / cache；单次构建 artifact 采用 1 天保留，避免接近 0.5 GB 上限

@@ -17,7 +17,7 @@
 | Robolectric 文件/资源 | 9 | `DownloadStoreTest` 5、`DemoSourceTest` 4 | 下载路径消毒/扩展名/本地文件；演示源确定性与原创数据 |
 | ViewModel | 22 | Robolectric + fakes/内存 Room | Home、Explore、Library、History、Reader、Source |
 | Compose instrumentation | 5 | `BaimiaoUiTest`，AndroidJUnit4 | 演示源主链路、搜索筛选、设置/隐私、Onboarding、书架滚动 |
-| Emulator 截图 | 17 场景 | `scripts/capture-screenshots.sh` + adb | 非像素断言的视觉证据 |
+| Emulator 截图 | 18 场景 | `scripts/capture-screenshots.sh` + adb | 非像素断言的视觉证据 |
 
 说明：`app/src/test` 有 19 个 `.kt`，其中 4 个是 `testutil` 辅助类，不含 `@Test`；实际测试类是 15 个。
 
@@ -102,7 +102,7 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 - `cleanup.yml` 每天 03:17 UTC 删除超过 24 小时的 artifact 和 cache；0.5GB 是运营目标，不是平台保证（见 [CI_STORAGE.md](CI_STORAGE.md)）。
 - Gradle cache 显式关闭（`cache-disabled: true`）；不提交 `build/`、APK、AVD snapshot 或视频。
 
-## 4. 截图清单（17）
+## 4. 截图清单（18）
 
 `scripts/capture-screenshots.sh` 当前定义以下场景：
 
@@ -113,6 +113,7 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 07-library-light.png            08-details-light.png
 09-reader-light.png             10-reader-settings.png
 11-profile-light.png            12-settings-light.png
+12b-privacy.png
 13-history-light.png            14-downloads-light.png
 15-home-dark.png                16-details-dark.png
 17-reader-dark.png
@@ -121,7 +122,7 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 - 01–02 是首次安装的 Onboarding；03–14 是主流程/浅色或阅读器设置；15–17 是深色首页/详情/阅读器。
 - **没有**深色发现、书架、设置、下载、Onboarding 截图，也没有 RTL、横屏、平板、font scale 2.0 截图。
 - 截图输出到 CI 的 `screenshots/`（`.gitignore` 忽略）。仓库里的 `docs/screenshots/` 当前没有提交任何 PNG；截图不是基线对比测试，只是人工查看的证据。
-- 脚本最低只要求 15 张，所以少 1–2 个场景仍可能“通过”；每张 capture 后还有 `|| true`。不要把它当作 17 张都必然存在的保证。
+- 脚本现在要求恰好 18 张；任一张截取失败会让脚本以非零退出，但为了保留诊断证据，wrapper 仍会上传已得到的截图。固定文案断言仍只覆盖部分关键场景。
 
 ## 5. 当前未覆盖 / 已知空白
 
