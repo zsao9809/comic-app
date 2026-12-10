@@ -52,12 +52,14 @@ jobs:
           ./gradlew --no-daemon --stacktrace \
             :app:testDebugUnitTest \
             :app:lintDebug \
-            :app:assembleDebug
+            :app:assembleDebug \
+            :app:assembleDebugAndroidTest
 
       - name: APK checksum
         run: |
           ls -lh app/build/outputs/apk/debug/
           sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SHA256SUMS.txt
+          ls -lh app/build/outputs/apk/androidTest/debug/
           echo "APK_SIZE=$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)" >> "$GITHUB_ENV"
 
       - name: Upload debug APK (short retention)
@@ -67,6 +69,7 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/SHA256SUMS.txt
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
           compression-level: 6
           retention-days: 3
@@ -80,4 +83,54 @@ jobs:
             app/build/reports/
             app/build/test-results/
           if-no-files-found: ignore
+          retention-days: 2
+
+  android-qa:
+    name: Emulator tests & screenshots
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download instrumentable APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: baimiao-debug-apk
+          path: apk
+
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run connected tests and capture screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: >-
+            -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: |
+            set -e
+            bash scripts/run-instrumented-tests.sh apk/app-debug.apk apk/app-debug-androidTest.apk screenshots
+            bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
+
+      - name: Upload visual QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baimiao-visual-qa-${{ github.run_id }}
+          path: |
+            screenshots/
+          if-no-files-found: warn
+          compression-level: 6
           retention-days: 2

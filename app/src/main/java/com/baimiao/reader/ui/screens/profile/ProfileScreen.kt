@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -90,6 +91,7 @@ fun ProfileScreen(
             icon = Icons.Outlined.History,
             label = "阅读记录",
             value = "最近翻阅",
+            tag = "profile_history",
             onClick = onHistory,
         )
         Hairline(modifier = Modifier.padding(start = 32.dp))
@@ -101,6 +103,7 @@ fun ProfileScreen(
             } else {
                 "离线阅读"
             },
+            tag = "profile_downloads",
             onClick = onDownloads,
         )
         Hairline(modifier = Modifier.padding(start = 32.dp))
@@ -108,6 +111,7 @@ fun ProfileScreen(
             icon = Icons.Outlined.Settings,
             label = "阅读与外观",
             value = "翻页、亮度与主题",
+            tag = "profile_settings",
             onClick = onSettings,
         )
 
@@ -117,6 +121,7 @@ fun ProfileScreen(
             icon = Icons.Outlined.Book,
             label = "内容源",
             value = state.sourceName,
+            tag = "profile_source",
             onClick = onSource,
         )
         Hairline(modifier = Modifier.padding(start = 32.dp))
@@ -124,6 +129,7 @@ fun ProfileScreen(
             icon = Icons.Outlined.Info,
             label = "关于白描",
             value = "版本 ${BuildConfig.VERSION_NAME.removeSuffix("-debug")}",
+            tag = "profile_about",
             onClick = onAbout,
         )
 
@@ -259,11 +265,13 @@ private fun ProfileRow(
     icon: ImageVector,
     label: String,
     value: String? = null,
+    tag: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .let { if (tag != null) it.testTag(tag) else it }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,

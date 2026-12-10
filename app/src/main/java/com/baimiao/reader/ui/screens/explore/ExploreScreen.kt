@@ -502,6 +502,7 @@ private fun ResultsToolbar(
             }
             Row(
                 modifier = Modifier
+                    .testTag("filter_button")
                     .clip(RoundedCornerShape(3.dp))
                     .border(0.8.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(3.dp))
                     .clickable(role = Role.Button, onClick = onFilter)
@@ -561,6 +562,7 @@ private fun QuickTagRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
                     modifier = Modifier
+                        .testTag("tag_${tag.id}")
                         .clip(RoundedCornerShape(3.dp))
                         .background(
                             if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paperRaised,
