@@ -288,6 +288,13 @@ fun ExploreScreen(
                             onRetry = viewModel::retry,
                         )
                     }
+                } else if (state.popular.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-empty") {
+                        EmptyState(
+                            title = "内容源正在休息",
+                            body = "暂时没有可以展示的中文作品。稍后回来，或换一个内容源。",
+                        )
+                    }
                 } else {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "ranking") {
                         Column {

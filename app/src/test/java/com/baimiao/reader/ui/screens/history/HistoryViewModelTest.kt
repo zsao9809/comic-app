@@ -1,0 +1,78 @@
+package com.baimiao.reader.ui.screens.history
+
+import com.baimiao.reader.testutil.MainDispatcherRule
+import com.baimiao.reader.testutil.TestGraph
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.rules.Timeout
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class HistoryViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @get:Rule
+    val timeout: Timeout = Timeout.seconds(30)
+
+    private lateinit var graph: TestGraph
+
+    @Before
+    fun setUp() {
+        graph = TestGraph()
+    }
+
+    @After
+    fun tearDown() {
+        graph.close()
+    }
+
+    @Test
+    fun `history view model exposes and clears read history`() = runBlocking {
+        val manga = graph.source.mangaList.first()
+        val chapter = graph.source.chapterList.first()
+        graph.readingRepository.saveProgress(manga, chapter, pageIndex = 1, pageCount = 3)
+        val viewModel = HistoryViewModel(graph.readingRepository, graph.time)
+
+        val loaded = withTimeout(5_000) {
+            viewModel.state.first { !it.isLoading && it.items.isNotEmpty() }
+        }
+        assertEquals(manga.title, loaded.items.single().manga.title)
+        assertEquals(chapter.id, loaded.items.single().chapter.id)
+
+        viewModel.clearHistory()
+        val cleared = withTimeout(5_000) {
+            viewModel.state.first { it.items.isEmpty() && !it.isLoading }
+        }
+        assertTrue(cleared.items.isEmpty())
+    }
+
+    @Test
+    fun `removing a history item preserves chapter progress`() = runBlocking {
+        val manga = graph.source.mangaList.first()
+        val chapter = graph.source.chapterList.first()
+        graph.readingRepository.saveProgress(manga, chapter, pageIndex = 2, pageCount = 3)
+        val viewModel = HistoryViewModel(graph.readingRepository, graph.time)
+        val loaded = withTimeout(5_000) {
+            viewModel.state.first { it.items.isNotEmpty() }
+        }
+
+        viewModel.removeItem(loaded.items.single())
+
+        withTimeout(5_000) { viewModel.state.first { it.items.isEmpty() && !it.isLoading } }
+        assertTrue(
+            graph.database.chapterProgressDao()
+                .find("fake", chapter.id)!!.completed,
+        )
+    }
+}

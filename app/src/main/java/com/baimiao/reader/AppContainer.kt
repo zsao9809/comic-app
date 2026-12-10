@@ -17,6 +17,7 @@ import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
 import com.baimiao.reader.data.source.SourceRegistry
+import com.baimiao.reader.data.source.mangadex.ApiRateLimiter
 import com.baimiao.reader.data.source.mangadex.MangaDexApiFactory
 import com.baimiao.reader.data.source.mangadex.MangaDexSource
 import com.baimiao.reader.demo.DemoSeeder
@@ -30,7 +31,7 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val time: TimeProvider = TimeProvider.System
 
-    val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+    private val baseOkHttpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
@@ -47,11 +48,17 @@ class AppContainer(context: Context) {
         }
         .build()
 
+    val okHttpClient: OkHttpClient = baseOkHttpClient
+
+    private val apiOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
+        .addInterceptor(ApiRateLimiter())
+        .build()
+
     val database: BaimiaoDatabase = BaimiaoDatabase.build(appContext)
     val networkMonitor: NetworkMonitor = NetworkMonitor(appContext)
 
     private val mangaDexSource = MangaDexSource(
-        api = MangaDexApiFactory.create(okHttpClient),
+        api = MangaDexApiFactory.create(apiOkHttpClient),
     )
 
     private val demoSource: DemoSource? = if (BuildConfig.DEBUG) {

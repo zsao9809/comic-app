@@ -71,6 +71,13 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+tasks.withType<Test>().configureEach {
+    timeout.set(java.time.Duration.ofMinutes(8))
+    testLogging {
+        events("failed", "skipped")
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

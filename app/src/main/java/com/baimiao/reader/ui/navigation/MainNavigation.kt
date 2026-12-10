@@ -6,13 +6,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -97,50 +101,58 @@ fun MainNavigation(
             ) {
                 composable(Destinations.HOME) {
                     val vm: HomeViewModel = viewModel(factory = viewModelFactory)
-                    HomeScreen(
-                        viewModel = vm,
-                        onOpenManga = { sourceId, mangaId ->
-                            navController.navigate(Destinations.details(sourceId, mangaId))
-                        },
-                        onContinueReading = { sourceId, mangaId, chapterId ->
-                            navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
-                        },
-                        onOpenExplore = { navController.navigate(Destinations.EXPLORE) },
-                        onOpenLibrary = { navController.navigate(Destinations.LIBRARY) },
-                    )
+                    ResponsiveTopLevel {
+                        HomeScreen(
+                            viewModel = vm,
+                            onOpenManga = { sourceId, mangaId ->
+                                navController.navigate(Destinations.details(sourceId, mangaId))
+                            },
+                            onContinueReading = { sourceId, mangaId, chapterId ->
+                                navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
+                            },
+                            onOpenExplore = { navController.navigate(Destinations.EXPLORE) },
+                            onOpenLibrary = { navController.navigate(Destinations.LIBRARY) },
+                        )
+                    }
                 }
                 composable(Destinations.EXPLORE) {
                     val vm: ExploreViewModel = viewModel(factory = viewModelFactory)
-                    ExploreScreen(
-                        viewModel = vm,
-                        onOpenManga = { sourceId, mangaId ->
-                            navController.navigate(Destinations.details(sourceId, mangaId))
-                        },
-                    )
+                    ResponsiveTopLevel {
+                        ExploreScreen(
+                            viewModel = vm,
+                            onOpenManga = { sourceId, mangaId ->
+                                navController.navigate(Destinations.details(sourceId, mangaId))
+                            },
+                        )
+                    }
                 }
                 composable(Destinations.LIBRARY) {
                     val vm: LibraryViewModel = viewModel(factory = viewModelFactory)
-                    LibraryScreen(
-                        viewModel = vm,
-                        onOpenManga = { sourceId, mangaId ->
-                            navController.navigate(Destinations.details(sourceId, mangaId))
-                        },
-                        onContinue = { sourceId, mangaId, chapterId ->
-                            navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
-                        },
-                        onDiscover = { navController.navigate(Destinations.EXPLORE) },
-                    )
+                    ResponsiveTopLevel {
+                        LibraryScreen(
+                            viewModel = vm,
+                            onOpenManga = { sourceId, mangaId ->
+                                navController.navigate(Destinations.details(sourceId, mangaId))
+                            },
+                            onContinue = { sourceId, mangaId, chapterId ->
+                                navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
+                            },
+                            onDiscover = { navController.navigate(Destinations.EXPLORE) },
+                        )
+                    }
                 }
                 composable(Destinations.PROFILE) {
                     val vm: ProfileViewModel = viewModel(factory = viewModelFactory)
-                    ProfileScreen(
-                        viewModel = vm,
-                        onDownloads = { navController.navigate(Destinations.DOWNLOADS) },
-                        onHistory = { navController.navigate(Destinations.HISTORY) },
-                        onSettings = { navController.navigate(Destinations.SETTINGS) },
-                        onSource = { navController.navigate(Destinations.SOURCE_INFO) },
-                        onAbout = { navController.navigate(Destinations.ABOUT) },
-                    )
+                    ResponsiveTopLevel {
+                        ProfileScreen(
+                            viewModel = vm,
+                            onDownloads = { navController.navigate(Destinations.DOWNLOADS) },
+                            onHistory = { navController.navigate(Destinations.HISTORY) },
+                            onSettings = { navController.navigate(Destinations.SETTINGS) },
+                            onSource = { navController.navigate(Destinations.SOURCE_INFO) },
+                            onAbout = { navController.navigate(Destinations.ABOUT) },
+                        )
+                    }
                 }
                 composable(
                     route = Destinations.DETAILS,
@@ -236,6 +248,26 @@ fun MainNavigation(
                     AboutScreen(onBack = { navController.popBackStack() })
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun ResponsiveTopLevel(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BaimiaoTheme.colors.paper),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = 760.dp)
+                .fillMaxSize(),
+        ) {
+            content()
         }
     }
 }

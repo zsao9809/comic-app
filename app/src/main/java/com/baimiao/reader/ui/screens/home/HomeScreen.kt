@@ -198,6 +198,15 @@ fun HomeScreen(
                         modifier = Modifier.padding(top = 36.dp),
                     )
                 }
+            } else if (!state.isLoading && state.sections.isEmpty()) {
+                item(key = "empty-catalog") {
+                    com.baimiao.reader.ui.components.EmptyState(
+                        title = "今天还没有更新",
+                        body = "内容源暂时没有新的中文作品。稍后再来，或去发现页换一组筛选条件。",
+                        actionLabel = "去发现",
+                        onAction = onOpenExplore,
+                    )
+                }
             }
 
             item(key = "footer") {
