@@ -169,7 +169,7 @@ capture "12-settings-light.png" || true
 sleep 1
 tap_text "隐私与许可"
 wait_for_id "privacy_screen"
-wait_for_text "白描不需要账号"
+wait_for_text "留在本机"
 sleep 1
 capture "12b-privacy.png"
 "${ADB[@]}" shell input keyevent 4
