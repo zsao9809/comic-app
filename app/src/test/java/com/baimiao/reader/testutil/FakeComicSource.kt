@@ -22,6 +22,9 @@ class FakeComicSource : ComicSource {
 
     @Volatile
     var failure: SourceException? = null
+
+    @Volatile
+    var failPagesOnce: SourceException? = null
     var popularCalls = 0
     var latestCalls = 0
     var searchCalls = 0
@@ -99,6 +102,10 @@ class FakeComicSource : ComicSource {
     }
 
     override suspend fun pages(chapterId: String, dataSaver: Boolean): List<ComicPage> {
+        failPagesOnce?.let { error ->
+            failPagesOnce = null
+            throw error
+        }
         throwIfNeeded()
         return listOf(
             ComicPage(0, "https://example.invalid/1.jpg"),

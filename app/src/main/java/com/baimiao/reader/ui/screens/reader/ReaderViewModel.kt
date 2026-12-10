@@ -43,6 +43,7 @@ data class ReaderUiState(
     val chapterIndex: Int = -1,
     val isLoading: Boolean = true,
     val isChapterLoading: Boolean = false,
+    val isRefreshingPages: Boolean = false,
     val isLocal: Boolean = false,
     val error: SourceException? = null,
     val readerSettings: ReaderSettings = ReaderSettings(),
@@ -57,7 +58,7 @@ data class ReaderUiState(
 }
 
 class ReaderViewModel(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val catalogRepository: CatalogRepository,
     private val readingRepository: ReadingRepository,
     private val downloadRepository: DownloadReader,
@@ -67,8 +68,10 @@ class ReaderViewModel(
         ?: error("Missing sourceId")
     private val mangaId: String = savedStateHandle[Destinations.ARG_MANGA_ID]
         ?: error("Missing mangaId")
-    private val initialChapterId: String = savedStateHandle[Destinations.ARG_CHAPTER_ID]
+    private val routeChapterId: String = savedStateHandle[Destinations.ARG_CHAPTER_ID]
         ?: error("Missing chapterId")
+    private var initialChapterId: String =
+        savedStateHandle[KEY_CURRENT_CHAPTER] ?: routeChapterId
 
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
@@ -108,7 +111,9 @@ class ReaderViewModel(
         val requestId = ++chapterRequestId
         pendingChapterId = chapterId
         chapterJob = viewModelScope.launch {
-            _state.update { it.copy(isChapterLoading = true, error = null) }
+            _state.update {
+                it.copy(isChapterLoading = true, isRefreshingPages = false, error = null)
+            }
             try {
                 val local = downloadRepository.localPages(sourceId, chapterId)
                 val pages = if (local.isNotEmpty()) {
@@ -162,6 +167,8 @@ class ReaderViewModel(
                     )
                 }
                 pendingChapterId = null
+                initialChapterId = chapterId
+                savedStateHandle[KEY_CURRENT_CHAPTER] = chapterId
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -196,9 +203,13 @@ class ReaderViewModel(
     fun refreshPages() {
         val current = _state.value
         val chapter = current.currentChapter ?: return
-        if (current.isChapterLoading) return
-        viewModelScope.launch {
-            _state.update { it.copy(isChapterLoading = true, error = null) }
+        if (current.isChapterLoading || current.isRefreshingPages) return
+        // Use the same generation counter and job slot as a chapter switch so a late page refresh
+        // can never overwrite a chapter the user has since opened.
+        chapterJob?.cancel()
+        val requestId = ++chapterRequestId
+        _state.update { it.copy(isRefreshingPages = true, error = null) }
+        chapterJob = viewModelScope.launch {
             try {
                 val local = downloadRepository.localPages(sourceId, chapter.id)
                 val pages = if (local.isNotEmpty()) {
@@ -211,14 +222,17 @@ class ReaderViewModel(
                     )
                 }
                 if (pages.isEmpty()) throw SourceException.NotFound()
-                val page = current.currentPage.coerceIn(0, pages.lastIndex)
+                if (requestId != chapterRequestId || _state.value.currentChapter?.id != chapter.id) {
+                    return@launch
+                }
+                val page = _state.value.currentPage.coerceIn(0, pages.lastIndex)
                 lastRequestedPage = -1
                 _state.update {
                     it.copy(
                         pages = pages,
                         initialPage = page,
                         currentPage = page,
-                        isChapterLoading = false,
+                        isRefreshingPages = false,
                         isLocal = local.isNotEmpty(),
                         error = null,
                     )
@@ -226,10 +240,11 @@ class ReaderViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                if (requestId != chapterRequestId) return@launch
                 if (BuildConfig.DEBUG) Log.w(TAG, "Could not refresh reader pages", error)
                 _state.update {
                     it.copy(
-                        isChapterLoading = false,
+                        isRefreshingPages = false,
                         error = error.asSourceException(),
                     )
                 }
@@ -455,6 +470,7 @@ class ReaderViewModel(
 
     private companion object {
         const val TAG = "ReaderViewModel"
+        const val KEY_CURRENT_CHAPTER = "reader_current_chapter"
     }
 
     private fun dedupeChapters(chapters: List<Chapter>): List<Chapter> =

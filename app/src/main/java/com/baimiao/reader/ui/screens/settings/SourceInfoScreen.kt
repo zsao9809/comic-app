@@ -84,7 +84,7 @@ fun SourceInfoScreen(
             SettingsSection(title = "关于内容与版权") {
                 Spacer(Modifier.height(12.dp))
                 LegalParagraph(
-                    "MangaDex 的漫画、章节与封面由该站用户和汉化组上传。白描仅通过其公开 API 读取这些元数据与图片；在线阅读不保存副本，离线下载只保存在你的设备上，也不会绕过登录、付费或访问限制。",
+                    "MangaDex 的漫画、章节与封面由该站用户和汉化组上传。白描仅通过其公开 API 读取这些元数据与图片；在线图片会进入设备上的临时图片缓存，可随时清除；离线下载只保存在你的设备上，也不会绕过登录、付费或访问限制。",
                 )
                 Spacer(Modifier.height(12.dp))
                 LegalParagraph(

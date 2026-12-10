@@ -1,21 +1,53 @@
 # Independent review log
 
-The project requirement is that verification cannot be self-certified by the author. Reviews below were performed by fresh-context agents against the repository; this file records the resulting fixes so a future reviewer can audit the loop.
+项目要求验证不能只由实现者自证。下面记录的是**已经发生过的 Round 1** 以及截至当前树的修复状态；不新增未发生的评审轮次。评审来自 fresh-context agents，结论映射到代码、测试或明确的剩余限制。
 
 ## Round 1 — 2026-12-10
 
-| Reviewer role | Scope | Key findings | Resolution |
+| Reviewer role | Scope | Key findings | 当前状态（2026-12-11 对账） |
 | --- | --- | --- | --- |
-| Product/UX research | Reference apps, IA, reader interactions, visual direction | Validated paper/ink direction; pushed for real reader controls, offline state, reader-specific palette, accessibility and less decorative settings | Reader controls + seek, offline banners, fixed reader palette, contrast, semantics, direction onboarding, copy truth pass |
-| Source engineering | MangaDex API and legal sources | Safe-only default, zh + zh-hk, external chapter handling, at-home URLs, attribution; advised against pirate aggregators | Applied to source mapping, query parameters, legal copy and source screen |
-| Build/QA engineering | Gradle/Compose/Actions, screenshots | Artifact-path mismatch, reader-settings race, weak screenshot assertions, storage retention | APK staging, screenshots run after failing tests, PNG validation, 1-day retention, cleanup workflow |
-| Code audit (fresh context) | All production modules | Reader chapter-switch race, retry no-op, download retry/pause state, history deletion semantics, image fit, dead deep link, offline absence, source filtering, dead settings | Added request token + force retry, Cancellation-safe download state, retry/backoff + image validation, history no longer destroys progress, offline monitor, source blocklist, settings cleanup |
-| UX/accessibility audit (fresh context) | All screens | Paper palette became dark under dark theme; no page controls; no seek; `inkFaint` contrast 2.58:1; selected state missing; fixed heights; duplicate Wi-Fi switch semantics | Absolute ReaderPalette; working page buttons/slider; darker ink tokens; `selectable`/`toggleable`; flexible heights; switch semantics |
-| Test audit (fresh context) | Tests and CI | Stale copy assertion, artifact paths, UI tests passing on loading screens, shared state, demo tag filter ignored, path checks | Fixed assertion, staged APKs, waits for content and enabled state, DemoSource tag filtering, download path/integrity tests |
+| Product/UX research | 参考产品、IA、阅读器交互、视觉方向 | 认可纸墨方向；要求真实翻页/seek、离线态、阅读器独立色板、无障碍、减少装饰性设置 | 已实现：`ReaderChrome` 翻页/seek/目录/设置；`ReaderPalette` 绝对色板；发现/书架/详情离线 banner；阅读器自定义无障碍动作；设置收敛为外观/阅读/下载/存储/内容。首页仍无全局离线条 |
+| Source engineering | MangaDex API 与合法源 | safe-only、`zh`+`zh-hk`、外链章节、at-home URL、署名；反对盗版聚合 | 已实现：safe rating、中文语言、external/empty 过滤、at-home data-saver/回退、来源与版权说明。正式构建仍只有 MangaDex；来源过滤仅 safe + 中文语言 |
+| Build/QA engineering | Gradle/Compose/Actions、截图 | artifact 路径错误、阅读设置截图竞态、截图断言弱、存储保留过长 | 已实现：APK staging 到 `ci-artifacts/`；`run-qa.sh` 在测试失败后继续截图；PNG 头/大小/数量检查；retention 统一 **1 天**；每日 cleanup。截图仍无像素基线 |
+| Code audit（fresh context） | 全部生产模块 | 切章竞态、retry no-op、下载 retry/pause 状态、删除历史误伤进度、图片适配、失效 deep link、离线缺失、源过滤、死设置 | 已修复：request token + force retry（`ReaderViewModel.kt:101-178`）；Cancellation-safe 下载暂停；retry/backoff + 图片头/40MB 校验；移除历史只删 history、不清进度；`ImageFit`；导航只保留内部 route（当前无 deep link）；NetworkMonitor + 3 个 banner；active source 选择。`maxConcurrentChapters` 仍未接线，见下 |
+| UX/accessibility audit（fresh context） | 全部界面 | 深色下纸色被错误压暗、无翻页控件/seek、`inkFaint` 当时约 2.58:1、选中态缺失、固定高度、Wi‑Fi 开关语义重复 | 已修复：阅读器绝对色板；页按钮 + Slider；当前 `inkFaint/paper` 为 **4.84:1（light）/ 6.81:1（dark）**；选择控件补 `selectable`/`toggleable` + role；开关行只保留一个 semantics。固定高度仍有残余（详情头图 380dp、Onboarding 插画 420dp），大字体未验收 |
+| Test audit（fresh context） | 测试与 CI | 过期文案断言、APK 路径、UI 测试在 loading 画面就通过、共享状态、Demo tag filter、路径检查 | 已修复：`details_read` 等 enabled 后再点击；APK staging；DemoSource tag 过滤；下载路径/存在性/扩展名测试。当前 72 个 unit/Robolectric + 5 个 instrumentation，见 [TESTING.md](TESTING.md) |
 
-## What still needs live evidence
+## 剩余限制（当前树）
 
-- Real emulator boot, Compose test execution and screenshot capture (in progress; screenshots are uploaded as Actions artifacts).
-- TalkBack manual pass on reader page actions and onboarding transitions.
-- Actual MangaDex network smoke test with a rate-limited, real Chinese chapter; automated tests use fixtures and do not contact third-party content.
-- Long-running download beyond WorkManager's non-foreground execution window; current implementation retries transient failures but is not a foreground service.
+### 分发与发布
+
+- Debug 预览仍是 **debug 签名**，不是生产签名；没有 AAB、Play/国内商店上架、备案或内容授权。
+- `release` 构建 `isMinifyEnabled=false`、`isShrinkResources=false`；CI 发布的是 `app-debug.apk`，不是 release 包（[RELEASE.md](RELEASE.md)）。
+- DemoSource 只在 `BuildConfig.DEBUG` 注册；正式包没有演示书库，也没有内置第三方盗版站点。
+
+### 设备与无障碍
+
+- Emulator 只跑 **API 30 / x86_64 / Pixel 5**；`minSdk 26`、`targetSdk 35` 没有真机或 API 26/35/36 矩阵。
+- **TalkBack 手动走查未记录**；200% 字体、高对比度、RTL UI、旋转、进程死亡都没有验收。截图脚本固定 `font_scale=1.0`。
+
+### 下载与离线
+
+- 没有前台服务；长章节在后台/Doze 可能被 WorkManager 推迟。暂停后继续会**从头下载**。
+- 并发实际固定 `Semaphore(2)`；`maxConcurrentChapters` 持久化且通过单测，但未接入 Worker/UI。
+- 没有 `DownloadWorker`/`DownloadRepository` 的直接自动化测试；长下载、锁屏续传、进程被杀未验证。
+
+### 阅读器与分页
+
+- **页内重试已实现**：图片失败显示“重新加载”，重建图片请求并调用 `refreshPages()` 重取 URL（`ReaderPage.kt:187-205`、`ReaderViewModel.kt:196-238`）；但尚无独立自动化测试。
+- 阅读器章节目录最多 5 个 feed page × 100 = **500 话**；详情页每页 100 条、可手动 load more，客户端没有 500 上限。500 条目录之外的章节从详情仍可打开，但可能不在阅读器上下话/目录中。
+- 搜索每页 20 条；历史页最多 60 条；搜索历史存 20 条、显示 8 条。
+- 没有 deep link / 分享入口；作品与阅读导航是应用内 route，内容源网站用系统浏览器打开。没有自定义源导入或标签屏蔽。
+
+### 证据
+
+- `scripts/capture-screenshots.sh` 现在定义 **17 个场景**；截图输出是 1 天 Actions artifact，仓库 `docs/screenshots/` 目前没有 PNG。
+- 17 个场景里只有 3 个深色（首页/详情/阅读器）；没有深色发现、书架、设置、下载、Onboarding。
+- 截图只做 PNG 头/大小/数量与 FATAL 检查，没有 pixel diff 或基线；脚本最低接受 15 张。
+- 5 个 Compose 测试共用一个 application/DB，只在 instrumentation 启动前 `pm clear`，没有逐测试清库；测试间状态隔离仍不完整。
+- CI 的 JUnit XML、Lint HTML、instrumentation log 和 PNG 未提交；最近一次云端 run 即使为绿，也不能从仓库独立审计。
+- 没有真实 MangaDex 网络 smoke test；source 测试使用 MockWebServer/fixtures。
+
+## 结论
+
+Round 1 的修复清单大部分已落地，但“已修复”不等于“已回归验收”。任何发布前结论仍应基于当时的一份完整 CI run、对应 artifact 和人工 TalkBack/设备检查；本文没有运行 Gradle 或 Android 构建，也没有新增未发生的评审。

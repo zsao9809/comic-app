@@ -10,14 +10,14 @@ Baimiao is local-first. It does not create an account, does not include advertis
 - Search history, app preferences and reader settings
 - Chapters you explicitly download (image files and metadata)
 
-This data remains until you clear it in Settings, delete a download, or uninstall the app. System cloud backup is disabled for these files. Downloads live in app-private storage and are not exposed through MediaStore.
+This data remains until you clear it in Settings, delete a download, or uninstall the app. System cloud backup is disabled for these files. Downloads live in app-private storage and are not exposed through MediaStore. Remote cover and page images are kept in an app-private Coil image cache of up to 256 MB so returning to a chapter is faster; clear it in Settings at any time.
 
 ## Network requests
 
 When you use discovery, search, details, online reading or download:
 
 - Direct HTTPS requests are made to MangaDex (`api.mangadex.org`) and its image CDN (`uploads.mangadex.org`, `*.mangadex.network`).
-- Requests include your IP address, the app User-Agent, and the requested manga/chapter identifiers. MangaDex processes these requests under its own terms and privacy policy.
+- Requests include your IP address, the app User-Agent, the requested manga/chapter identifiers, and — when you search — the search text as the API title query. MangaDex processes these requests under its own terms and privacy policy.
 - Baimiao has no proxy server and does not receive a copy of those requests.
 
 ## Permissions

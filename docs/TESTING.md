@@ -1,56 +1,143 @@
 # 测试与验证 · Baimiao
 
-所有构建、单元测试、Lint、仪器化 UI 测试与截图都在 GitHub Actions 中完成。本地不做 Android 构建。
+所有 Android 构建、单元测试、Lint、仪器化测试与截图都在 GitHub Actions 完成；本地不执行 Android 构建。本文只记录当前树里实际存在的测试和命令。
 
-## 测试金字塔
+## 0. 证据边界
 
-| 层 | 内容 | 触发 | 产物 |
+- 当前树有 **73 个 JVM/Robolectric `@Test`（15 个测试类）** 和 **5 个仪器化 `@Test`（1 个类）**，合计 78。
+- 仓库没有提交 JUnit XML、Lint HTML、instrumentation 输出或 PNG。CI 的 `verify` / `android-qa` 报告只作为 Actions artifact 保留 **1 天**，到期即删。
+- 因此本文不把任何一次历史运行写成“仓库内已验证通过”。最近一次云端运行据报告为绿（2026-12-11），但该证据不在 git 中，无法从仓库独立复核；需要时应在 artifact 过期前下载/归档。
+
+## 1. 测试分层
+
+| 层 | 数量 | 位置 / 方式 | 覆盖 |
 | --- | --- | --- | --- |
-| 纯 JVM 单元测试 | DTO/映射、源请求参数与错误、章节排序、设置持久化、时间/进度判定 | 每次 push | JUnit XML / HTML（失败时上传） |
-| Room/JVM 集成测试 | 数据库、事务、历史与书架组合、下载文件列表转换、搜索历史和清理 | 每次 push | Robolectric 单元测试 |
-| ViewModel 测试 | 首页加载、错误恢复、阅读记录、发现页搜索/筛选状态 | 每次 push | JUnit |
-| 仪器化 Compose 测试 | 演示源导航、详情/阅读器入口、筛选、设置、Onboarding、列表滚动 | 手动或 `[shots]` 提交 | JUnit instrumentation 输出 |
-| 视觉 QA | 真机风格 Emulator 截图，浅色/深色/设置/阅读器/Onboarding | 手动或 `[shots]` 提交 | PNG + logcat |
+| 纯 JVM | 27 | JUnit 4 + `runTest`；MangaDex 用 MockWebServer | API 查询参数、DTO/mapper、错误映射、章节排序、设置读写/默认值/clamp |
+| Robolectric + Room | 15 | 内存 Room；`@Config(sdk=[34])` | DAO、阅读事务/历史、书架组合、下载列表转换 |
+| Robolectric 文件/资源 | 9 | `DownloadStoreTest` 5、`DemoSourceTest` 4 | 下载路径消毒/扩展名/本地文件；演示源确定性与原创数据 |
+| ViewModel | 22 | Robolectric + fakes/内存 Room | Home、Explore、Library、History、Reader、Source |
+| Compose instrumentation | 5 | `BaimiaoUiTest`，AndroidJUnit4 | 演示源主链路、搜索筛选、设置/隐私、Onboarding、书架滚动 |
+| Emulator 截图 | 17 场景 | `scripts/capture-screenshots.sh` + adb | 非像素断言的视觉证据 |
 
-执行命令（仅云构建）：
+说明：`app/src/test` 有 19 个 `.kt`，其中 4 个是 `testutil` 辅助类，不含 `@Test`；实际测试类是 15 个。
+
+### 逐类数量（可核对）
+
+| 测试类 | `@Test` | 说明 |
+| --- | ---: | --- |
+| `MangaDexSourceTest` | 11 | MockWebServer；中文/safe 查询、标签、章节过滤、at-home、429/404/5xx/解析错误、tags 缓存 |
+| `ReadingRepositoryTest` | 8 | 进度+历史事务、完成状态粘性、恢复、统计、批量完成、清除/移除历史 |
+| `MangaDexMapperTest` | 6 | 标题/简介/标签/封面/章节标题/成人标签过滤 |
+| `ChapterOrderingTest` | 6 | 小数、卷号、无编号、双语去重、外链末位 |
+| `ReaderViewModelTest` | 6 | 恢复页、进度去重、上下话、切章失败重试、进程重建、本地优先 |
+| `HomeViewModelTest` | 5 | 最新/热门、网络错误、刷新恢复、继续阅读、书架 rail |
+| `ExploreViewModelTest` | 5 | 初次加载、搜索、空查询、快速标签、筛选 |
+| `DownloadStoreTest` | 5 | 路径越界、扩展名、存在文件、按章清除 |
+| `DemoSourceTest` | 4 | 确定性标题、章节页数、标签/关键词搜索 |
+| `LibraryRepositoryTest` | 4 | 幂等收藏、toggle、进度合并、元数据刷新 |
+| `SettingsRepositoryTest` | 4 | 默认值、读写、clamp、long 时间戳 |
+| `LibraryViewModelTest` | 3 | 过滤、排序、更新失败 |
+| `DatabaseDaoTest` | 3 | 下载列表转换/进度、搜索历史 trim、复合主键 |
+| `HistoryViewModelTest` | 2 | 历史清除、移除记录保留进度 |
+| `SourceViewModelTest` | 1 | 源列表与 active source 写入 |
+| **合计** | **73** | |
+
+### 仪器化 Compose（5）
+
+`app/src/androidTest/java/com/baimiao/reader/BaimiaoUiTest.kt`：
+
+1. `demoNavigation_reachesHomeExploreLibraryDetailsAndReader`
+2. `homeSearchLaunchesExploreAndShowsResultsForGenreFilter`
+3. `profileOpensSettingsAndReaderSettings`（实际还进入隐私页）
+4. `onboardingAdvancesAndShowsReadingSetup`
+5. `libraryCanScrollWithoutCrashing`
+
+这些测试使用 `createComposeRule` + 真实 `AppContainer`，由 `DemoSeeder` 预置演示源/书架；等待 `details_read` 从 disabled 变为 enabled 后才点击。不是 `createAndroidComposeRule<MainActivity>` 的全 Activity 旋转/进程重建测试。
+
+## 2. 云端命令
+
+### verify（每次 push/PR 到 main）
+
+```bash
+./gradlew --no-daemon --stacktrace \
+  :app:testDebugUnitTest \
+  :app:lintDebug \
+  :app:assembleDebug \
+  :app:assembleDebugAndroidTest
+```
+
+等价的最小写法（仍仅限云端执行）：
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-Emulator 流程：
+### Emulator tests + screenshots
+
+```bash
+bash scripts/run-qa.sh apk/app-debug.apk apk/app-debug-androidTest.apk screenshots
+```
+
+`run-qa.sh` 的顺序：
 
 ```bash
 bash scripts/run-instrumented-tests.sh apk/app-debug.apk apk/app-debug-androidTest.apk screenshots
 bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 ```
 
-## 当前覆盖
+- 仪器化测试失败时**仍会继续截图**，最后优先返回测试失败状态；这是为了让失败现场也有 PNG/log 可看。
+- `run-instrumented-tests.sh` 只运行 `-e class com.baimiao.reader.BaimiaoUiTest`。新增其他 instrumentation 类不会自动进入这个脚本。
+- `capture-screenshots.sh` 会安装 APK、`pm clear`、设置 1080×2340/420dpi、字体 1.0、关闭系统动画；逐张校验 PNG magic 和文件 >10KB，最后要求至少 **15** 张，出现 `FATAL EXCEPTION` 则失败。
+- Emulator 配置：API 30、x86_64、Pixel 5、无 snapshot、SwiftShader、禁用动画（`.github/workflows/android.yml:136-147`）。
 
-- **MangaDex**：中文语言、安全内容分级、查询参数、本地化标题 fallback、简介清洗、封面 URL、章节 readble 过滤、at-home data-saver/回退、429/404/5xx/解析异常、tags 缓存。
-- **章节顺序**：小数章节、缺失卷号、无编号短篇恒末位、重复章节选源、双语去重。
-- **Room**：书架复合主键、阅读事务、历史排序、统计、批量已读、下载列表 TypeConverter、清空与局部删除、搜索历史截断。
-- **设置**：默认值、所有关键设置持久化、区间 clamp、长整型时间戳。
-- **ViewModel**：首页数据、网络失败与恢复、继续阅读、追更 rail；发现页初次加载、搜索、空查询、标签筛选。
-- **Compose**：演示源全链路、底部导航、详情到阅读器、个人页到设置、Onboarding、列表手势。
-- **视觉**：由独立截图脚本生成，不依赖网络图片；演示内容为原创虚构作品。
+## 3. 触发、产物、保留期
 
-## 独立复核
+| Job | 触发 | 产物 | 保留 |
+| --- | --- | --- | --- |
+| `verify` | push/PR 到 `main`；push 忽略 `docs/**`、`design/**`、`**.md` | `baimiao-debug-apk`（debug + androidTest APK + schemas + SHA256SUMS）、`room-schema`、`verification-reports`、失败时 `failure-reports-<run_id>` | **1 天** |
+| `android-qa` | `workflow_dispatch` 或 head commit message 含 `[shots]`；依赖 `verify` | `baimiao-visual-qa-<run_id>`（`screenshots/`，含 `instrumented-tests.txt` 和失败 logcat） | **1 天** |
+| `release` | `main` 上的手动 `workflow_dispatch`，且 `verify` + `android-qa` 都通过 | `baimiao-1.0.0-preview.apk` + `SHA256SUMS.txt` 到 GitHub Release | Release 资产 |
 
-按用户要求，测试与实现不能只由实现者自证。以下角色由独立上下文的子代理执行，输出直接作为修复清单：
+- 所有 `upload-artifact` 都是 `retention-days: 1`，没有更长的测试产物保留。
+- `cleanup.yml` 每天 03:17 UTC 删除超过 24 小时的 artifact 和 cache；0.5GB 是运营目标，不是平台保证（见 [CI_STORAGE.md](CI_STORAGE.md)）。
+- Gradle cache 显式关闭（`cache-disabled: true`）；不提交 `build/`、APK、AVD snapshot 或视频。
 
-1. 架构与代码审计
-2. UX/视觉与文案审计
-3. 测试/CI 审计
-4. 阅读器与离线专项审计
-5. 最终回归（全新上下文，只依据最后代码与截图）
+## 4. 截图清单（17）
 
-每次复核发现都会映射到对应测试或修复，并在 README 的记录中关闭。
+`scripts/capture-screenshots.sh` 当前定义以下场景：
 
-## Actions 存储策略
+```text
+01-onboarding-welcome.png       02-onboarding-setup.png
+03-home-light.png               04-explore-light.png
+05-filter-sheet.png             06-search-results.png
+07-library-light.png            08-details-light.png
+09-reader-light.png             10-reader-settings.png
+11-profile-light.png            12-settings-light.png
+13-history-light.png            14-downloads-light.png
+15-home-dark.png                16-details-dark.png
+17-reader-dark.png
+```
 
-- 关闭 setup-gradle 缓存，避免数 GB 的 `.gradle` 缓存计入仓库 quota。
-- APK 和截图 artifact 保留 1–2 天；失败报告 1 天。
-- `.github/workflows/cleanup.yml` 每天删除超过 1 天的 artifact 和超过 1 天的残留 cache。
-- 不提交 `.gradle`、`build/`、AVD snapshot 或视频。
-- 当前单次运行预计 artifact 量：APK 约 15–25 MB，androidTest APK 约 5–10 MB，截图 5–10 MB；远低于 0.5 GB 上限。
+- 01–02 是首次安装的 Onboarding；03–14 是主流程/浅色或阅读器设置；15–17 是深色首页/详情/阅读器。
+- **没有**深色发现、书架、设置、下载、Onboarding 截图，也没有 RTL、横屏、平板、font scale 2.0 截图。
+- 截图输出到 CI 的 `screenshots/`（`.gitignore` 忽略）。仓库里的 `docs/screenshots/` 当前没有提交任何 PNG；截图不是基线对比测试，只是人工查看的证据。
+- 脚本最低只要求 15 张，所以少 1–2 个场景仍可能“通过”；每张 capture 后还有 `|| true`。不要把它当作 17 张都必然存在的保证。
+
+## 5. 当前未覆盖 / 已知空白
+
+- **DownloadWorker / WorkManager 端到端**：没有直接测试 `DownloadWorker`、暂停/恢复、指数退避、网络约束、DB 状态迁移；只测了 `DownloadStore` 的路径/文件逻辑。`DownloadRepository` 本身也没有单测。
+- **缺 ViewModel 测试**：没有 `DetailsViewModelTest`、`DownloadsViewModelTest`、`SettingsViewModelTest`；详情分页/下载按钮、下载管理、清缓存/清历史都没有 ViewModel 级证据。
+- **没有真实 MangaDex 网络测试**：source 测试全部是 MockWebServer/fixtures，不访问第三方内容；真实限流、图片 CDN、中文章节可用性没有自动化 smoke test。
+- **Room**：没有 migration 测试（当前 version 1）；没有并发/大库/磁盘满场景。
+- **设备/API 矩阵**：emulator 只有 API 30 x86_64；Robolectric 固定 sdk 34；没有 API 26/35/36、真机、低内存、旋转、进程死亡测试。
+- **无障碍**：没有 TalkBack 手动记录；没有 font scale 200%、高对比度或 RTL UI 测试。Compose 测试只验证 tag 可见/可点，不验证朗读顺序。
+- **截图**：无 pixel diff、无基线、无失败阈值；只校验 PNG 头/大小/数量与 FATAL EXCEPTION。深色覆盖不完整。
+- **测试隔离**：5 个 Compose 测试共用一个 `BaimiaoApplication`/数据库，只在 instrumentation 启动前 `pm clear`；没有逐测试清库，失败顺序可能影响状态。
+- **长下载/后台**：没有前台服务，WorkManager 在 Doze/后台可能被推迟；长章节、锁屏续传、进程被杀没有测试。
+- **阅读器专项**：页内重试（`refreshPages`）已实现但没有自动化测试；500 条以上目录、目录外章节从详情打开、RTL 翻页、缩放后手势冲突没有 UI 测试。
+- **发布**：没有 release signing、AAB、minify/shrink、安装升级或 store 检查；当前发布物是 debug 签名预览。
+- **Lint/构建通过状态**：命令存在，但结果只存在于 1 天 artifact；本文不声称某次 Lint 已通过。
+
+## 6. 独立复核
+
+历史复核记录见 [REVIEWS.md](REVIEWS.md)。那里记录的是当时的发现与修复清单，不等于当前每个模块都已回归验收；本轮文档对账也不替代一次完整的 CI 运行。

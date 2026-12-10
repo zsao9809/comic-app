@@ -19,7 +19,6 @@ import com.baimiao.reader.testutil.FakePreferencesStore
 import com.baimiao.reader.ui.navigation.Destinations
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.yield
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -73,22 +72,25 @@ class ReaderViewModelTest {
         database.close()
     }
 
-    private fun createViewModel(chapterId: String = "m1-c2"): ReaderViewModel {
-        val handle = SavedStateHandle(
-            mapOf(
-                Destinations.ARG_SOURCE_ID to "fake",
-                Destinations.ARG_MANGA_ID to "m1",
-                Destinations.ARG_CHAPTER_ID to chapterId,
+    private fun createViewModel(chapterId: String = "m1-c2"): ReaderViewModel =
+        createViewModel(
+            SavedStateHandle(
+                mapOf(
+                    Destinations.ARG_SOURCE_ID to "fake",
+                    Destinations.ARG_MANGA_ID to "m1",
+                    Destinations.ARG_CHAPTER_ID to chapterId,
+                ),
             ),
         )
-        return ReaderViewModel(
+
+    private fun createViewModel(handle: SavedStateHandle): ReaderViewModel =
+        ReaderViewModel(
             savedStateHandle = handle,
             catalogRepository = catalogRepository,
             readingRepository = readingRepository,
             downloadRepository = downloadReader,
             settingsRepository = settingsRepository,
         )
-    }
 
     @Test
     fun `opens current chapter and restores exact page`() = runBlocking {
@@ -149,7 +151,7 @@ class ReaderViewModelTest {
     fun `failed chapter switch can be retried after network recovers`() = runBlocking {
         val viewModel = createViewModel()
         withTimeout(10_000) { viewModel.state.first { it.pages.isNotEmpty() } }
-        source.failure = com.baimiao.reader.core.model.SourceException.Network()
+        source.failPagesOnce = com.baimiao.reader.core.model.SourceException.Network()
 
         viewModel.nextChapter()
         val failed = withTimeout(10_000) {
@@ -157,13 +159,35 @@ class ReaderViewModelTest {
         }
         assertTrue(failed.error != null)
 
-        source.failure = null
-        yield()
         viewModel.retry()
         val recovered = withTimeout(10_000) {
             viewModel.state.first { it.currentChapter?.id == "m1-c3" && it.error == null && it.pages.isNotEmpty() }
         }
         assertEquals("m1-c3", recovered.currentChapter?.id)
+    }
+
+    @Test
+    fun `process recreation restores the chapter the user navigated to`() = runBlocking {
+        val handle = SavedStateHandle(
+            mapOf(
+                Destinations.ARG_SOURCE_ID to "fake",
+                Destinations.ARG_MANGA_ID to "m1",
+                Destinations.ARG_CHAPTER_ID to "m1-c2",
+            ),
+        )
+        val first = createViewModel(handle)
+        withTimeout(5_000) { first.state.first { it.pages.isNotEmpty() } }
+        first.nextChapter()
+        withTimeout(5_000) {
+            first.state.first { it.currentChapter?.id == "m1-c3" && it.pages.isNotEmpty() }
+        }
+
+        val restored = createViewModel(handle)
+        val state = withTimeout(5_000) {
+            restored.state.first { it.pages.isNotEmpty() && !it.isLoading }
+        }
+
+        assertEquals("m1-c3", state.currentChapter?.id)
     }
 
     @Test

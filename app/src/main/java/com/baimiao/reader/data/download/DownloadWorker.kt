@@ -1,6 +1,7 @@
 package com.baimiao.reader.data.download
 
 import android.content.Context
+import android.os.Build
 import android.net.Uri
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -126,17 +127,9 @@ class DownloadWorker(
             )
             return Result.success()
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) {
-                runCatching {
-                    dao.updateState(
-                        sourceId = sourceId,
-                        chapterId = chapterId,
-                        state = DownloadState.PAUSED.name,
-                        error = null,
-                        updatedAt = container.time.nowMillis(),
-                    )
-                }
-            }
+            // pause()/delete() already persist the intended state before cancelling. A stop caused
+            // by WorkManager constraints must leave the row active so the replacement worker can
+            // resume it; writing PAUSED here strands the download permanently.
             throw cancelled
         } catch (error: Exception) {
             val retryable = error.isRetryable()
@@ -226,7 +219,8 @@ class DownloadWorker(
                 this[8] == 0x57.toByte() && this[9] == 0x45.toByte() &&
                 this[10] == 0x42.toByte() && this[11] == 0x50.toByte() -> "webp"
             this[4] == 0x66.toByte() && this[5] == 0x74.toByte() &&
-                this[6] == 0x79.toByte() && this[7] == 0x70.toByte() -> "avif"
+                this[6] == 0x79.toByte() && this[7] == 0x70.toByte() &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> "avif"
             else -> return null
         }
         return this to extension

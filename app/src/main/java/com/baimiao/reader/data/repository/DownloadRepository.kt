@@ -21,11 +21,13 @@ import com.baimiao.reader.data.local.DownloadDao
 import com.baimiao.reader.data.local.DownloadEntity
 import com.baimiao.reader.data.local.DownloadState
 import com.baimiao.reader.data.preferences.SettingsRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 class DownloadRepository(
     context: Context,
@@ -119,7 +121,7 @@ class DownloadRepository(
         schedule(entity, replace = true)
     }
 
-    suspend fun delete(item: DownloadItem) {
+    suspend fun delete(item: DownloadItem) = withContext(Dispatchers.IO) {
         workManager.cancelUniqueWork(workName(item.sourceId, item.chapterId))
         store.clearChapter(item.sourceId, item.mangaId, item.chapterId)
         dao.delete(item.sourceId, item.chapterId)
