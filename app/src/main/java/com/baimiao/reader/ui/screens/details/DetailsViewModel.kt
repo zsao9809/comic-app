@@ -15,6 +15,7 @@ import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.DownloadRepository
 import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
+import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
@@ -44,6 +45,8 @@ data class DetailsUiState(
     val isLoadingMoreChapters: Boolean = false,
     val hasMoreChapters: Boolean = false,
     val chaptersDescending: Boolean = true,
+    val totalChapters: Int? = null,
+    val sourceName: String = "MangaDex",
     val detailsError: SourceException? = null,
     val chaptersError: SourceException? = null,
     val message: String? = null,
@@ -58,14 +61,16 @@ class DetailsViewModel(
     private val libraryRepository: LibraryRepository,
     private val readingRepository: ReadingRepository,
     private val downloadRepository: DownloadRepository,
+    sources: SourceRegistry,
 ) : ViewModel() {
     private val sourceId: String = savedStateHandle[Destinations.ARG_SOURCE_ID]
         ?: error("Missing sourceId")
     private val mangaId: String = savedStateHandle[Destinations.ARG_MANGA_ID]
         ?: error("Missing mangaId")
+    private val sourceName = runCatching { sources.get(sourceId).name }.getOrDefault("内容源")
 
     private val _state = MutableStateFlow(
-        DetailsUiState(sourceId = sourceId, mangaId = mangaId),
+        DetailsUiState(sourceId = sourceId, mangaId = mangaId, sourceName = sourceName),
     )
     val state: StateFlow<DetailsUiState> = _state.asStateFlow()
 
@@ -151,6 +156,7 @@ class DetailsViewModel(
                         chapters = shown,
                         chaptersLoading = false,
                         hasMoreChapters = chapterPage.hasMore,
+                        totalChapters = chapterPage.total,
                         chaptersError = null,
                         continueChapter = resolveContinueChapter(
                             current.copy(manga = manga, chapters = shown),
@@ -209,6 +215,7 @@ class DetailsViewModel(
                         chaptersLoading = false,
                         isLoadingMoreChapters = false,
                         hasMoreChapters = page.hasMore,
+                        totalChapters = page.total ?: current.totalChapters,
                         chaptersError = null,
                     )
                 }

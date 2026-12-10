@@ -25,9 +25,16 @@ done
 
 capture() {
   local name="$1"
-  "${ADB[@]}" exec-out screencap -p > "$OUT_DIR/$name"
-  if [ ! -s "$OUT_DIR/$name" ]; then
-    echo "empty screenshot: $name" >&2
+  local file="$OUT_DIR/$name"
+  "${ADB[@]}" exec-out screencap -p > "$file"
+  if [ ! -s "$file" ] || [ "$(stat -c%s "$file")" -lt 10000 ]; then
+    echo "empty or suspiciously small screenshot: $name" >&2
+    return 1
+  fi
+  local magic
+  magic=$(head -c 8 "$file" | od -An -tx1 | tr -d ' \n')
+  if [ "$magic" != "89504e470d0a1a0a" ]; then
+    echo "not a PNG: $name" >&2
     return 1
   fi
   echo "captured $name"
@@ -134,7 +141,14 @@ sleep 4
 "${ADB[@]}" shell input tap 540 1170
 sleep 1
 capture "09-reader-light.png" || true
-tap_desc "阅读设置" || true
+# Chrome auto-hides after ~3s; tap to reveal, then open the settings sheet.
+"${ADB[@]}" shell input tap 540 1170
+sleep 1
+if ! tap_id "reader_settings"; then
+  "${ADB[@]}" shell input tap 540 1170
+  sleep 1
+  tap_id "reader_settings" || true
+fi
 wait_for_text "阅读方式" || true
 capture "10-reader-settings.png" || true
 "${ADB[@]}" shell input keyevent 4

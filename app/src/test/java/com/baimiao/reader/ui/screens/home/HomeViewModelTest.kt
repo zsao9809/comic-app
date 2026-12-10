@@ -55,8 +55,7 @@ class HomeViewModelTest {
         }
 
         assertEquals(2, state.sections.size)
-        assertEquals("最近更新", state.sections.first().title)
-        assertEquals("此刻被阅读", state.sections.last().title)
+        assertEquals(listOf("latest", "popular"), state.sections.map { it.id })
         assertTrue(graph.source.popularCalls >= 1)
         assertTrue(graph.source.latestCalls >= 1)
         assertNotNull(state.featured)

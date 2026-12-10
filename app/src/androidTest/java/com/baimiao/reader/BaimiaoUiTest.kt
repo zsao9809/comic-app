@@ -16,6 +16,7 @@ import com.baimiao.reader.ui.BaimiaoApp
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import com.baimiao.reader.ui.screens.onboarding.OnboardingScreen
 import com.baimiao.reader.core.model.ReaderMode
+import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.ThemeMode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -57,16 +58,20 @@ class BaimiaoUiTest {
         composeRule.onNodeWithTag("tab_library", useUnmergedTree = true).performClick()
         waitForTag("library_screen")
         composeRule.onNodeWithTag("library_screen", useUnmergedTree = true).assertIsDisplayed()
+        waitForTag("manga_demo-yamatsuki")
 
         composeRule.onNodeWithTag("manga_demo-yamatsuki", useUnmergedTree = true).performClick()
         waitForTag("details_screen")
         composeRule.onNodeWithTag("details_screen", useUnmergedTree = true).assertIsDisplayed()
+        waitForTag("details_read")
 
         composeRule.onNodeWithTag("details_read", useUnmergedTree = true)
             .performScrollTo()
             .performClick()
         waitForTag("reader_screen")
+        waitForTag("reader_page_1")
         composeRule.onNodeWithTag("reader_screen", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("reader_page_1", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -80,7 +85,7 @@ class BaimiaoUiTest {
 
         waitForTag("tag_fantasy")
         composeRule.onNodeWithTag("tag_fantasy", useUnmergedTree = true).performClick()
-        waitForTag("filter_button")
+        waitForTag("manga_demo-yamatsuki")
         composeRule.onNodeWithTag("filter_button", useUnmergedTree = true).assertIsDisplayed()
     }
 
@@ -104,8 +109,10 @@ class BaimiaoUiTest {
                 OnboardingScreen(
                     initialThemeMode = ThemeMode.SYSTEM,
                     initialReaderMode = ReaderMode.VERTICAL,
+                    initialDirection = ReadingDirection.LEFT_TO_RIGHT,
                     onThemeSelected = {},
                     onReaderModeSelected = {},
+                    onDirectionSelected = {},
                     onFinish = {},
                 )
             }
@@ -131,6 +138,7 @@ class BaimiaoUiTest {
         waitForTag("home_screen")
         composeRule.onNodeWithTag("tab_library", useUnmergedTree = true).performClick()
         waitForTag("library_screen")
+        waitForTag("manga_demo-yamatsuki")
         composeRule.onNodeWithTag("library_screen", useUnmergedTree = true).performTouchInput {
             swipeUp()
         }

@@ -23,7 +23,6 @@ import com.baimiao.reader.demo.DemoSource
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Semaphore
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import okio.Path.Companion.toOkioPath
 
 class AppContainer(context: Context) {
@@ -44,15 +43,6 @@ class AppContainer(context: Context) {
                 )
                 .build()
             chain.proceed(request)
-        }
-        .apply {
-            if (BuildConfig.DEBUG) {
-                addInterceptor(
-                    HttpLoggingInterceptor().apply {
-                        level = HttpLoggingInterceptor.Level.BASIC
-                    },
-                )
-            }
         }
         .build()
 

@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.baimiao.reader.core.model.ReaderMode
+import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.ThemeMode
 import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.SealMark
@@ -63,13 +65,16 @@ import com.baimiao.reader.ui.theme.BaimiaoTheme
 fun OnboardingScreen(
     initialThemeMode: ThemeMode,
     initialReaderMode: ReaderMode,
+    initialDirection: ReadingDirection,
     onThemeSelected: (ThemeMode) -> Unit,
     onReaderModeSelected: (ReaderMode) -> Unit,
+    onDirectionSelected: (ReadingDirection) -> Unit,
     onFinish: () -> Unit,
 ) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var themeMode by rememberSaveable { mutableStateOf(initialThemeMode) }
     var readerMode by rememberSaveable { mutableStateOf(initialReaderMode) }
+    var direction by rememberSaveable { mutableStateOf(initialDirection) }
     val haptics = LocalHapticFeedback.current
 
     BackHandler(enabled = step == 1) { step = 0 }
@@ -96,6 +101,7 @@ fun OnboardingScreen(
             SetupStep(
                 themeMode = themeMode,
                 readerMode = readerMode,
+                direction = direction,
                 onThemeSelected = {
                     themeMode = it
                     onThemeSelected(it)
@@ -104,6 +110,10 @@ fun OnboardingScreen(
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     readerMode = it
                     onReaderModeSelected(it)
+                },
+                onDirectionSelected = {
+                    direction = it
+                    onDirectionSelected(it)
                 },
                 onFinish = onFinish,
                 onBack = { step = 0 },
@@ -168,8 +178,10 @@ private fun WelcomeStep(onNext: () -> Unit) {
 private fun SetupStep(
     themeMode: ThemeMode,
     readerMode: ReaderMode,
+    direction: ReadingDirection,
     onThemeSelected: (ThemeMode) -> Unit,
     onReaderModeSelected: (ReaderMode) -> Unit,
+    onDirectionSelected: (ReadingDirection) -> Unit,
     onFinish: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -248,6 +260,28 @@ private fun SetupStep(
                 vertical = false,
                 onClick = { onReaderModeSelected(ReaderMode.PAGED) },
             )
+        }
+
+        if (readerMode == ReaderMode.PAGED) {
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "翻页方向",
+                style = MaterialTheme.typography.titleMedium,
+                color = BaimiaoTheme.colors.ink,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DirectionChoice(
+                    label = "从左到右",
+                    selected = direction == ReadingDirection.LEFT_TO_RIGHT,
+                    onClick = { onDirectionSelected(ReadingDirection.LEFT_TO_RIGHT) },
+                )
+                DirectionChoice(
+                    label = "从右到左（日漫常见）",
+                    selected = direction == ReadingDirection.RIGHT_TO_LEFT,
+                    onClick = { onDirectionSelected(ReadingDirection.RIGHT_TO_LEFT) },
+                )
+            }
         }
 
         Spacer(Modifier.height(28.dp))
@@ -390,6 +424,30 @@ private fun ReaderModeOption(
             color = BaimiaoTheme.colors.inkFaint,
         )
     }
+}
+
+@Composable
+private fun DirectionChoice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(3.dp))
+            .background(if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paper)
+            .border(
+                0.8.dp,
+                if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
+                RoundedCornerShape(3.dp),
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+    )
 }
 
 @Composable

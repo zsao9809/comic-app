@@ -135,8 +135,8 @@ fun HomeScreen(
             if (state.updates.isNotEmpty()) {
                 item(key = "updates-header") {
                     SectionHeader(
-                        title = "书架更新",
-                        subtitle = "最近检查 · ${state.updates.size} 本可继续",
+                        title = "书架",
+                        subtitle = "${state.updates.size} 本收藏，接着上次读",
                         actionLabel = "书架",
                         onAction = onOpenLibrary,
                         modifier = Modifier.padding(

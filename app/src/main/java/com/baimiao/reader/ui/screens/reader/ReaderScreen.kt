@@ -426,6 +426,7 @@ private fun PagedReader(
             } else {
                 ReaderPage(
                     page = state.pages[pageIndex],
+                    modifier = Modifier.testTag("reader_page_${pageIndex + 1}"),
                     pageNumber = pageIndex + 1,
                     totalPages = state.totalPages,
                     fit = state.readerSettings.imageFit,
@@ -557,12 +558,14 @@ private fun VerticalReader(
         ) { index, page ->
             ReaderPage(
                 page = page,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("reader_page_${index + 1}"),
                 pageNumber = index + 1,
                 totalPages = state.totalPages,
                 fit = state.readerSettings.imageFit,
                 background = background,
                 foreground = foreground,
-                modifier = Modifier.fillMaxWidth(),
                 fillScreen = false,
                 customAccessibilityActions = accessibilityActions,
                 onTap = { onToggleChrome() },

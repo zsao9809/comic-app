@@ -50,7 +50,7 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 ## Actions 存储策略
 
 - 关闭 setup-gradle 缓存，避免数 GB 的 `.gradle` 缓存计入仓库 quota。
-- APK 和截图 artifact 保留 2–3 天；失败报告 2 天。
-- `.github/workflows/cleanup.yml` 每天删除超过 2 天的 artifact 和超过 1 天的残留 cache。
+- APK 和截图 artifact 保留 1–2 天；失败报告 1 天。
+- `.github/workflows/cleanup.yml` 每天删除超过 1 天的 artifact 和超过 1 天的残留 cache。
 - 不提交 `.gradle`、`build/`、AVD snapshot 或视频。
 - 当前单次运行预计 artifact 量：APK 约 15–25 MB，androidTest APK 约 5–10 MB，截图 5–10 MB；远低于 0.5 GB 上限。

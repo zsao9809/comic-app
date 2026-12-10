@@ -20,7 +20,7 @@ jobs:
         with:
           script: |
             const now = Date.now();
-            const artifactCutoff = now - 2 * 24 * 60 * 60 * 1000;
+            const artifactCutoff = now - 24 * 60 * 60 * 1000;
             const cacheCutoff = now - 1 * 24 * 60 * 60 * 1000;
             let removedArtifacts = 0;
             const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
@@ -60,7 +60,7 @@ jobs:
               .addHeading('Storage cleanup complete')
               .addTable([
                 [{ data: 'Resource', header: true }, { data: 'Removed', header: true }],
-                ['Artifacts (>2 days)', String(removedArtifacts)],
+                ['Artifacts (>1 day)', String(removedArtifacts)],
                 ['Caches (>1 day)', String(removedCaches)],
               ])
               .write();

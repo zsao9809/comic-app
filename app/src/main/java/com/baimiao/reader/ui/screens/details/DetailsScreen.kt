@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -574,7 +575,11 @@ private fun DetailsActions(
                     if (state.isFollowed) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
                     RoundedCornerShape(4.dp),
                 )
-                .clickable(role = Role.Checkbox, onClick = onToggleFollow),
+                .toggleable(
+                    value = state.isFollowed,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggleFollow() },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -687,9 +692,9 @@ private fun ChapterHeader(
                 text = when {
                     state.chaptersError != null && state.chapters.isEmpty() -> "章节加载失败"
                     state.chaptersLoading -> "正在加载章节…"
-                    state.chaptersCount == 0 -> "MangaDex 上暂时没有可读的中文章节"
+                    state.chaptersCount == 0 -> "${state.sourceName} 上暂时没有可读的中文章节"
                     state.readCount > 0 -> "已读 ${state.readCount} / ${state.chaptersCount} 话"
-                    else -> "共 ${state.chaptersCount} 话 · 中文"
+                    else -> "已加载 ${state.chaptersCount} / 共 ${state.totalChapters ?: state.chaptersCount} 话"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = BaimiaoTheme.colors.inkMuted,

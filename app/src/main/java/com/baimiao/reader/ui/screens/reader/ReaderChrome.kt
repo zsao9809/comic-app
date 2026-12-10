@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -97,7 +98,12 @@ fun ReaderChrome(
                     .heightIn(min = 54.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("reader_back"),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = "返回",
@@ -136,7 +142,12 @@ fun ReaderChrome(
                             .padding(horizontal = 7.dp, vertical = 3.dp),
                     )
                 }
-                IconButton(onClick = onOpenChapters, modifier = Modifier.size(44.dp)) {
+                IconButton(
+                    onClick = onOpenChapters,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("reader_chapters"),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.FormatListBulleted,
                         contentDescription = "章节目录",
@@ -144,7 +155,12 @@ fun ReaderChrome(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("reader_settings"),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.Tune,
                         contentDescription = "阅读设置",

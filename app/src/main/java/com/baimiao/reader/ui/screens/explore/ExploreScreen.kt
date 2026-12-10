@@ -134,19 +134,28 @@ fun ExploreScreen(
                         color = BaimiaoTheme.colors.inkMuted,
                     )
                     Spacer(Modifier.height(18.dp))
-                    SearchField(
-                        value = state.query,
-                        onValueChange = viewModel::onQueryChange,
-                        onFocusChanged = { searchFocused = it },
-                        onSearch = {
-                            focusManager.clearFocus()
-                            viewModel.submitQuery()
-                        },
-                        onClear = {
-                            viewModel.clearQuery()
-                            focusManager.clearFocus()
-                        },
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            SearchField(
+                                value = state.query,
+                                onValueChange = viewModel::onQueryChange,
+                                onFocusChanged = { searchFocused = it },
+                                onSearch = {
+                                    focusManager.clearFocus()
+                                    viewModel.submitQuery()
+                                },
+                                onClear = {
+                                    viewModel.clearQuery()
+                                    focusManager.clearFocus()
+                                },
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        DiscoverFilterButton(
+                            activeCount = state.activeFilterCount,
+                            onClick = { showFilters = true },
+                        )
+                    }
                 }
             }
 
@@ -201,8 +210,16 @@ fun ExploreScreen(
                                 } else {
                                     "试试作品的原名、作者名，或换一个关键词。也可以清空筛选条件。"
                                 },
-                                actionLabel = if (state.activeFilterCount > 0) "清空筛选" else null,
-                                onAction = if (state.activeFilterCount > 0) viewModel::clearFilters else null,
+                                actionLabel = when {
+                                    state.activeFilterCount > 0 -> "清空筛选"
+                                    state.activeQuery.isNotBlank() -> "清除关键词"
+                                    else -> null
+                                },
+                                onAction = when {
+                                    state.activeFilterCount > 0 -> viewModel::clearFilters
+                                    state.activeQuery.isNotBlank() -> viewModel::clearQuery
+                                    else -> null
+                                },
                             )
                         }
                     }
@@ -316,6 +333,40 @@ fun ExploreScreen(
                 viewModel.applyFilters(it)
             },
         )
+    }
+}
+
+@Composable
+private fun DiscoverFilterButton(
+    activeCount: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .height(50.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(BaimiaoTheme.colors.paperRaised)
+            .border(0.8.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(4.dp))
+            .testTag("filter_button")
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Tune,
+            contentDescription = "筛选",
+            tint = if (activeCount > 0) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.inkMuted,
+            modifier = Modifier.size(18.dp),
+        )
+        if (activeCount > 0) {
+            Text(
+                text = activeCount.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = BaimiaoTheme.colors.indigo,
+            )
+        }
     }
 }
 
@@ -508,7 +559,6 @@ private fun ResultsToolbar(
             }
             Row(
                 modifier = Modifier
-                    .testTag("filter_button")
                     .clip(RoundedCornerShape(3.dp))
                     .border(0.8.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(3.dp))
                     .clickable(role = Role.Button, onClick = onFilter)

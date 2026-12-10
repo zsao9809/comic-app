@@ -187,6 +187,7 @@ class DemoSource internal constructor(
         limit: Int,
         offset: Int,
     ): MangaListPage {
+        val selectedTagNames = tagNamesForIds(filters.tagIds)
         val results = demoManga.filter { manga ->
             val matchesQuery = filters.query.isBlank() ||
                 manga.title.contains(filters.query, ignoreCase = true) ||
@@ -194,7 +195,9 @@ class DemoSource internal constructor(
                 manga.author?.contains(filters.query, ignoreCase = true) == true ||
                 manga.tags.any { it.contains(filters.query, ignoreCase = true) }
             val matchesStatus = filters.statuses.isEmpty() || manga.status in filters.statuses
-            matchesQuery && matchesStatus
+            val matchesTags = selectedTagNames.isEmpty() ||
+                manga.tags.any { tag -> selectedTagNames.contains(tag) }
+            matchesQuery && matchesStatus && matchesTags
         }.let { list ->
             when (filters.sort) {
                 MangaSort.LATEST -> list.sortedByDescending { it.updatedAt }
@@ -255,6 +258,21 @@ class DemoSource internal constructor(
         SourceTag("drama", "剧情", "题材"),
         SourceTag("healing", "治愈", "主题"),
         SourceTag("youth", "青春", "主题"),
+    )
+
+    private fun tagNamesForIds(ids: Set<String>): Set<String> = demoTagMap
+        .filterKeys { it in ids }
+        .values
+        .toSet()
+
+    private val demoTagMap = mapOf(
+        "fantasy" to "奇幻",
+        "mystery" to "悬疑",
+        "romance" to "恋爱",
+        "slice" to "日常",
+        "drama" to "剧情",
+        "healing" to "治愈",
+        "youth" to "青春",
     )
 
     private fun page(items: List<Manga>, limit: Int, offset: Int): MangaListPage {

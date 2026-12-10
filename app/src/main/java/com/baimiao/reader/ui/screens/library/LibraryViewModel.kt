@@ -77,7 +77,8 @@ class LibraryViewModel(
         viewModelScope.launch {
             _state.update { it.copy(isRefreshing = true, error = null, notice = null) }
             var updatedTitles = 0
-            var failure: SourceException? = null
+            var failedTitles = 0
+            var firstFailure: SourceException? = null
             val snapshot = _state.value.allItems
             for (item in snapshot) {
                 try {
@@ -92,17 +93,22 @@ class LibraryViewModel(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    failure = error.asSourceException()
-                    break
+                    failedTitles++
+                    if (firstFailure == null) firstFailure = error.asSourceException()
                 }
             }
             _state.update {
                 it.copy(
                     isRefreshing = false,
-                    error = failure,
+                    error = if (failedTitles == snapshot.size && snapshot.isNotEmpty()) {
+                        firstFailure
+                    } else {
+                        null
+                    },
                     notice = when {
-                        failure != null -> null
+                        updatedTitles > 0 && failedTitles > 0 -> "发现 $updatedTitles 本有新章节，$failedTitles 本检查失败"
                         updatedTitles > 0 -> "发现 $updatedTitles 本有新章节"
+                        failedTitles > 0 -> "已检查 ${snapshot.size - failedTitles} 本，$failedTitles 本暂时无法检查"
                         else -> "书架已是最新"
                     },
                 )
