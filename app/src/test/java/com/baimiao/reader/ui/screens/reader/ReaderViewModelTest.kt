@@ -158,6 +158,8 @@ class ReaderViewModelTest {
             viewModel.state.first { it.error != null && it.currentChapter?.id == "m1-c2" }
         }
         assertTrue(failed.error != null)
+        // Let the failed request finish unwinding before simulating the user's retry tap.
+        delay(250)
 
         viewModel.retry()
         val recovered = withTimeout(10_000) {

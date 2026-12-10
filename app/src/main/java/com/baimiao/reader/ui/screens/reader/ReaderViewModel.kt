@@ -23,7 +23,6 @@ import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,21 +94,10 @@ class ReaderViewModel(
     fun retry() {
         val current = _state.value
         val target = pendingChapterId
-        val chapterToLoad = when {
-            target != null -> target
-            current.pages.isNotEmpty() -> current.currentChapter?.id ?: initialChapterId
-            else -> initialChapterId
-        }
-        // If the failed request is still unwinding, let it finish before starting its replacement.
-        // Otherwise a late cancellation/error write can race the fresh request and leave the reader
-        // stuck on the old error.
-        viewModelScope.launch {
-            chapterJob?.cancelAndJoin()
-            if (current.pages.isEmpty()) {
-                loadInitial()
-            } else {
-                openChapter(chapterToLoad, force = true)
-            }
+        when {
+            target != null -> openChapter(target, force = true)
+            current.pages.isEmpty() -> loadInitial()
+            else -> openChapter(current.currentChapter?.id ?: initialChapterId, force = true)
         }
     }
 

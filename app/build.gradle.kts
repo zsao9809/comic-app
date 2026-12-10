@@ -76,6 +76,9 @@ ksp {
 tasks.withType<Test>().configureEach {
     // A hung Robolectric/Compose test must fail the cloud job instead of consuming 45 minutes.
     timeout.set(Duration.ofMinutes(10))
+    testLogging {
+        events("started", "failed", "skipped")
+    }
 }
 
 dependencies {
