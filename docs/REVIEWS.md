@@ -11,7 +11,7 @@
 | Build/QA engineering | Gradle/Compose/Actions、截图 | artifact 路径错误、阅读设置截图竞态、截图断言弱、存储保留过长 | 已实现：APK staging 到 `ci-artifacts/`；`run-qa.sh` 在测试失败后继续截图；PNG 头/大小/数量检查；retention 统一 **1 天**；每日 cleanup。截图仍无像素基线 |
 | Code audit（fresh context） | 全部生产模块 | 切章竞态、retry no-op、下载 retry/pause 状态、删除历史误伤进度、图片适配、失效 deep link、离线缺失、源过滤、死设置 | 已修复：request token + force retry（`ReaderViewModel.kt:101-178`）；Cancellation-safe 下载暂停；retry/backoff + 图片头/40MB 校验；移除历史只删 history、不清进度；`ImageFit`；导航只保留内部 route（当前无 deep link）；NetworkMonitor + 3 个 banner；active source 选择。`maxConcurrentChapters` 仍未接线，见下 |
 | UX/accessibility audit（fresh context） | 全部界面 | 深色下纸色被错误压暗、无翻页控件/seek、`inkFaint` 当时约 2.58:1、选中态缺失、固定高度、Wi‑Fi 开关语义重复 | 已修复：阅读器绝对色板；页按钮 + Slider；当前 `inkFaint/paper` 为 **4.84:1（light）/ 6.81:1（dark）**；选择控件补 `selectable`/`toggleable` + role；开关行只保留一个 semantics。固定高度仍有残余（详情头图 380dp、Onboarding 插画 420dp），大字体未验收 |
-| Test audit（fresh context） | 测试与 CI | 过期文案断言、APK 路径、UI 测试在 loading 画面就通过、共享状态、Demo tag filter、路径检查 | 已修复：`details_read` 等 enabled 后再点击；APK staging；DemoSource tag 过滤；下载路径/存在性/扩展名测试。当前 72 个 unit/Robolectric + 5 个 instrumentation，见 [TESTING.md](TESTING.md) |
+| Test audit（fresh context） | 测试与 CI | 过期文案断言、APK 路径、UI 测试在 loading 画面就通过、共享状态、Demo tag filter、路径检查 | 已修复：`details_read` 等 enabled 后再点击；APK staging；DemoSource tag 过滤；下载路径/存在性/扩展名测试。当前 73 个 unit/Robolectric + 5 个 instrumentation，见 [TESTING.md](TESTING.md) |
 
 ## 剩余限制（当前树）
 
@@ -39,15 +39,22 @@
 - 搜索每页 20 条；历史页最多 60 条；搜索历史存 20 条、显示 8 条。
 - 没有 deep link / 分享入口；作品与阅读导航是应用内 route，内容源网站用系统浏览器打开。没有自定义源导入或标签屏蔽。
 
+### Round 2 — final independent correctness audit（2026-12-11）
+
+- 审阅者发现两个 P1：页面刷新可能用旧章节结果覆盖新章节（已改为共享 `chapterRequestId` + job slot + 章节 ID 校验）；下载 worker 在任意 cancellation 时写 PAUSED，导致 pause→resume/约束停止后永久卡住（已移除该写入，状态由 pause/delete 显式管理）。
+- P2 中已处理：进程重建恢复当前章节（`SavedStateHandle` + key）；AVIF 只在 API 31+ 被接受；删除下载树改到 IO；Wi‑Fi 约束文案改为只影响新任务；隐私/法律文案补上 256 MB 图片缓存和搜索查询披露；详情页历史加载竞态。
+- 仍未处理：章节 feed 失败时的“追上最新”文案、未知 source 的 MangaDex 回退、WorkManager 长任务/前台服务、完整 API/TalkBack 矩阵、DownloadWorker 直接自动化测试。详见 [TESTING.md](TESTING.md)。
+
 ### 证据
 
-- `scripts/capture-screenshots.sh` 现在定义 **17 个场景**；截图输出是 1 天 Actions artifact，仓库 `docs/screenshots/` 目前没有 PNG。
-- 17 个场景里只有 3 个深色（首页/详情/阅读器）；没有深色发现、书架、设置、下载、Onboarding。
-- 截图只做 PNG 头/大小/数量与 FATAL 检查，没有 pixel diff 或基线；脚本最低接受 15 张。
+- `scripts/capture-screenshots.sh` 现在定义并严格检查 **18 个场景**（含隐私页），完整截图提交在 [docs/screenshots](screenshots/)；同时仍上传 1 天 Actions artifact。
+- 18 个场景里只有 3 个深色（首页/详情/阅读器）；没有深色发现、书架、设置、下载、Onboarding。
+- 截图有流程断言、PNG 头/大小/数量与 FATAL 检查，没有 pixel diff 或基线；隐私截图会等待 `privacy_screen`，其余步骤仍多数 `|| true`。
 - 5 个 Compose 测试共用一个 application/DB，只在 instrumentation 启动前 `pm clear`，没有逐测试清库；测试间状态隔离仍不完整。
-- CI 的 JUnit XML、Lint HTML、instrumentation log 和 PNG 未提交；最近一次云端 run 即使为绿，也不能从仓库独立审计。
+- 仓库已提交 18 张 PNG 和 instrumentation `OK (5 tests)` 文本；JUnit XML、Lint HTML、完整 logcat 仍只在 1 天 Actions artifact 中。
+- 最近一次完整云端 run `48625322933`：`verify` + `Emulator tests & screenshots` 均成功；其中 5 个 Compose 测试通过、18 张截图通过计数检查。
 - 没有真实 MangaDex 网络 smoke test；source 测试使用 MockWebServer/fixtures。
 
 ## 结论
 
-Round 1 的修复清单大部分已落地，但“已修复”不等于“已回归验收”。任何发布前结论仍应基于当时的一份完整 CI run、对应 artifact 和人工 TalkBack/设备检查；本文没有运行 Gradle 或 Android 构建，也没有新增未发生的评审。
+Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48625322933` 云端 run 的 verify 与 emulator QA 通过。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。

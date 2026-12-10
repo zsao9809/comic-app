@@ -5,7 +5,7 @@
 ## 0. 证据边界
 
 - 当前树有 **73 个 JVM/Robolectric `@Test`（15 个测试类）** 和 **5 个仪器化 `@Test`（1 个类）**，合计 78。
-- 仓库没有提交 JUnit XML、Lint HTML、instrumentation 输出或 PNG。CI 的 `verify` / `android-qa` 报告只作为 Actions artifact 保留 **1 天**，到期即删。
+- 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
 - 因此本文不把任何一次历史运行写成“仓库内已验证通过”。最近一次云端运行据报告为绿（2026-12-11），但该证据不在 git 中，无法从仓库独立复核；需要时应在 artifact 过期前下载/归档。
 
 ## 1. 测试分层
@@ -119,9 +119,9 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 17-reader-dark.png
 ```
 
-- 01–02 是首次安装的 Onboarding；03–14 是主流程/浅色或阅读器设置；15–17 是深色首页/详情/阅读器。
+- 01–02 是首次安装的 Onboarding；03–14 与 12b 是主流程、隐私、浅色与阅读器设置；15–17 是深色首页/详情/阅读器。
 - **没有**深色发现、书架、设置、下载、Onboarding 截图，也没有 RTL、横屏、平板、font scale 2.0 截图。
-- 截图输出到 CI 的 `screenshots/`（`.gitignore` 忽略）。仓库里的 `docs/screenshots/` 当前没有提交任何 PNG；截图不是基线对比测试，只是人工查看的证据。
+- 完整 18 张截图提交在 `docs/screenshots/`；CI 仍上传 1 天 artifact。截图不是像素基线测试，只是人工查看的证据。
 - 脚本现在要求恰好 18 张；任一张截取失败会让脚本以非零退出，但为了保留诊断证据，wrapper 仍会上传已得到的截图。固定文案断言仍只覆盖部分关键场景。
 
 ## 5. 当前未覆盖 / 已知空白

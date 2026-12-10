@@ -203,7 +203,7 @@ Gap：token 与屏幕字面值并存，`pageLarge/sectionGap/rowGap/tight/touch`
 2. `pageLarge/sectionGap/rowGap/tight/touch` 声明后未被引用，屏幕仍有大量裸 dp；大屏只有 760dp 上限和网格列数，没有平板双栏或 foldable 专用布局。
 3. 详情头图、Hero、Onboarding、阅读器错误页仍有硬编码颜色（如 `#263A57/#F6F2E8/#F4F1E8/#F3EFE5`），未全部 token 化。
 4. 详情头图固定 380dp、封面宽度固定 112dp；大字体/小屏下可能挤压文字，未做动态类型验收。
-5. 深色模式截图覆盖不足；`docs/screenshots/` 当前没有提交 PNG，CI 截图只作为 1 天 artifact。
+5. 深色模式截图只覆盖首页/详情/阅读器；18 张截图已提交在 `docs/screenshots/`，完整 CI artifact 保留 1 天。
 6. 页内重试已实现但没有独立自动化测试；TalkBack、200% 字体、RTL 阅读 UI 都缺少证据。
 7. 没有动态色、没有 Material You 开关；`success` 只映射到 tertiary，没有实际界面语义。
 

@@ -65,11 +65,24 @@
 - Release：仅在 `main` 上的手动 dispatch，且 `verify` 与 `android-qa` 均通过后发布技术预览
 - Storage cleanup：每日清理过期 artifact / cache；单次构建 artifact 采用 1 天保留，避免接近 0.5 GB 上限
 
-详细测试矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。CI 的历史评审与修复见 [docs/REVIEWS.md](docs/REVIEWS.md)。
+最近一次完整云端验证（2026-12-11）：run `48625322933` 的 `verify` 与 `android-qa` 均通过；73 个 JVM/Robolectric 测试、5 个 Compose 测试，18 张截图。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
 
 ## 截图
 
-最终截图由 CI 在真实 Emulator 上生成，存放在 [docs/screenshots](docs/screenshots)。这些截图使用 Debug 演示书库；正式构建不注册演示源。
+<p align="center">
+  <img src="docs/screenshots/01-onboarding-welcome.png" width="24%" alt="Onboarding">
+  <img src="docs/screenshots/03-home-light.png" width="24%" alt="Home light">
+  <img src="docs/screenshots/04-explore-light.png" width="24%" alt="Discover">
+  <img src="docs/screenshots/07-library-light.png" width="24%" alt="Library">
+</p>
+<p align="center">
+  <img src="docs/screenshots/08-details-light.png" width="24%" alt="Details">
+  <img src="docs/screenshots/09-reader-light.png" width="24%" alt="Reader">
+  <img src="docs/screenshots/12b-privacy.png" width="24%" alt="Privacy and licenses">
+  <img src="docs/screenshots/15-home-dark.png" width="24%" alt="Home dark">
+</p>
+
+全部 18 张浅色 / 深色 / 阅读器 / 设置 / 隐私 / Onboarding 截图见 [docs/screenshots](docs/screenshots)。截图由真实 Emulator 上的 CI 生成，使用 Debug 演示书库；正式构建不注册演示源。
 
 ## 项目结构
 
