@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left page -->
+    <path
+        android:fillColor="#F4F1E8"
+        android:pathData="M31,35 C40,31 49,32 54,37 L54,75 C49,71 40,70 31,74 Z" />
+    <!-- Right page -->
+    <path
+        android:fillColor="#F4F1E8"
+        android:pathData="M77,35 C68,31 59,32 54,37 L54,75 C59,71 68,70 77,74 Z" />
+    <!-- Fold -->
+    <path
+        android:fillColor="#CFCBBF"
+        android:pathData="M52,37 L56,37 L56,75 L52,75 Z" />
+    <!-- Printed lines -->
+    <path
+        android:fillColor="#263A57"
+        android:fillAlpha="0.55"
+        android:pathData="M37,44 L47,47 L47,50 L37,47 Z" />
+    <path
+        android:fillColor="#263A57"
+        android:fillAlpha="0.55"
+        android:pathData="M37,51 L44,53 L44,56 L37,54 Z" />
+    <path
+        android:fillColor="#263A57"
+        android:fillAlpha="0.55"
+        android:pathData="M71,44 L61,47 L61,50 L71,47 Z" />
+    <!-- Vermilion sun/seal -->
+    <path
+        android:fillColor="#C7422B"
+        android:pathData="M71,27 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+</vector>
