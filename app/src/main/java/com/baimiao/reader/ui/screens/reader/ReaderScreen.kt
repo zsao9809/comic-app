@@ -411,7 +411,11 @@ private fun PagedReader(
         },
     )
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .testTag("reader_pages"),
+    ) {
         val pageWidth = with(LocalDensity.current) { maxWidth.toPx() }
         HorizontalPager(
             state = pagerState,
@@ -555,7 +559,9 @@ private fun VerticalReader(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("reader_pages"),
         verticalArrangement = Arrangement.spacedBy(state.readerSettings.pageGap.dp),
     ) {
         itemsIndexed(

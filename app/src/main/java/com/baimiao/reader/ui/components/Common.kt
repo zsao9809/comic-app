@@ -308,7 +308,7 @@ fun MangaRowTitle(manga: Manga, modifier: Modifier = Modifier) {
         )
         val meta = listOfNotNull(
             manga.author?.takeIf { it.isNotBlank() },
-            manga.latestChapter?.takeIf { it.isNotBlank() }?.let { "更新至 $it" },
+            manga.latestChapter?.takeIf { it.isNotBlank() }?.let { "更新至$it" },
         ).joinToString("  ")
         if (meta.isNotBlank()) {
             Spacer(Modifier.height(2.dp))

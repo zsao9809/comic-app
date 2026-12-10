@@ -140,7 +140,7 @@ fun HomeScreen(
                     SectionHeader(
                         title = "书架",
                         subtitle = "${state.updates.size} 本收藏，接着上次读",
-                        actionLabel = "书架",
+                        actionLabel = "全部",
                         onAction = onOpenLibrary,
                         modifier = Modifier.padding(
                             start = BaimiaoSpacing.page,
@@ -332,7 +332,7 @@ private fun UpdateRailItem(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = item.manga.latestChapter?.let { "更新至 $it" } ?: item.manga.status.labelZh(),
+            text = item.manga.latestChapter?.let { "更新至$it" } ?: item.manga.status.labelZh(),
             style = MaterialTheme.typography.labelSmall,
             color = BaimiaoTheme.colors.inkFaint,
             maxLines = 1,

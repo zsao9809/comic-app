@@ -29,6 +29,8 @@ class DemoSourceTest {
         assertTrue(popular.items.all { it.sourceId == "demo" })
         assertFalse(latest.items.isEmpty())
         assertTrue(latest.items.all { it.coverUrl?.startsWith("android.resource://") == true })
+        // Coil 3 only resolves numeric android.resource ids, not /drawable/name paths.
+        assertTrue(popular.items.all { it.coverUrl?.substringAfterLast('/')?.toLongOrNull() != null })
     }
 
     @Test

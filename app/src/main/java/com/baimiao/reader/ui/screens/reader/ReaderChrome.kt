@@ -187,7 +187,7 @@ fun ReaderChrome(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (atEndPage) "本话完" else "第 $page / $total 页",
+                    text = if (atEndPage) "本话完" else "第 $page 页 / 共 $total 页",
                     style = MaterialTheme.typography.labelMedium,
                     color = foreground,
                     modifier = Modifier.weight(1f),

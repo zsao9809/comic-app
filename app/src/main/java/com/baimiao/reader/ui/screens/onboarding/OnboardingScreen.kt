@@ -601,6 +601,16 @@ private fun OnboardingArtwork(
                 strokeWidth = 1.5.dp.toPx(),
             )
         }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(180.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color(0x731E2C40), Color.Transparent),
+                    ),
+                ),
+        )
         Column(
             modifier = Modifier
                 .statusBarsPadding()
@@ -629,9 +639,9 @@ private fun OnboardingArtwork(
         TextButton(
             onClick = onSkip,
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(Alignment.TopStart)
                 .statusBarsPadding()
-                .padding(top = 6.dp, end = 16.dp),
+                .padding(start = 12.dp, top = 66.dp),
         ) {
             Text(
                 text = "先逛逛",

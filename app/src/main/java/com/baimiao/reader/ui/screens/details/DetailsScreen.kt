@@ -516,7 +516,7 @@ private fun MangaHero(
                 Text(
                     text = listOfNotNull(
                         manga.author?.takeIf { it.isNotBlank() },
-                        manga.latestChapter?.let { "更新至 $it" },
+                        manga.latestChapter?.let { "更新至$it" },
                         manga.artist?.takeIf { it.isNotBlank() && it != manga.author }?.let { "作画 $it" },
                     ).joinToString("    "),
                     style = MaterialTheme.typography.bodySmall,

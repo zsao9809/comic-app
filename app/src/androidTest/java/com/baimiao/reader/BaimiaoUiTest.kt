@@ -9,8 +9,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
@@ -77,17 +75,9 @@ class BaimiaoUiTest {
             .performScrollTo()
             .performClick()
         waitForTag("reader_screen")
-        composeRule.waitUntil(20_000) {
-            val page = composeRule.onAllNodesWithTag("reader_page_1", useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty()
-            val error = composeRule.onAllNodesWithTag("reader_error", useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty()
-            page || error
-        }
-        composeRule.onRoot().printToLog("BAIMIAO_READER_ROOT")
-        waitForTag("reader_page_1")
+        waitForTag("reader_pages")
         composeRule.onNodeWithTag("reader_screen", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("reader_page_1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("reader_pages", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

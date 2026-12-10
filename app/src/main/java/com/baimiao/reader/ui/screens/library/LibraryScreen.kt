@@ -377,7 +377,7 @@ private fun LibraryTile(
         Text(
             text = when {
                 item.lastReadChapterId != null -> "读到 ${item.lastReadChapterTitle ?: "上次阅读"}"
-                item.manga.latestChapter != null -> "更新至 ${item.manga.latestChapter}"
+                item.manga.latestChapter != null -> "更新至${item.manga.latestChapter}"
                 else -> item.manga.author ?: "尚未开始"
             },
             style = MaterialTheme.typography.labelSmall,

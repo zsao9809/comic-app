@@ -109,7 +109,7 @@ fun ProfileScreen(
         ProfileRow(
             icon = Icons.Outlined.Settings,
             label = "阅读与外观",
-            value = "翻页、亮度与主题",
+            value = "翻页、主题与字号",
             tag = "profile_settings",
             onClick = onSettings,
         )

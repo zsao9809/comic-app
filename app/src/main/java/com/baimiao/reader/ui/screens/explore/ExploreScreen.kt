@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -191,7 +192,6 @@ fun ExploreScreen(
                         query = state.activeQuery,
                         total = state.totalResults,
                         filterCount = state.activeFilterCount,
-                        onFilter = { showFilters = true },
                         onClearFilters = viewModel::clearFilters,
                     )
                 }
@@ -448,29 +448,24 @@ private fun SearchField(
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(
-                            if (value.isBlank()) BaimiaoTheme.colors.rule
-                            else BaimiaoTheme.colors.indigo,
+                if (value.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(BaimiaoTheme.colors.indigo)
+                            .clickable(role = Role.Button, onClick = onSearch)
+                            .testTag("search_submit"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                            contentDescription = "开始搜索",
+                            tint = BaimiaoTheme.colors.onIndigo,
+                            modifier = Modifier.size(16.dp),
                         )
-                        .clickable(
-                            enabled = value.isNotBlank(),
-                            role = Role.Button,
-                            onClick = onSearch,
-                        )
-                        .testTag("search_submit"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = "开始搜索",
-                        tint = if (value.isBlank()) BaimiaoTheme.colors.inkFaint else BaimiaoTheme.colors.onIndigo,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    }
                 }
             }
         },
@@ -551,7 +546,6 @@ private fun ResultsToolbar(
     query: String,
     total: Int?,
     filterCount: Int,
-    onFilter: () -> Unit,
     onClearFilters: () -> Unit,
 ) {
     Column {
@@ -572,27 +566,6 @@ private fun ResultsToolbar(
                         color = BaimiaoTheme.colors.inkMuted,
                     )
                 }
-            }
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(3.dp))
-                    .border(0.8.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(3.dp))
-                    .clickable(role = Role.Button, onClick = onFilter)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = null,
-                    tint = BaimiaoTheme.colors.ink,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (filterCount > 0) "筛选 $filterCount" else "筛选",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = BaimiaoTheme.colors.ink,
-                )
             }
         }
         if (filterCount > 0) {
@@ -696,7 +669,7 @@ private fun RankingRow(
             Text(
                 text = listOfNotNull(
                     manga.author?.takeIf { it.isNotBlank() },
-                    manga.latestChapter?.let { "更新至 $it" },
+                    manga.latestChapter?.let { "更新至$it" },
                 ).joinToString("  "),
                 style = MaterialTheme.typography.bodySmall,
                 color = BaimiaoTheme.colors.inkMuted,

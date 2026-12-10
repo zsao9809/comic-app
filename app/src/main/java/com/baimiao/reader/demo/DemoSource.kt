@@ -22,7 +22,14 @@ class DemoSource internal constructor(
     context: Context,
     private val clock: () -> Long,
 ) : ComicSource {
-    private val resourceBase = "android.resource://${context.packageName}/drawable"
+    private val appContext = context.applicationContext
+
+    private fun drawableUri(name: String): String {
+        val id = appContext.resources.getIdentifier(name, "drawable", appContext.packageName)
+        require(id != 0) { "Missing demo drawable: $name" }
+        // Coil 3's Android resource fetcher accepts the numeric resource-id form only.
+        return "android.resource://${appContext.packageName}/$id"
+    }
 
     override val id: String = SOURCE_ID
     override val name: String = "演示书库"
@@ -37,7 +44,7 @@ class DemoSource internal constructor(
             title = "山月记",
             altTitle = "Yamatsuki",
             description = "山中无甲子，寒尽不知年。\n\n一个替人抄书的年轻人，在月色最好的那晚走进山里。他听见山在呼吸，也听见一个被自己遗忘的名字。\n\n原创示例作品。",
-            coverUrl = "$resourceBase/demo_cover_1",
+            coverUrl = drawableUri("demo_cover_1"),
             author = "沈砚",
             artist = "沈砚",
             status = PublicationStatus.ONGOING,
@@ -55,7 +62,7 @@ class DemoSource internal constructor(
             title = "夜航",
             altTitle = "Night Passage",
             description = "一艘只在无月之夜出现的船，载着没能说完告别的人。\n\n原创示例作品。",
-            coverUrl = "$resourceBase/demo_cover_2",
+            coverUrl = drawableUri("demo_cover_2"),
             author = "迟野",
             artist = "迟野",
             status = PublicationStatus.ONGOING,
@@ -72,7 +79,7 @@ class DemoSource internal constructor(
             title = "无声雨",
             altTitle = "The Quiet Rain",
             description = "城市下了整整一个月的雨，只有她听得见雨停之后的声音。\n\n原创示例作品。",
-            coverUrl = "$resourceBase/demo_cover_3",
+            coverUrl = drawableUri("demo_cover_3"),
             author = "林雾",
             artist = "林雾",
             status = PublicationStatus.ONGOING,
@@ -88,7 +95,7 @@ class DemoSource internal constructor(
             id = "demo-paper-city",
             title = "纸上城",
             description = "一座用纸搭起来的城市，正在等待最后一位绘图师。\n\n原创示例作品。",
-            coverUrl = "$resourceBase/demo_cover_4",
+            coverUrl = drawableUri("demo_cover_4"),
             author = "安屿",
             artist = "安屿",
             status = PublicationStatus.COMPLETED,
@@ -104,7 +111,7 @@ class DemoSource internal constructor(
             id = "demo-white-bird",
             title = "白鸟",
             description = "外婆说，人走后会变成一只白鸟。她在海边等了三个夏天。\n\n原创示例作品。",
-            coverUrl = "$resourceBase/demo_cover_5",
+            coverUrl = drawableUri("demo_cover_5"),
             author = "鹿川",
             artist = "鹿川",
             status = PublicationStatus.COMPLETED,
@@ -120,7 +127,7 @@ class DemoSource internal constructor(
             id = "demo-lychee-lane",
             title = "荔枝巷",
             description = "夏天、旧巷、冰镇荔枝，还有一场迟到了十年的告白。\n\n原创示例作品。",
-            coverUrl = "$resourceBase/demo_cover_6",
+            coverUrl = drawableUri("demo_cover_6"),
             author = "苏木",
             artist = "苏木",
             status = PublicationStatus.ONGOING,
@@ -136,7 +143,7 @@ class DemoSource internal constructor(
             id = "demo-before-wind-stops",
             title = "风停之前",
             description = "小城的风穿过旧电线、天台和没有寄出的信。\n\n原创示例作品。",
-            coverUrl = "$resourceBase/demo_cover_7",
+            coverUrl = drawableUri("demo_cover_7"),
             author = "顾南",
             artist = "顾南",
             status = PublicationStatus.ONGOING,
@@ -152,7 +159,7 @@ class DemoSource internal constructor(
             id = "demo-deep-sea-letter",
             title = "深海来信",
             description = "每隔七年，海底会寄来一封没有署名的信。\n\n原创示例作品。",
-            coverUrl = "$resourceBase/demo_cover_8",
+            coverUrl = drawableUri("demo_cover_8"),
             author = "谢知遥",
             artist = "谢知遥",
             status = PublicationStatus.ONGOING,
@@ -244,7 +251,7 @@ class DemoSource internal constructor(
         (1..4).map { index ->
             ComicPage(
                 index = index - 1,
-                imageUrl = "$resourceBase/demo_page_$index",
+                imageUrl = drawableUri("demo_page_$index"),
                 width = 900,
                 height = 1320,
             )
