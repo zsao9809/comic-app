@@ -44,6 +44,8 @@ import com.baimiao.reader.ui.components.ContinueReadingCard
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.MangaTile
+import com.baimiao.reader.ui.components.OfflineBanner
+import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.components.SectionHeader
 import com.baimiao.reader.ui.components.TodayPickCard
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
@@ -61,6 +63,7 @@ fun HomeScreen(
     onOpenLibrary: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isOnline = LocalIsOnline.current
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,

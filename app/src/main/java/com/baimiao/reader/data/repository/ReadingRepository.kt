@@ -139,10 +139,7 @@ class ReadingRepository(
     }
 
     suspend fun removeHistoryForManga(sourceId: String, mangaId: String) {
-        database.withTransaction {
-            historyDao.delete(sourceId, mangaId)
-            progressDao.deleteForManga(sourceId, mangaId)
-        }
+        historyDao.delete(sourceId, mangaId)
     }
 
     fun observeStats(): Flow<ReadingStats> {

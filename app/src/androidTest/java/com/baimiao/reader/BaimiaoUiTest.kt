@@ -1,5 +1,6 @@
 package com.baimiao.reader
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -64,6 +65,11 @@ class BaimiaoUiTest {
         waitForTag("details_screen")
         composeRule.onNodeWithTag("details_screen", useUnmergedTree = true).assertIsDisplayed()
         waitForTag("details_read")
+        composeRule.waitUntil(20_000) {
+            val node = composeRule.onNodeWithTag("details_read", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            !node.config.contains(SemanticsProperties.Disabled)
+        }
 
         composeRule.onNodeWithTag("details_read", useUnmergedTree = true)
             .performScrollTo()

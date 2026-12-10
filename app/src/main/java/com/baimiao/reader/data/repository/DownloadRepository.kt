@@ -1,6 +1,7 @@
 package com.baimiao.reader.data.repository
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -22,6 +23,7 @@ import com.baimiao.reader.data.local.DownloadState
 import com.baimiao.reader.data.preferences.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -94,7 +96,6 @@ class DownloadRepository(
     }
 
     suspend fun pause(item: DownloadItem) {
-        workManager.cancelUniqueWork(workName(item.sourceId, item.chapterId))
         dao.updateState(
             sourceId = item.sourceId,
             chapterId = item.chapterId,
@@ -102,6 +103,7 @@ class DownloadRepository(
             error = null,
             updatedAt = time.nowMillis(),
         )
+        workManager.cancelUniqueWork(workName(item.sourceId, item.chapterId))
     }
 
     suspend fun resume(item: DownloadItem) {
@@ -132,7 +134,10 @@ class DownloadRepository(
     suspend fun localPages(sourceId: String, chapterId: String): List<ComicPage> {
         val entity = dao.find(sourceId, chapterId) ?: return emptyList()
         if (entity.state != DownloadState.COMPLETED.name) return emptyList()
-        return store.localPageFiles(entity).mapIndexed { index, file ->
+        if (entity.pageFiles.size != entity.pageCount) return emptyList()
+        val files = store.localPageFiles(entity)
+        if (files.size != entity.pageCount) return emptyList()
+        return files.mapIndexed { index, file ->
             ComicPage(index = index, imageUrl = android.net.Uri.fromFile(file).toString())
         }
     }
@@ -162,6 +167,11 @@ class DownloadRepository(
                         if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
                     )
                     .build(),
+            )
+            .setBackoffCriteria(
+                BackoffPolicy.EXPONENTIAL,
+                30,
+                TimeUnit.SECONDS,
             )
             .build()
         workManager.enqueueUniqueWork(

@@ -95,7 +95,7 @@ fun ReaderPage(
     } else {
         Modifier
             .fillMaxWidth()
-            .aspectRatio(aspectRatio.coerceIn(0.2f, 3.5f))
+            .aspectRatio(aspectRatio.coerceIn(0.02f, 20f))
     }
 
     Box(
@@ -154,7 +154,7 @@ fun ReaderPage(
     ) {
         Box(
             modifier = Modifier
-                .then(if (fillScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(aspectRatio.coerceIn(0.2f, 3.5f)))
+                .then(if (fillScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(aspectRatio.coerceIn(0.02f, 20f)))
                 .graphicsLayer(
                     scaleX = scale,
                     scaleY = scale,
@@ -328,7 +328,7 @@ fun ChapterEndPage(
             androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
             TextButton(onClick = onBack) {
                 Text(
-                    text = "返回详情",
+                    text = "返回",
                     color = foreground.copy(alpha = 0.66f),
                 )
             }
@@ -339,7 +339,7 @@ fun ChapterEndPage(
 private fun pageContentScale(fit: ImageFit): ContentScale = when (fit) {
     ImageFit.WIDTH -> ContentScale.Fit
     ImageFit.HEIGHT -> ContentScale.FillHeight
-    ImageFit.ORIGINAL -> ContentScale.Fit
+    ImageFit.ORIGINAL -> ContentScale.None
 }
 
 private val Size.isSpecified: Boolean

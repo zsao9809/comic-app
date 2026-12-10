@@ -105,6 +105,6 @@ class LibraryRepositoryTest {
         val item = repository.observeLibrary().first().single()
         assertEquals("山月记 新装版", item.manga.title)
         assertEquals(1_000L, item.addedAt)
-        assertEquals(5_000L, item.updatedAt)
+        assertEquals(1_000L, item.updatedAt)
     }
 }

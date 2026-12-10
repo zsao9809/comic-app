@@ -13,6 +13,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,12 +37,16 @@ fun BaimiaoApp(container: AppContainer) {
     val settings by container.settingsRepository.settings.collectAsStateWithLifecycle(
         initialValue = null,
     )
+    val isOnline by container.networkMonitor.isOnline.collectAsStateWithLifecycle(
+        initialValue = true,
+    )
     val factory = remember(container) { BaimiaoViewModelFactory(container) }
     val scope = rememberCoroutineScope()
     val currentSettings = settings
 
-    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-        BaimiaoTheme(themeMode = currentSettings?.themeMode ?: ThemeMode.SYSTEM) {
+    CompositionLocalProvider(LocalIsOnline provides isOnline) {
+        Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+            BaimiaoTheme(themeMode = currentSettings?.themeMode ?: ThemeMode.SYSTEM) {
             if (currentSettings == null) {
                 LaunchGate()
                 return@BaimiaoTheme
@@ -57,16 +62,21 @@ fun BaimiaoApp(container: AppContainer) {
                     OnboardingScreen(
                         initialThemeMode = currentSettings.themeMode,
                         initialReaderMode = currentSettings.reader.mode,
+                        initialDirection = currentSettings.reader.direction,
                         onThemeSelected = { mode ->
                             scope.launch { container.settingsRepository.setThemeMode(mode) }
                         },
                         onReaderModeSelected = { mode ->
                             scope.launch { container.settingsRepository.setReaderMode(mode) }
                         },
+                        onDirectionSelected = { direction ->
+                            scope.launch { container.settingsRepository.setReadingDirection(direction) }
+                        },
                         onFinish = {
                             scope.launch { container.settingsRepository.setOnboardingComplete(true) }
                         },
                     )
+                }
                 }
             }
         }

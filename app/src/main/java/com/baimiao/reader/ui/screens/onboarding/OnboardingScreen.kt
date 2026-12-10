@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +55,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import com.baimiao.reader.core.model.ReaderMode
 import com.baimiao.reader.core.model.ReadingDirection
@@ -60,6 +64,7 @@ import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.SealMark
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoTheme
+import android.app.Activity
 
 @Composable
 fun OnboardingScreen(
@@ -76,6 +81,24 @@ fun OnboardingScreen(
     var readerMode by rememberSaveable { mutableStateOf(initialReaderMode) }
     var direction by rememberSaveable { mutableStateOf(initialDirection) }
     val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
+    val isDarkTheme = BaimiaoTheme.colors.isDark
+
+    // The welcome artwork is a dark surface regardless of app theme.
+    SideEffect {
+        val activity = view.context as? Activity
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.isAppearanceLightStatusBars = step == 1 && !isDarkTheme
+        controller?.isAppearanceLightNavigationBars = step == 1 && !isDarkTheme
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val activity = view.context as? Activity
+            val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+            controller?.isAppearanceLightStatusBars = !isDarkTheme
+            controller?.isAppearanceLightNavigationBars = !isDarkTheme
+        }
+    }
 
     BackHandler(enabled = step == 1) { step = 0 }
 
@@ -96,7 +119,10 @@ fun OnboardingScreen(
             .testTag("onboarding_screen"),
     ) { currentStep ->
         if (currentStep == 0) {
-            WelcomeStep(onNext = { step = 1 })
+            WelcomeStep(
+                onNext = { step = 1 },
+                onSkip = onFinish,
+            )
         } else {
             SetupStep(
                 themeMode = themeMode,
@@ -123,7 +149,10 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun WelcomeStep(onNext: () -> Unit) {
+private fun WelcomeStep(
+    onNext: () -> Unit,
+    onSkip: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -135,6 +164,7 @@ private fun WelcomeStep(onNext: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(420.dp),
+            onSkip = onSkip,
         )
         Column(
             modifier = Modifier
@@ -511,7 +541,10 @@ private fun StepRail(active: Int) {
 }
 
 @Composable
-private fun OnboardingArtwork(modifier: Modifier = Modifier) {
+private fun OnboardingArtwork(
+    modifier: Modifier = Modifier,
+    onSkip: () -> Unit,
+) {
     Box(
         modifier = modifier.background(BaimiaoTheme.colors.indigo),
     ) {
@@ -592,6 +625,19 @@ private fun OnboardingArtwork(modifier: Modifier = Modifier) {
                 .padding(end = 28.dp, bottom = 26.dp),
             textAlign = TextAlign.End,
         )
+        TextButton(
+            onClick = onSkip,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 6.dp, end = 16.dp),
+        ) {
+            Text(
+                text = "先逛逛",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFF0EBDD).copy(alpha = 0.8f),
+            )
+        }
     }
 }
 

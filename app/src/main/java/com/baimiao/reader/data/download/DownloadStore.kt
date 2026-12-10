@@ -29,7 +29,12 @@ class DownloadStore(context: Context) {
         mangaId: String,
         chapterId: String,
         fileName: String,
-    ): File = File(chapterDirectory(sourceId, mangaId, chapterId), fileName).canonicalFile
+    ): File {
+        val directory = chapterDirectory(sourceId, mangaId, chapterId)
+        val file = File(directory, fileName).canonicalFile
+        require(file.toPath().startsWith(directory.toPath())) { "Invalid page path" }
+        return file
+    }
 
     fun pageFileName(index: Int, extension: String): String =
         "page_${(index + 1).toString().padStart(4, '0')}.$extension"

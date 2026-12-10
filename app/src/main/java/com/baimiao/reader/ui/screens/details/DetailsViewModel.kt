@@ -183,14 +183,14 @@ class DetailsViewModel(
 
     private fun loadChapters(reset: Boolean) {
         if (_state.value.isLoadingMoreChapters) return
+        _state.update {
+            it.copy(
+                isLoadingMoreChapters = true,
+                chaptersLoading = it.chapters.isEmpty(),
+                chaptersError = null,
+            )
+        }
         viewModelScope.launch {
-            _state.update {
-                it.copy(
-                    isLoadingMoreChapters = true,
-                    chaptersLoading = it.chapters.isEmpty(),
-                    chaptersError = null,
-                )
-            }
             try {
                 val page = catalogRepository.chapters(
                     mangaId = mangaId,

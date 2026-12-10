@@ -111,6 +111,13 @@ fun ReaderScreen(
         }
     }
 
+    androidx.compose.runtime.SideEffect {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        val lightIcons = state.readerSettings.background == ReaderBackground.PAPER
+        controller?.isAppearanceLightStatusBars = lightIcons
+        controller?.isAppearanceLightNavigationBars = lightIcons
+    }
+
     DisposableEffect(state.readerSettings.keepScreenOn) {
         view.keepScreenOn = state.readerSettings.keepScreenOn
         onDispose { view.keepScreenOn = false }
@@ -412,7 +419,7 @@ private fun PagedReader(
             reverseLayout = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT,
             userScrollEnabled = !zoomed,
             beyondViewportPageCount = 1,
-            key = { index -> if (index >= state.totalPages) "end" else state.pages[index].imageUrl },
+            key = { index -> if (index >= state.totalPages) "end" else "$index-${state.pages[index].imageUrl}" },
         ) { pageIndex ->
             if (pageIndex >= state.totalPages) {
                 ChapterEndPage(

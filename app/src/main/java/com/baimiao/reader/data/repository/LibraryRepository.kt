@@ -80,7 +80,7 @@ class LibraryRepository(
         libraryDao.upsert(
             manga.toLibraryEntity(existing.addedAt).copy(
                 addedAt = existing.addedAt,
-                updatedAt = time.nowMillis(),
+                updatedAt = existing.updatedAt,
             ),
         )
     }

@@ -82,6 +82,8 @@ import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.MangaTile
+import com.baimiao.reader.ui.components.OfflineBanner
+import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.components.SectionHeader
 import com.baimiao.reader.ui.screens.home.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
@@ -94,6 +96,7 @@ fun ExploreScreen(
     onOpenManga: (String, String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isOnline = LocalIsOnline.current
     var searchFocused by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -156,6 +159,12 @@ fun ExploreScreen(
                             onClick = { showFilters = true },
                         )
                     }
+                }
+            }
+
+            if (!isOnline) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "offline") {
+                    OfflineBanner(message = "当前离线，搜索与发现需要网络；已下载内容仍可阅读")
                 }
             }
 

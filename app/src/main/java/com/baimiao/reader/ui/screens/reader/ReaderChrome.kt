@@ -200,11 +200,17 @@ fun ReaderChrome(
             }
             Spacer(Modifier.height(3.dp))
             if (controls.totalPages > 1) {
-                var scrubValue by remember(controls.currentPage, controls.totalPages) {
-                    mutableFloatStateOf(controls.currentPage.coerceAtMost(controls.totalPages - 1).toFloat())
+                var scrubValue by remember(controls.currentPage, controls.totalPages, atEndPage) {
+                    mutableFloatStateOf(
+                        if (atEndPage) {
+                            (controls.totalPages - 1).coerceAtLeast(0).toFloat()
+                        } else {
+                            controls.currentPage.coerceAtMost(controls.totalPages - 1).toFloat()
+                        },
+                    )
                 }
                 Slider(
-                    value = if (atEndPage) (controls.totalPages - 1).toFloat() else scrubValue,
+                    value = scrubValue,
                     onValueChange = { scrubValue = it },
                     onValueChangeFinished = {
                         controls.onSeek(scrubValue.roundToInt())
@@ -482,10 +488,10 @@ fun ReaderSettingsSheet(
             ReaderSettingLabel("图片显示", foreground)
             Spacer(Modifier.height(9.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReaderChoice("适应宽度", settings.imageFit == ImageFit.WIDTH, background, foreground) {
+                ReaderChoice("完整页面", settings.imageFit == ImageFit.WIDTH, background, foreground) {
                     onImageFit(ImageFit.WIDTH)
                 }
-                ReaderChoice("适应高度", settings.imageFit == ImageFit.HEIGHT, background, foreground) {
+                ReaderChoice("填满高度", settings.imageFit == ImageFit.HEIGHT, background, foreground) {
                     onImageFit(ImageFit.HEIGHT)
                 }
             }

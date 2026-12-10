@@ -53,6 +53,17 @@ class SettingsRepository(
         it[Keys.READER_MODE] = mode.name
     }
 
+    suspend fun setReaderSettings(settings: ReaderSettings) = edit {
+        it[Keys.READER_MODE] = settings.mode.name
+        it[Keys.READING_DIRECTION] = settings.direction.name
+        it[Keys.READER_BACKGROUND] = settings.background.name
+        it[Keys.IMAGE_FIT] = settings.imageFit.name
+        it[Keys.PAGE_GAP] = settings.pageGap.coerceIn(0, 24)
+        it[Keys.KEEP_SCREEN_ON] = settings.keepScreenOn
+        it[Keys.DATA_SAVER] = settings.dataSaver
+        it[Keys.SHOW_PAGE_NUMBER] = settings.showPageNumber
+    }
+
     suspend fun setReadingDirection(direction: ReadingDirection) = edit {
         it[Keys.READING_DIRECTION] = direction.name
     }

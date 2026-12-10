@@ -9,6 +9,7 @@ import coil3.request.crossfade
 import com.baimiao.reader.core.TimeProvider
 import com.baimiao.reader.data.download.DownloadStore
 import com.baimiao.reader.data.local.BaimiaoDatabase
+import com.baimiao.reader.data.network.NetworkMonitor
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.DownloadRepository
@@ -47,6 +48,7 @@ class AppContainer(context: Context) {
         .build()
 
     val database: BaimiaoDatabase = BaimiaoDatabase.build(appContext)
+    val networkMonitor: NetworkMonitor = NetworkMonitor(appContext)
 
     private val mangaDexSource = MangaDexSource(
         api = MangaDexApiFactory.create(okHttpClient),

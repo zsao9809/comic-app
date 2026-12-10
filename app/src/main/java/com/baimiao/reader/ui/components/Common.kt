@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +47,33 @@ import androidx.compose.ui.unit.dp
 import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
+
+@Composable
+fun OfflineBanner(
+    modifier: Modifier = Modifier,
+    message: String = "当前离线，正在显示已保存的内容",
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(BaimiaoTheme.colors.indigoSoft, RoundedCornerShape(3.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(BaimiaoTheme.colors.inkMuted),
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = BaimiaoTheme.colors.ink,
+        )
+    }
+}
 
 @Composable
 fun Hairline(

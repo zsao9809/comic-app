@@ -66,6 +66,8 @@ class ExploreViewModel(
             .onEach { settings ->
                 if (settings.activeSourceId != lastSourceId) {
                     lastSourceId = settings.activeSourceId
+                    searchJob?.cancel()
+                    initialJob?.cancel()
                     _state.value = ExploreUiState(sourceId = settings.activeSourceId)
                     loadInitial(settings.activeSourceId)
                 }
@@ -239,7 +241,7 @@ class ExploreViewModel(
                         error = null,
                     )
                 }
-                if (current.activeQuery.isNotBlank()) {
+                if (reset && current.activeQuery.isNotBlank()) {
                     searchHistoryRepository.record(current.activeQuery)
                 }
             } catch (cancelled: CancellationException) {

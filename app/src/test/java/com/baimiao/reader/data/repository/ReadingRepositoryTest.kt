@@ -165,5 +165,7 @@ class ReadingRepositoryTest {
 
         val history = repository.observeHistory().first()
         assertEquals(listOf("另一本"), history.map { it.manga.title })
+        // Removing a history entry should not destroy chapter progress or read markers.
+        assertTrue(database.chapterProgressDao().find("test", "chapter-3")!!.completed == false)
     }
 }

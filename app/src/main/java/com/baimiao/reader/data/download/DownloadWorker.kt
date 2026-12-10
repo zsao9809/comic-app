@@ -4,16 +4,17 @@ import android.content.Context
 import android.net.Uri
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.baimiao.reader.BaimiaoApplication
-import com.baimiao.reader.core.model.ContentRating
-import com.baimiao.reader.core.model.Manga
-import com.baimiao.reader.core.model.PublicationStatus
+import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.data.local.DownloadState
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.TimeUnit
+import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -31,11 +32,19 @@ class DownloadWorker(
         val sourceId = inputData.getString(KEY_SOURCE_ID) ?: return Result.failure()
         val chapterId = inputData.getString(KEY_CHAPTER_ID) ?: return Result.failure()
         val dao = container.database.downloadDao()
-        val entity = dao.find(sourceId, chapterId) ?: return Result.success()
-        if (entity.state == DownloadState.COMPLETED.name) return Result.success()
+        val initial = dao.find(sourceId, chapterId) ?: return Result.success()
+        if (initial.state == DownloadState.COMPLETED.name) return Result.success()
 
         container.downloadSemaphore.acquire()
         try {
+            currentCoroutineContext().ensureActive()
+            // The row may have been paused or deleted while this worker waited for a slot.
+            val entity = dao.find(sourceId, chapterId) ?: return Result.success()
+            if (entity.state == DownloadState.PAUSED.name ||
+                entity.state == DownloadState.COMPLETED.name
+            ) {
+                return Result.success()
+            }
             dao.updateState(
                 sourceId = sourceId,
                 chapterId = chapterId,
@@ -49,24 +58,31 @@ class DownloadWorker(
                 sourceId = sourceId,
                 dataSaver = settings.reader.dataSaver,
             )
-            if (pages.isEmpty()) {
-                throw IOException("Chapter has no readable pages")
-            }
+            if (pages.isEmpty()) throw FatalDownloadException("No readable pages")
+            dao.updatePageCount(
+                sourceId = sourceId,
+                chapterId = chapterId,
+                pageCount = pages.size,
+                updatedAt = container.time.nowMillis(),
+            )
             val directory = container.downloadStore.chapterDirectory(
                 sourceId = sourceId,
                 mangaId = entity.mangaId,
                 chapterId = chapterId,
             )
             if (directory.exists()) directory.deleteRecursively()
-            if (!directory.mkdirs()) throw IOException("Cannot create download directory")
+            if (!directory.mkdirs()) throw FatalDownloadException("Cannot create download directory")
             val pageFiles = mutableListOf<String>()
             var totalBytes = 0L
             pages.forEachIndexed { index, page ->
                 currentCoroutineContext().ensureActive()
+                if (dao.find(sourceId, chapterId)?.state == DownloadState.PAUSED.name) {
+                    return Result.success()
+                }
                 val (bytes, extension) = withContext(Dispatchers.IO) {
                     fetchBytes(page.imageUrl, container.okHttpClient)
                 }
-                if (bytes.size > MAX_PAGE_BYTES) throw IOException("Page is too large")
+                currentCoroutineContext().ensureActive()
                 val fileName = container.downloadStore.pageFileName(index, extension)
                 val target = File(directory, fileName)
                 val temporary = File(directory, "$fileName.part")
@@ -77,6 +93,7 @@ class DownloadWorker(
                         temporary.delete()
                     }
                 }
+                currentCoroutineContext().ensureActive()
                 totalBytes += bytes.size.toLong()
                 pageFiles += fileName
                 dao.updateProgress(
@@ -90,12 +107,13 @@ class DownloadWorker(
                     updatedAt = container.time.nowMillis(),
                 )
                 setProgress(
-                    androidx.work.workDataOf(
+                    workDataOf(
                         PROGRESS_DOWNLOADED to index + 1,
                         PROGRESS_TOTAL to pages.size,
                     ),
                 )
             }
+            currentCoroutineContext().ensureActive()
             dao.updateProgress(
                 sourceId = sourceId,
                 chapterId = chapterId,
@@ -108,27 +126,44 @@ class DownloadWorker(
             )
             return Result.success()
         } catch (cancelled: CancellationException) {
-            runCatching {
-                dao.updateState(
-                    sourceId = sourceId,
-                    chapterId = chapterId,
-                    state = DownloadState.PAUSED.name,
-                    error = null,
-                    updatedAt = container.time.nowMillis(),
-                )
+            withContext(NonCancellable) {
+                runCatching {
+                    dao.updateState(
+                        sourceId = sourceId,
+                        chapterId = chapterId,
+                        state = DownloadState.PAUSED.name,
+                        error = null,
+                        updatedAt = container.time.nowMillis(),
+                    )
+                }
             }
             throw cancelled
         } catch (error: Exception) {
-            runCatching {
-                dao.updateState(
-                    sourceId = sourceId,
-                    chapterId = chapterId,
-                    state = DownloadState.FAILED.name,
-                    error = "下载中断，请重试",
-                    updatedAt = container.time.nowMillis(),
-                )
+            val retryable = error.isRetryable()
+            withContext(NonCancellable) {
+                runCatching {
+                    dao.updateState(
+                        sourceId = sourceId,
+                        chapterId = chapterId,
+                        state = if (retryable && runAttemptCount < MAX_ATTEMPTS) {
+                            DownloadState.QUEUED.name
+                        } else {
+                            DownloadState.FAILED.name
+                        },
+                        error = when {
+                            retryable && runAttemptCount < MAX_ATTEMPTS -> "网络波动，稍后自动重试"
+                            retryable -> "网络持续不稳定，请稍后重试"
+                            else -> "这一章下载失败，请重试"
+                        },
+                        updatedAt = container.time.nowMillis(),
+                    )
+                }
             }
-            return Result.failure()
+            return if (retryable && runAttemptCount < MAX_ATTEMPTS) {
+                Result.retry()
+            } else {
+                Result.failure()
+            }
         } finally {
             container.downloadSemaphore.release()
         }
@@ -138,11 +173,11 @@ class DownloadWorker(
         withContext(Dispatchers.IO) {
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
                 val uri = Uri.parse(url)
-                val stream = applicationContext.contentResolver.openInputStream(uri)
-                    ?: throw IOException("Cannot open local page")
-                stream.use { input ->
-                    val bytes = input.readBytes()
-                    bytes to extensionFromUri(uri.toString())
+                val input = applicationContext.contentResolver.openInputStream(uri)
+                    ?: throw FatalDownloadException("Cannot open local page")
+                input.use { stream ->
+                    val bytes = stream.readLimited(MAX_PAGE_BYTES)
+                    bytes.toDetectedImage() ?: throw FatalDownloadException("Local page is not an image")
                 }
             } else {
                 val request = Request.Builder()
@@ -151,28 +186,58 @@ class DownloadWorker(
                     .build()
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
-                        throw IOException("HTTP ${response.code}")
+                        if (response.code == 408 || response.code == 429 || response.code >= 500) {
+                            throw RetryableDownloadException("HTTP ${response.code}")
+                        }
+                        throw FatalDownloadException("HTTP ${response.code}")
                     }
-                    val body = response.body ?: throw IOException("Empty response")
-                    val type = response.header("Content-Type")
-                    val extension = when {
-                        type?.contains("png", true) == true -> "png"
-                        type?.contains("webp", true) == true -> "webp"
-                        type?.contains("gif", true) == true -> "gif"
-                        type?.contains("avif", true) == true -> "avif"
-                        else -> "jpg"
-                    }
-                    val bytes = body.byteStream().use { it.readBytes() }
-                    bytes to extension
+                    val body = response.body ?: throw RetryableDownloadException("Empty response")
+                    val bytes = body.byteStream().use { it.readLimited(MAX_PAGE_BYTES) }
+                    bytes.toDetectedImage() ?: throw FatalDownloadException("Page data is not an image")
                 }
             }
         }
 
-    private fun extensionFromUri(uri: String): String = when (uri.substringBefore('?').substringAfterLast('.', "")) {
-        "png" -> "png"
-        "webp" -> "webp"
-        "gif" -> "gif"
-        else -> "jpg"
+    private fun InputStream.readLimited(maxBytes: Long): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0L
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) throw FatalDownloadException("Page is too large")
+            output.write(buffer, 0, read)
+        }
+        return output.toByteArray()
+    }
+
+    private fun ByteArray.toDetectedImage(): Pair<ByteArray, String>? {
+        if (size < 12) return null
+        val extension = when {
+            this[0] == 0xFF.toByte() && this[1] == 0xD8.toByte() &&
+                this[2] == 0xFF.toByte() -> "jpg"
+            this[0] == 0x89.toByte() && this[1] == 0x50.toByte() &&
+                this[2] == 0x4E.toByte() && this[3] == 0x47.toByte() -> "png"
+            this[0] == 0x47.toByte() && this[1] == 0x49.toByte() &&
+                this[2] == 0x46.toByte() && this[3] == 0x38.toByte() -> "gif"
+            this[0] == 0x52.toByte() && this[1] == 0x49.toByte() &&
+                this[2] == 0x46.toByte() && this[3] == 0x46.toByte() &&
+                this[8] == 0x57.toByte() && this[9] == 0x45.toByte() &&
+                this[10] == 0x42.toByte() && this[11] == 0x50.toByte() -> "webp"
+            this[4] == 0x66.toByte() && this[5] == 0x74.toByte() &&
+                this[6] == 0x79.toByte() && this[7] == 0x70.toByte() -> "avif"
+            else -> return null
+        }
+        return this to extension
+    }
+
+    private fun Exception.isRetryable(): Boolean = when (this) {
+        is FatalDownloadException -> false
+        is RetryableDownloadException -> true
+        is SourceException -> isRetryable
+        is IOException -> true
+        else -> false
     }
 
     companion object {
@@ -182,6 +247,9 @@ class DownloadWorker(
         const val PROGRESS_DOWNLOADED = "downloaded"
         const val PROGRESS_TOTAL = "total"
         private const val MAX_PAGE_BYTES = 40L * 1024L * 1024L
-        val MAX_ATTEMPTS = 1
+        private const val MAX_ATTEMPTS = 3
     }
 }
+
+private class FatalDownloadException(message: String) : Exception(message)
+private class RetryableDownloadException(message: String) : Exception(message)

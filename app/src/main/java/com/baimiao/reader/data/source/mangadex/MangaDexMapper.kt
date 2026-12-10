@@ -152,7 +152,10 @@ internal class MangaDexMapper(
         val CHINESE_KEYS = listOf("zh", "zh-hans", "zh-cn", "zh-hant", "zh-hk", "zh-tw")
         val ENGLISH_KEYS = listOf("en", "ja-ro", "ja")
         val LOCALIZED_KEYS = CHINESE_KEYS + ENGLISH_KEYS
-        val BLOCKED_FILTER_TAGS = setOf("Hentai", "Smut", "Gore", "Sexual Violence")
+        val BLOCKED_FILTER_TAGS = setOf(
+            "Hentai", "Smut", "Gore", "Sexual Violence",
+            "Loli", "Shota", "Incest", "Shotacon", "Lolicon",
+        )
         val TAG_GROUP_ORDER = listOf("题材", "主题", "形式", "内容", "标签")
     }
 }

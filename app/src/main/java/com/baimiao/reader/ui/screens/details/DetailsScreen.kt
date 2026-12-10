@@ -87,6 +87,8 @@ import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.InlineLoading
+import com.baimiao.reader.ui.components.OfflineBanner
+import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -114,6 +116,7 @@ fun DetailsScreen(
         }
     }
     val hasHero = state.manga != null
+    val isOnline = LocalIsOnline.current
 
     // Keep the status bar legible while the dark cover artwork scrolls under it.
     SideEffect {
@@ -181,6 +184,18 @@ fun DetailsScreen(
                             viewModel.toggleFollow()
                         },
                     )
+                }
+                if (!isOnline) {
+                    item(key = "offline") {
+                        OfflineBanner(
+                            message = "当前离线，只能打开已下载章节",
+                            modifier = Modifier.padding(
+                                start = BaimiaoSpacing.page,
+                                end = BaimiaoSpacing.page,
+                                top = 10.dp,
+                            ),
+                        )
+                    }
                 }
                 item(key = "description") {
                     DescriptionSection(state = state)

@@ -54,6 +54,8 @@ import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.MangaCover
+import com.baimiao.reader.ui.components.OfflineBanner
+import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 
@@ -65,6 +67,7 @@ fun LibraryScreen(
     onDiscover: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isOnline = LocalIsOnline.current
     var sortMenuOpen by rememberSaveable { mutableStateOf(false) }
 
     PullToRefreshBox(
@@ -167,6 +170,12 @@ fun LibraryScreen(
                                 .height(0.6.dp)
                                 .background(BaimiaoTheme.colors.rule),
                         )
+                    }
+                }
+
+                if (!isOnline) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "offline") {
+                        OfflineBanner(message = "离线模式 · 书架、进度与已下载内容仍可用")
                     }
                 }
 
@@ -319,7 +328,9 @@ private fun LibraryTile(
     onContinue: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        modifier = Modifier
+            .testTag("manga_${item.manga.id}")
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
         Box {
             MangaCover(

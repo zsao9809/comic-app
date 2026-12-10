@@ -30,7 +30,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.baimiao.reader.core.model.HistoryItem
@@ -84,7 +83,6 @@ fun TodayPickCard(
             ).joinToString("  "),
             progress = null,
             actionContentDescription = "查看 ${manga.title}",
-            actionLabel = "查看作品",
         )
     }
 }
@@ -137,7 +135,6 @@ private fun HeroBody(
     detail: String?,
     progress: Float?,
     actionContentDescription: String,
-    actionLabel: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -216,21 +213,12 @@ private fun HeroBody(
                         .background(EditorialCream),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (actionLabel != null) {
-                        Text(
-                            text = "›",
-                            color = EditorialIndigo,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = actionContentDescription,
-                            tint = EditorialIndigo,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = actionContentDescription,
+                        tint = EditorialIndigo,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }

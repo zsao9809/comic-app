@@ -108,9 +108,8 @@ fun ReaderSettingsScreen(
                 OptionRow(
                     label = "图片显示",
                     options = listOf(
-                        ImageFit.WIDTH to "适应宽度",
-                        ImageFit.HEIGHT to "适应高度",
-                        ImageFit.ORIGINAL to "原始比例",
+                        ImageFit.WIDTH to "完整页面",
+                        ImageFit.HEIGHT to "填满高度",
                     ),
                     selected = reader.imageFit,
                     onSelect = viewModel::setImageFit,

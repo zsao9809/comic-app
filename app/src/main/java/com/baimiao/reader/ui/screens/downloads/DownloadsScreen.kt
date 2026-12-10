@@ -376,7 +376,7 @@ private fun DownloadChapterRow(
                     IconButton(onClick = onResume) {
                         Icon(
                             imageVector = Icons.Outlined.PlayArrow,
-                            contentDescription = "继续下载",
+                            contentDescription = "重新开始下载",
                             tint = BaimiaoTheme.colors.indigo,
                         )
                     }
@@ -417,6 +417,6 @@ private fun statusLine(item: DownloadItem): String = when (item.state) {
         "已下载 · ${item.pageCount} 页 · ${DownloadRepository.formatBytes(item.bytes)}"
     DownloadStatus.DOWNLOADING -> "正在下载 ${item.downloadedPages}/${item.pageCount} 页"
     DownloadStatus.QUEUED -> "排队中，仅在网络条件满足时开始"
-    DownloadStatus.PAUSED -> "已暂停 · ${item.downloadedPages}/${item.pageCount} 页"
+    DownloadStatus.PAUSED -> "已暂停 · 重新开始会从头下载"
     DownloadStatus.FAILED -> item.error ?: "下载失败，点右侧重新下载"
 }

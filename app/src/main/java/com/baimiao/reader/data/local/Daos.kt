@@ -104,6 +104,14 @@ interface DownloadDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: DownloadEntity)
 
+    @Query("UPDATE downloads SET pageCount = :pageCount, updatedAt = :updatedAt WHERE sourceId = :sourceId AND chapterId = :chapterId")
+    suspend fun updatePageCount(
+        sourceId: String,
+        chapterId: String,
+        pageCount: Int,
+        updatedAt: Long,
+    )
+
     @Query("UPDATE downloads SET state = :state, error = :error, updatedAt = :updatedAt WHERE sourceId = :sourceId AND chapterId = :chapterId")
     suspend fun updateState(
         sourceId: String,
