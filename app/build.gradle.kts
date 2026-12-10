@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -69,6 +71,11 @@ android {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+tasks.withType<Test>().configureEach {
+    // A hung Robolectric/Compose test must fail the cloud job instead of consuming 45 minutes.
+    timeout.set(Duration.ofMinutes(10))
 }
 
 dependencies {
