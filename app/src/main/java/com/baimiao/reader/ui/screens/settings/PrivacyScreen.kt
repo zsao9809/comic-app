@@ -38,7 +38,7 @@ fun PrivacyScreen(
         ) {
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "白描不需要账号，也不收集你的阅读数据。",
+                text = "无账号，也不收集阅读数据。",
                 modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
                 style = MaterialTheme.typography.headlineSmall,
                 color = BaimiaoTheme.colors.ink,

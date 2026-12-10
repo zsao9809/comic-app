@@ -30,6 +30,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -231,6 +235,13 @@ private fun SetupStep(
                 .padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "返回上一步",
+                    tint = BaimiaoTheme.colors.ink,
+                )
+            }
             Row(
                 modifier = Modifier
                     .clickable(onClick = onBack)

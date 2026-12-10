@@ -141,14 +141,17 @@ sleep 4
 "${ADB[@]}" shell input tap 540 1170
 sleep 1
 capture "09-reader-light.png" || true
-# Chrome auto-hides after ~3s; it was just revealed above. Open settings immediately.
-if ! tap_id "reader_settings"; then
+# Chrome auto-hides after ~3s, and a uiautomator dump takes too long. Tap the known
+# settings glyph directly, then verify the sheet before accepting the screenshot.
+"${ADB[@]}" shell input tap 980 118
+if ! wait_for_text "阅读方式"; then
   "${ADB[@]}" shell input tap 540 1170
   sleep 1
-  tap_id "reader_settings" || true
+  "${ADB[@]}" shell input tap 980 118
+  wait_for_text "阅读方式"
 fi
-wait_for_text "阅读方式" || true
-capture "10-reader-settings.png" || true
+sleep 1
+capture "10-reader-settings.png"
 "${ADB[@]}" shell input keyevent 4
 sleep 1
 "${ADB[@]}" shell input keyevent 4

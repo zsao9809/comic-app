@@ -179,7 +179,7 @@ fun ReaderChrome(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, background.copy(alpha = 0.72f), background.copy(alpha = 0.94f)),
+                        listOf(Color.Transparent, background.copy(alpha = 0.88f), background.copy(alpha = 0.98f)),
                     ),
                 )
                 .navigationBarsPadding()
@@ -200,7 +200,7 @@ fun ReaderChrome(
                 Text(
                     text = state.currentChapter?.number?.let { "第 $it 话" }.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = foreground.copy(alpha = 0.58f),
+                    color = foreground.copy(alpha = 0.74f),
                 )
             }
             Spacer(Modifier.height(3.dp))
@@ -252,7 +252,7 @@ fun ReaderChrome(
                         else -> "上下滚动"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = foreground.copy(alpha = 0.66f),
+                    color = foreground.copy(alpha = 0.78f),
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(

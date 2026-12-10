@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,7 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -416,34 +417,25 @@ private fun MangaHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(380.dp)
-            .background(BaimiaoTheme.colors.indigo),
+            .height(360.dp)
+            .background(Color(0xFF263A57)),
     ) {
-        if (manga != null) {
-            if (!manga.coverUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = manga.coverUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.BottomCenter,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(0.12f),
-                )
-            }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0f to Color(0x99121A28),
-                                0.45f to Color(0xCC121A28),
-                                1f to Color(0xF2121A28),
-                            ),
-                        ),
-                    ),
+        // A fixed editorial panel, shared by light and dark app themes. The cover remains a
+        // separate object rather than a ghosted, text-bearing background.
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(
+                color = Color(0xFFF4F1E8).copy(alpha = 0.045f),
+                radius = size.width * 0.62f,
+                center = Offset(size.width * 0.96f, size.height * 0.12f),
             )
+            drawLine(
+                color = Color(0xFFF4F1E8).copy(alpha = 0.12f),
+                start = Offset(size.width * 0.52f, size.height * 0.10f),
+                end = Offset(size.width * 0.88f, size.height * 0.44f),
+                strokeWidth = 1.dp.toPx(),
+            )
+        }
+        if (manga != null) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -493,6 +485,20 @@ private fun MangaHero(
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFF4F1E8).copy(alpha = 0.72f),
                         )
+                        manga.year?.let { year ->
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFF4F1E8).copy(alpha = 0.38f),
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text = "${year}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFF4F1E8).copy(alpha = 0.72f),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -517,20 +523,12 @@ private fun MangaHero(
                         text = listOfNotNull(
                             manga.author?.takeIf { it.isNotBlank() },
                             manga.latestChapter?.let { "更新至$it" },
-                        ).joinToString("    "),
+                        ).joinToString("  ·  "),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFF4F1E8).copy(alpha = 0.76f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (manga.year != null) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "${manga.year}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFF4F1E8).copy(alpha = 0.48f),
-                        )
-                    }
                 }
             }
         } else {

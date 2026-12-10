@@ -240,7 +240,7 @@ private fun HistoryRow(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "${item.pageIndex + 1}/${item.pageCount} 页 · ${relativeTime(item.updatedAt, now)}",
+                    text = "第 ${item.pageIndex + 1} 页 / 共 ${item.pageCount} 页 · ${relativeTime(item.updatedAt, now)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = BaimiaoTheme.colors.inkFaint,
                 )

@@ -53,7 +53,7 @@ fun ContinueReadingCard(
             kicker = "继续阅读",
             subtitle = history.chapter.displayTitle,
             detail = if (history.pageCount > 0) {
-                "第 ${(history.pageIndex + 1).coerceAtMost(history.pageCount)} / ${history.pageCount} 页"
+                "第 ${(history.pageIndex + 1).coerceAtMost(history.pageCount)} 页 / 共 ${history.pageCount} 页"
             } else {
                 null
             },
