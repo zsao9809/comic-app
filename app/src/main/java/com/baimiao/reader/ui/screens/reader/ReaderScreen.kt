@@ -600,7 +600,11 @@ private fun ReaderLoading(
     foreground: Color,
     onBack: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .testTag("reader_loading"),
+    ) {
         IconButton(
             onClick = onBack,
             modifier = Modifier
@@ -645,7 +649,8 @@ private fun ReaderFailure(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(background),
+            .background(background)
+            .testTag("reader_error"),
     ) {
         IconButton(
             onClick = onBack,

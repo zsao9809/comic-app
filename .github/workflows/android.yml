@@ -124,18 +124,7 @@ jobs:
           emulator-options: >-
             -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data
             -gpu swiftshader_indirect -camera-back none -camera-front none
-          script: |
-            set +e
-            bash scripts/run-instrumented-tests.sh apk/app-debug.apk apk/app-debug-androidTest.apk screenshots
-            TESTS=$?
-            bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
-            SHOTS=$?
-            set -e
-            if [ "$TESTS" -ne 0 ]; then
-              echo "Instrumented tests failed with $TESTS"
-              exit "$TESTS"
-            fi
-            exit "$SHOTS"
+          script: bash scripts/run-qa.sh apk/app-debug.apk apk/app-debug-androidTest.apk screenshots
 
       - name: Upload visual QA evidence
         if: always()

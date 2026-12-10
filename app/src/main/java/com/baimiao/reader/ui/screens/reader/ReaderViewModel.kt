@@ -1,10 +1,12 @@
 package com.baimiao.reader.ui.screens.reader
 
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.ChapterOrdering
+import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.ImageFit
 import com.baimiao.reader.core.model.Manga
@@ -164,6 +166,7 @@ class ReaderViewModel(
                 throw cancelled
             } catch (error: Exception) {
                 if (requestId != chapterRequestId) return@launch
+                if (BuildConfig.DEBUG) Log.w(TAG, "Could not open chapter $chapterId", error)
                 _state.update {
                     it.copy(
                         isChapterLoading = false,
@@ -334,6 +337,7 @@ class ReaderViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                if (BuildConfig.DEBUG) Log.w(TAG, "Could not load initial reader state", error)
                 _state.update {
                     it.copy(
                         isLoading = false,
@@ -399,6 +403,10 @@ class ReaderViewModel(
             pagesFetched++
         }
         return dedupeChapters(raw)
+    }
+
+    private companion object {
+        const val TAG = "ReaderViewModel"
     }
 
     private fun dedupeChapters(chapters: List<Chapter>): List<Chapter> =
