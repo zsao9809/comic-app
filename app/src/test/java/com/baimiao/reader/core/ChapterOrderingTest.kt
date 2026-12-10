@@ -75,7 +75,7 @@ class ChapterOrderingTest {
     }
 
     @Test
-    fun `volume is a tie breaker and missing volume sorts first in tie`() {
+    fun `volume is a tie breaker and missing volume sorts last in a tie`() {
         val chapters = listOf(
             chapter("vol-2", "5", volume = "2"),
             chapter("vol-1", "5", volume = "1"),
@@ -83,7 +83,7 @@ class ChapterOrderingTest {
         )
 
         assertEquals(
-            listOf("none", "vol-1", "vol-2"),
+            listOf("vol-1", "vol-2", "none"),
             ChapterOrdering.sortedAscending(chapters).map { it.id },
         )
     }

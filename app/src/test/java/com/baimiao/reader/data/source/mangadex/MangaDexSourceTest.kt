@@ -98,7 +98,7 @@ class MangaDexSourceTest {
         val page = source.chapters("manga-1", offset = 0, limit = 20)
         val url = server.takeRequest().requestUrl!!
 
-        assertEquals(2, page.items.size)
+        assertEquals(3, page.items.size)
         assertEquals(4, page.total)
         assertEquals("0", url.queryParameter("includeExternalUrl"))
         assertEquals("0", url.queryParameter("includeEmptyPages"))

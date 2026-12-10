@@ -48,10 +48,7 @@ internal class MangaDexMapper(
             status = PublicationStatus.fromWire(dto.attributes.status),
             contentRating = ContentRating.fromWire(dto.attributes.contentRating),
             tags = dto.attributes.tags
-                .mapNotNull { tag ->
-                    val englishName = tag.attributes.name["en"]
-                    tag.attributes.name.localized() ?: MangaDexTagNames.forTag(englishName)
-                }
+                .mapNotNull { tag -> tagLabel(tag.attributes) }
                 .distinct(),
             year = dto.attributes.year,
             originalLanguage = dto.attributes.originalLanguage,
@@ -98,10 +95,7 @@ internal class MangaDexMapper(
         .map { tag ->
             SourceTag(
                 id = tag.id,
-                name = tag.attributes.name.localized()
-                    ?: MangaDexTagNames.forTag(tag.attributes.name["en"])
-                    ?: tag.attributes.name["en"]
-                    ?: "标签",
+                name = tagLabel(tag.attributes) ?: "标签",
                 group = MangaDexTagNames.groupLabel(tag.attributes.group),
             )
         }
@@ -116,6 +110,12 @@ internal class MangaDexMapper(
         .distinct()
         .joinToString(", ")
         .takeIf { it.isNotBlank() }
+
+    private fun tagLabel(attributes: TagAttributesDto): String? =
+        attributes.name.localizedStrict(CHINESE_KEYS)
+            ?: MangaDexTagNames.forTag(attributes.name["en"])
+            ?: attributes.name.localizedStrict(ENGLISH_KEYS)
+            ?: attributes.name["en"]
 
     private fun Map<String, String>.localizedStrict(keys: List<String>): String? {
         for (key in keys) {

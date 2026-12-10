@@ -94,14 +94,16 @@ class AppContainer(context: Context) {
     )
     val downloadStore: DownloadStore = DownloadStore(appContext)
     val downloadSemaphore = Semaphore(permits = 2)
-    val downloadRepository: DownloadRepository = DownloadRepository(
-        context = appContext,
-        dao = database.downloadDao(),
-        store = downloadStore,
-        settingsRepository = settingsRepository,
-        workManager = WorkManager.getInstance(appContext),
-        time = time,
-    )
+    val downloadRepository: DownloadRepository by lazy {
+        DownloadRepository(
+            context = appContext,
+            dao = database.downloadDao(),
+            store = downloadStore,
+            settingsRepository = settingsRepository,
+            workManager = WorkManager.getInstance(appContext),
+            time = time,
+        )
+    }
 
     val imageLoader: ImageLoader by lazy {
         ImageLoader.Builder(appContext)
