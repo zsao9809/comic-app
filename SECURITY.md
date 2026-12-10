@@ -1,0 +1,20 @@
+# Security & privacy
+
+## Reporting
+
+Please report security issues privately via GitHub Security Advisories for this repository. Do not open a public issue for a vulnerability affecting users.
+
+## Scope
+
+- The app stores no account data. Library, history, progress, preferences and downloads are local to the device.
+- Backups are disabled (`allowBackup=false`); data extraction rules exclude the database, preferences and files.
+- Cleartext HTTP is disabled; only system trust anchors are accepted.
+- No analytics, advertising or crash-reporting SDK is included.
+- Network requests go only to the configured content source (MangaDex by default) and its image CDN.
+
+## Hardening notes
+
+- Untrusted content from a source is mapped into domain models before UI use; provider DTOs never reach Compose.
+- Download paths are app-private and canonical-path checked; file names are generated, not taken from URLs.
+- Downloaded pages are validated as real image payloads and capped at 40 MB each.
+- CI does not persist checkout credentials and does not print secrets.

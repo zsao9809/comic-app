@@ -1,0 +1,25 @@
+name: Bug report
+description: Something is broken or confusing
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the screen and steps. Do not paste copyrighted page images.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android version
+      placeholder: Pixel 6, Android 15
+  - type: input
+    id: version
+    attributes:
+      label: 白描 version / commit
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshot
+      description: Remove any personal data or tokenized URLs first.

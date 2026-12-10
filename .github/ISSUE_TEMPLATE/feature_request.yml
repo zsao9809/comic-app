@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a reader or library improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What user problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed behavior
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Project constraints
+      options:
+        - label: This does not add unauthorized manga scraping, paywall bypass, ads or telemetry.
+          required: true
