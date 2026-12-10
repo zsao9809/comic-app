@@ -82,6 +82,11 @@ class ExploreViewModel(
 
     fun submitQuery(query: String = _state.value.query) {
         val clean = query.trim()
+        if (clean.isBlank()) {
+            _state.update { it.copy(query = "") }
+            resetToDiscover()
+            return
+        }
         _state.update { it.copy(query = query, activeQuery = clean) }
         search(reset = true)
     }

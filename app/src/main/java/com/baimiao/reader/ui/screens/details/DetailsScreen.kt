@@ -144,8 +144,8 @@ fun DetailsScreen(
         if (state.detailsError != null && state.manga == null) {
             Column(modifier = Modifier.fillMaxSize()) {
                 DetailTopBar(
-                    scrolled = false,
-                    title = null,
+                    scrolled = true,
+                    title = "作品详情",
                     showDownload = false,
                     onBack = onBack,
                     onDownloads = onDownloads,

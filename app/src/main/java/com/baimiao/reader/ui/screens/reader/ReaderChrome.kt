@@ -165,7 +165,7 @@ fun ReaderChrome(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "第 ${state.currentChapter?.number ?: "-"} 话",
+                    text = state.currentChapter?.number?.let { "第 $it 话" }.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
                     color = foreground.copy(alpha = 0.58f),
                 )
