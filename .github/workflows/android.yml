@@ -160,7 +160,9 @@ jobs:
   release:
     name: Publish technical preview
     needs: [verify, android-qa]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: |
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
