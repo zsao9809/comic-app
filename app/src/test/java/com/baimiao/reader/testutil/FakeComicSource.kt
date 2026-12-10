@@ -20,6 +20,7 @@ class FakeComicSource : ComicSource {
     override val websiteUrl: String = "https://example.invalid"
     override val supportsLatest: Boolean = true
 
+    @Volatile
     var failure: SourceException? = null
     var popularCalls = 0
     var latestCalls = 0

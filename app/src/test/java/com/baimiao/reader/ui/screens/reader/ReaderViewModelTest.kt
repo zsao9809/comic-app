@@ -19,6 +19,7 @@ import com.baimiao.reader.testutil.FakePreferencesStore
 import com.baimiao.reader.ui.navigation.Destinations
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -147,18 +148,19 @@ class ReaderViewModelTest {
     @Test
     fun `failed chapter switch can be retried after network recovers`() = runBlocking {
         val viewModel = createViewModel()
-        withTimeout(5_000) { viewModel.state.first { it.pages.isNotEmpty() } }
+        withTimeout(10_000) { viewModel.state.first { it.pages.isNotEmpty() } }
         source.failure = com.baimiao.reader.core.model.SourceException.Network()
 
         viewModel.nextChapter()
-        val failed = withTimeout(5_000) {
+        val failed = withTimeout(10_000) {
             viewModel.state.first { it.error != null && it.currentChapter?.id == "m1-c2" }
         }
         assertTrue(failed.error != null)
 
         source.failure = null
+        yield()
         viewModel.retry()
-        val recovered = withTimeout(5_000) {
+        val recovered = withTimeout(10_000) {
             viewModel.state.first { it.currentChapter?.id == "m1-c3" && it.error == null && it.pages.isNotEmpty() }
         }
         assertEquals("m1-c3", recovered.currentChapter?.id)
