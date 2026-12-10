@@ -68,7 +68,7 @@ class DownloadStore(context: Context) {
             "image/gif" -> "gif"
             "image/avif" -> "avif"
             "image/jpeg" -> "jpg"
-            else -> when (url.substringAfterLast('.', "").lowercase()) {
+            else -> when (url.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase()) {
                 "png" -> "png"
                 "webp" -> "webp"
                 "gif" -> "gif"

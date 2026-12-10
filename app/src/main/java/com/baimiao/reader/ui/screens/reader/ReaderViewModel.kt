@@ -15,7 +15,7 @@ import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
-import com.baimiao.reader.data.repository.DownloadRepository
+import com.baimiao.reader.data.repository.DownloadReader
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
@@ -58,7 +58,7 @@ class ReaderViewModel(
     savedStateHandle: SavedStateHandle,
     private val catalogRepository: CatalogRepository,
     private val readingRepository: ReadingRepository,
-    private val downloadRepository: DownloadRepository,
+    private val downloadRepository: DownloadReader,
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
     private val sourceId: String = savedStateHandle[Destinations.ARG_SOURCE_ID]

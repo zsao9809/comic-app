@@ -34,7 +34,7 @@ class DownloadRepository(
     private val settingsRepository: SettingsRepository,
     private val workManager: WorkManager,
     private val time: TimeProvider = TimeProvider.System,
-) {
+) : DownloadReader {
     fun observeAll(): Flow<List<DownloadItem>> =
         dao.observeAll().map { rows -> rows.map { it.toItem() } }
 
@@ -131,7 +131,7 @@ class DownloadRepository(
 
     suspend fun retry(item: DownloadItem) = resume(item)
 
-    suspend fun localPages(sourceId: String, chapterId: String): List<ComicPage> {
+    override suspend fun localPages(sourceId: String, chapterId: String): List<ComicPage> {
         val entity = dao.find(sourceId, chapterId) ?: return emptyList()
         if (entity.state != DownloadState.COMPLETED.name) return emptyList()
         if (entity.pageFiles.size != entity.pageCount) return emptyList()
@@ -142,10 +142,10 @@ class DownloadRepository(
         }
     }
 
-    suspend fun findDownload(sourceId: String, chapterId: String): DownloadItem? =
+    override suspend fun findDownload(sourceId: String, chapterId: String): DownloadItem? =
         dao.find(sourceId, chapterId)?.toItem()
 
-    suspend fun downloadsForManga(sourceId: String, mangaId: String): List<DownloadItem> =
+    override suspend fun downloadsForManga(sourceId: String, mangaId: String): List<DownloadItem> =
         dao.observeForManga(sourceId, mangaId).first().map { it.toItem() }
 
     suspend fun hasLocalChapter(sourceId: String, chapterId: String): Boolean =

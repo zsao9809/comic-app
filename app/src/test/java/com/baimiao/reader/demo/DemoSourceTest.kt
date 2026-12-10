@@ -61,9 +61,8 @@ class DemoSourceTest {
             listOf("山月记"),
             source.search(SearchFilters(query = "沈砚"), 20, 0).items.map { it.title },
         )
-        assertEquals(
-            listOf("夜航"),
-            source.search(SearchFilters(query = "悬疑"), 20, 0).items.map { it.title },
-        )
+        val mystery = source.search(SearchFilters(query = "悬疑"), 20, 0).items.map { it.title }
+        assertTrue(mystery.contains("夜航"))
+        assertTrue(mystery.contains("深海来信"))
     }
 }

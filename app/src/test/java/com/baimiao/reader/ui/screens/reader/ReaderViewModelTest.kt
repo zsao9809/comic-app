@@ -3,23 +3,20 @@ package com.baimiao.reader.ui.screens.reader
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import androidx.work.WorkManager
-import androidx.work.testing.WorkManagerTestInitHelper
 import com.baimiao.reader.core.TimeProvider
-import com.baimiao.reader.data.download.DownloadStore
 import com.baimiao.reader.data.local.BaimiaoDatabase
-import com.baimiao.reader.data.local.DownloadEntity
-import com.baimiao.reader.data.local.DownloadState
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
-import com.baimiao.reader.data.repository.DownloadRepository
+import com.baimiao.reader.core.model.ComicPage
+import com.baimiao.reader.core.model.DownloadItem
+import com.baimiao.reader.core.model.DownloadStatus
+import com.baimiao.reader.data.repository.DownloadReader
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.testutil.FakeComicSource
 import com.baimiao.reader.testutil.MainDispatcherRule
 import com.baimiao.reader.testutil.FakePreferencesStore
 import com.baimiao.reader.ui.navigation.Destinations
-import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -50,9 +47,8 @@ class ReaderViewModelTest {
     private lateinit var source: FakeComicSource
     private lateinit var catalogRepository: CatalogRepository
     private lateinit var readingRepository: ReadingRepository
-    private lateinit var downloadRepository: DownloadRepository
+    private lateinit var downloadReader: FakeDownloadReader
     private lateinit var settingsRepository: SettingsRepository
-    private lateinit var downloadStore: DownloadStore
     private val now = 1_766_000_000_000L
 
     @Before
@@ -67,24 +63,13 @@ class ReaderViewModelTest {
             database = database,
             time = TimeProvider { now },
         )
-        downloadStore = DownloadStore(context)
-        downloadStore.clearAll()
         settingsRepository = SettingsRepository(FakePreferencesStore())
-        runCatching { WorkManagerTestInitHelper.initializeTestWorkManager(context) }
-        downloadRepository = DownloadRepository(
-            context = context,
-            dao = database.downloadDao(),
-            store = downloadStore,
-            settingsRepository = settingsRepository,
-            workManager = WorkManager.getInstance(context),
-            time = TimeProvider { now },
-        )
+        downloadReader = FakeDownloadReader()
     }
 
     @After
     fun tearDown() {
         database.close()
-        downloadStore.clearAll()
     }
 
     private fun createViewModel(chapterId: String = "m1-c2"): ReaderViewModel {
@@ -99,7 +84,7 @@ class ReaderViewModelTest {
             savedStateHandle = handle,
             catalogRepository = catalogRepository,
             readingRepository = readingRepository,
-            downloadRepository = downloadRepository,
+            downloadRepository = downloadReader,
             settingsRepository = settingsRepository,
         )
     }
@@ -182,27 +167,27 @@ class ReaderViewModelTest {
     @Test
     fun `downloaded chapter is preferred and marked local`() = runBlocking {
         val chapter = source.chapterList.first { it.id == "m1-c2" }
-        val directory = downloadStore.chapterDirectory("fake", "m1", chapter.id)
-        directory.mkdirs()
-        val files = (0 until 3).map { index ->
-            val name = downloadStore.pageFileName(index, "jpg")
-            File(directory, name).writeBytes(byteArrayOf(1, 2, 3))
-            name
-        }
-        database.downloadDao().upsert(
-            DownloadEntity(
+        downloadReader.local = mutableMapOf(
+            chapter.id to listOf(
+                ComicPage(0, "file:///page-1.jpg"),
+                ComicPage(1, "file:///page-2.jpg"),
+                ComicPage(2, "file:///page-3.jpg"),
+            ),
+        )
+        downloadReader.items = listOf(
+            DownloadItem(
                 sourceId = "fake",
-                chapterId = chapter.id,
                 mangaId = "m1",
                 mangaTitle = "山月记",
+                chapterId = chapter.id,
                 chapterTitle = chapter.title,
                 chapterNumber = chapter.number,
                 coverUrl = null,
                 pageCount = 3,
                 downloadedPages = 3,
                 bytes = 9,
-                pageFiles = files,
-                state = DownloadState.COMPLETED.name,
+                state = DownloadStatus.COMPLETED,
+                error = null,
                 createdAt = now,
                 updatedAt = now,
             ),
@@ -216,5 +201,19 @@ class ReaderViewModelTest {
         assertTrue(state.isLocal)
         assertEquals(3, state.pages.size)
         assertTrue(state.pages.all { it.imageUrl.startsWith("file:") })
+    }
+
+    private class FakeDownloadReader : DownloadReader {
+        var local: Map<String, List<ComicPage>> = emptyMap()
+        var items: List<DownloadItem> = emptyList()
+
+        override suspend fun localPages(sourceId: String, chapterId: String): List<ComicPage> =
+            local[chapterId].orEmpty()
+
+        override suspend fun findDownload(sourceId: String, chapterId: String): DownloadItem? =
+            items.firstOrNull { it.chapterId == chapterId }
+
+        override suspend fun downloadsForManga(sourceId: String, mangaId: String): List<DownloadItem> =
+            items.filter { it.sourceId == sourceId && it.mangaId == mangaId }
     }
 }
