@@ -141,9 +141,7 @@ sleep 4
 "${ADB[@]}" shell input tap 540 1170
 sleep 1
 capture "09-reader-light.png" || true
-# Chrome auto-hides after ~3s; tap to reveal, then open the settings sheet.
-"${ADB[@]}" shell input tap 540 1170
-sleep 1
+# Chrome auto-hides after ~3s; it was just revealed above. Open settings immediately.
 if ! tap_id "reader_settings"; then
   "${ADB[@]}" shell input tap 540 1170
   sleep 1
