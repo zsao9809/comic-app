@@ -26,10 +26,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -201,14 +203,13 @@ private fun SetupStep(
                 SealMark(sizeDp = 10)
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                text = "跳过",
-                style = MaterialTheme.typography.labelMedium,
-                color = BaimiaoTheme.colors.inkFaint,
-                modifier = Modifier
-                    .clickable(onClick = onFinish)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-            )
+            TextButton(onClick = onFinish) {
+                Text(
+                    text = "先逛逛",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = BaimiaoTheme.colors.inkMuted,
+                )
+            }
         }
         Spacer(Modifier.height(26.dp))
         Text(
@@ -251,7 +252,7 @@ private fun SetupStep(
 
         Spacer(Modifier.height(28.dp))
         Text(
-            text = "什么时候读",
+            text = "界面明暗",
             style = MaterialTheme.typography.titleMedium,
             color = BaimiaoTheme.colors.ink,
         )
@@ -291,7 +292,7 @@ private fun SetupStep(
         Text(
             text = "内容来自 MangaDex 公共 API。白描不托管漫画，也不内置第三方盗版站点。\n阅读记录只保存在这台设备上，可随时清除。",
             style = MaterialTheme.typography.bodySmall,
-            color = BaimiaoTheme.colors.inkFaint,
+            color = BaimiaoTheme.colors.inkMuted,
         )
         Spacer(Modifier.height(24.dp))
         BaimiaoPrimaryButton(
@@ -327,7 +328,7 @@ private fun ReaderModeOption(
 ) {
     Column(
         modifier = modifier
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .border(
                 1.dp,
                 if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
@@ -400,7 +401,7 @@ private fun ThemeModeOption(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.clickable(role = Role.RadioButton, onClick = onClick),
+        modifier = modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -523,12 +524,7 @@ private fun OnboardingArtwork(modifier: Modifier = Modifier) {
                 SealMark(sizeDp = 12)
             }
             Spacer(Modifier.height(6.dp))
-            Text(
-                text = "BAIMIAO",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFF0EBDD).copy(alpha = 0.5f),
-            )
-        }
+                    }
         Text(
             text = "读书，也读画。",
             style = MaterialTheme.typography.titleMedium,

@@ -180,13 +180,13 @@ private fun StatsStrip(stats: ReadingStats, activeDays: Int) {
         ) {
             StatCell(
                 value = stats.libraryCount.toString(),
-                label = "本藏书",
+                label = "藏书",
                 modifier = Modifier.weight(1f),
             )
             StatRule()
             StatCell(
                 value = stats.completedChapters.toString(),
-                label = "章已读",
+                label = "话已读",
                 modifier = Modifier.weight(1f),
             )
             StatRule()

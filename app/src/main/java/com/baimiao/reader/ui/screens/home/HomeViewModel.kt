@@ -107,8 +107,8 @@ class HomeViewModel(
                         add(
                             HomeSection(
                                 id = "popular",
-                                title = if (sourceId == "demo") "值得再读" else "此刻被阅读",
-                                subtitle = if (sourceId == "demo") "从封面开始挑一本" else "来自中文读者的选择",
+                                title = if (sourceId == "demo") "值得再读" else "热门中文作品",
+                                subtitle = if (sourceId == "demo") "从封面开始挑一本" else "按 MangaDex 追读数排序",
                                 items = popular.items.take(9),
                             ),
                         )

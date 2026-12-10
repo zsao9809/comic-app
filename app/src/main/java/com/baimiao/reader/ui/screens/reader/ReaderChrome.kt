@@ -20,8 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -33,16 +36,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.ImageFit
 import com.baimiao.reader.core.model.ReaderBackground
@@ -56,17 +67,18 @@ fun ReaderChrome(
     state: ReaderUiState,
     background: Color,
     foreground: Color,
+    accent: Color,
     atEndPage: Boolean,
-    showPageControls: Boolean,
+    controls: ReaderControls,
+    mode: ReaderMode,
     onBack: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
-    onPreviousPage: () -> Unit,
-    onNextPage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val page = if (atEndPage) state.totalPages else (state.currentPage + 1).coerceAtMost(state.totalPages)
-    val total = state.totalPages.coerceAtLeast(1)
+    val total = controls.totalPages.coerceAtLeast(1)
+    val page = if (atEndPage) total else (controls.currentPage + 1).coerceIn(1, total)
+    val pageButtonsEnabled = controls.totalPages > 0
     Column(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -82,7 +94,7 @@ fun ReaderChrome(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .heightIn(min = 54.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
@@ -117,7 +129,7 @@ fun ReaderChrome(
                     Text(
                         text = "离线",
                         style = MaterialTheme.typography.labelSmall,
-                        color = foreground.copy(alpha = 0.65f),
+                        color = foreground.copy(alpha = 0.72f),
                         modifier = Modifier
                             .padding(end = 4.dp)
                             .border(0.7.dp, foreground.copy(alpha = 0.22f), CircleShape)
@@ -170,61 +182,73 @@ fun ReaderChrome(
                     color = foreground.copy(alpha = 0.58f),
                 )
             }
-            Spacer(Modifier.height(9.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.5.dp)
-                    .background(foreground.copy(alpha = 0.2f), CircleShape),
-            ) {
+            Spacer(Modifier.height(3.dp))
+            if (controls.totalPages > 1) {
+                var scrubValue by remember(controls.currentPage, controls.totalPages) {
+                    mutableFloatStateOf(controls.currentPage.coerceAtMost(controls.totalPages - 1).toFloat())
+                }
+                Slider(
+                    value = if (atEndPage) (controls.totalPages - 1).toFloat() else scrubValue,
+                    onValueChange = { scrubValue = it },
+                    onValueChangeFinished = {
+                        controls.onSeek(scrubValue.roundToInt())
+                    },
+                    valueRange = 0f..(controls.totalPages - 1).toFloat(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp),
+                    colors = SliderDefaults.colors(
+                        thumbColor = foreground,
+                        activeTrackColor = foreground,
+                        inactiveTrackColor = foreground.copy(alpha = 0.24f),
+                    ),
+                )
+            } else {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(if (atEndPage) 1f else page.toFloat() / total)
+                        .fillMaxWidth()
                         .height(1.5.dp)
-                        .background(foreground.copy(alpha = 0.86f), CircleShape),
+                        .background(foreground.copy(alpha = 0.24f), CircleShape),
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (showPageControls) {
-                        val direction = state.readerSettings.direction
-                        if (direction == ReadingDirection.RIGHT_TO_LEFT) "向左翻页" else "向右翻页"
-                    } else {
-                        "上下滚动"
+                    text = when {
+                        mode == ReaderMode.PAGED &&
+                            state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT ->
+                            "左右翻页 · 从右到左"
+                        mode == ReaderMode.PAGED -> "左右翻页 · 从左到右"
+                        else -> "上下滚动"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = foreground.copy(alpha = 0.44f),
+                    color = foreground.copy(alpha = 0.66f),
                     modifier = Modifier.weight(1f),
                 )
-                if (showPageControls) {
-                    IconButton(
-                        onClick = onPreviousPage,
-                        enabled = state.currentPage > 0 || state.hasPreviousChapter,
-                        modifier = Modifier.size(38.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ChevronLeft,
-                            contentDescription = "上一页",
-                            tint = foreground.copy(alpha = 0.72f),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = onNextPage,
-                        enabled = state.currentPage < state.totalPages - 1 || state.hasNextChapter,
-                        modifier = Modifier.size(38.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ChevronRight,
-                            contentDescription = "下一页",
-                            tint = foreground.copy(alpha = 0.72f),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
+                IconButton(
+                    onClick = controls.onPrevious,
+                    enabled = pageButtonsEnabled && controls.canGoPrevious,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronLeft,
+                        contentDescription = "上一页",
+                        tint = foreground.copy(alpha = 0.82f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                IconButton(
+                    onClick = controls.onNext,
+                    enabled = pageButtonsEnabled && controls.canGoNext,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = "下一页",
+                        tint = foreground.copy(alpha = 0.82f),
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
         }
@@ -237,6 +261,7 @@ fun ReaderChapterSheet(
     currentChapterId: String?,
     background: Color,
     foreground: Color,
+    accent: Color,
     onSelect: (Chapter) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -298,7 +323,7 @@ fun ReaderChapterSheet(
                         Modifier
                             .width(2.dp)
                             .height(18.dp)
-                            .background(if (selected) Color(0xFFC7422B) else Color.Transparent),
+                            .background(if (selected) accent else Color.Transparent),
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -323,7 +348,7 @@ fun ReaderChapterSheet(
                         Text(
                             text = "在读",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFC7422B),
+                            color = accent,
                         )
                     }
                     Spacer(Modifier.width(10.dp))
@@ -346,6 +371,7 @@ fun ReaderSettingsSheet(
     settings: ReaderSettings,
     background: Color,
     foreground: Color,
+    sheetColor: Color,
     onMode: (ReaderMode) -> Unit,
     onDirection: (ReadingDirection) -> Unit,
     onBackground: (ReaderBackground) -> Unit,
@@ -356,7 +382,7 @@ fun ReaderSettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (settings.background == ReaderBackground.PAPER) Color(0xFFFBFAF5) else Color(0xFF161816),
+        containerColor = sheetColor,
         contentColor = foreground,
         scrimColor = Color.Black.copy(alpha = 0.55f),
         dragHandle = {
@@ -372,6 +398,8 @@ fun ReaderSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 600.dp)
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 20.dp),
@@ -447,9 +475,9 @@ fun ReaderSettingsSheet(
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "提示：双击页面可放大，双指移动查看细节。",
+                text = "提示：双击页面可放大，双指移动查看细节；再次双击还原。",
                 style = MaterialTheme.typography.labelSmall,
-                color = foreground.copy(alpha = 0.36f),
+                color = foreground.copy(alpha = 0.62f),
             )
         }
     }
@@ -487,7 +515,7 @@ private fun ReaderChoice(
                 if (selected) foreground else foreground.copy(alpha = 0.18f),
                 RoundedCornerShape(3.dp),
             )
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
     )
 }

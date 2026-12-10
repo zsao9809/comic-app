@@ -112,13 +112,13 @@ class BaimiaoUiTest {
         }
 
         composeRule.onNodeWithTag("onboarding_screen", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("翻到下一页", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithText("翻到下一页").performClick()
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("把阅读", substring = true, useUnmergedTree = true)
+            composeRule.onAllNodesWithText("把阅读", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(
-            composeRule.onAllNodesWithText("把阅读", substring = true, useUnmergedTree = true)
+            composeRule.onAllNodesWithText("把阅读", substring = true)
                 .fetchSemanticsNodes().isNotEmpty(),
         )
     }

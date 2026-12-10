@@ -72,6 +72,7 @@ class ReaderViewModel(
 
     private val saveMutex = Mutex()
     private var lastRequestedPage: Int = -1
+    private var pendingChapterId: String? = null
 
     init {
         settingsRepository.settings
@@ -84,15 +85,21 @@ class ReaderViewModel(
 
     fun retry() {
         val current = _state.value
-        if (current.pages.isEmpty()) {
-            loadInitial()
-        } else {
-            openChapter(current.currentChapter?.id ?: initialChapterId)
+        val target = pendingChapterId
+        when {
+            target != null -> openChapter(target, force = true)
+            current.pages.isEmpty() -> loadInitial()
+            else -> openChapter(current.currentChapter?.id ?: initialChapterId, force = true)
         }
     }
 
-    fun openChapter(chapterId: String, startAtEnd: Boolean = false) {
-        if (chapterId == _state.value.currentChapter?.id && _state.value.pages.isNotEmpty()) return
+    fun openChapter(
+        chapterId: String,
+        startAtEnd: Boolean = false,
+        force: Boolean = false,
+    ) {
+        if (!force && chapterId == _state.value.currentChapter?.id && _state.value.pages.isNotEmpty()) return
+        pendingChapterId = chapterId
         viewModelScope.launch {
             _state.update { it.copy(isChapterLoading = true, error = null) }
             try {
@@ -146,6 +153,7 @@ class ReaderViewModel(
                         error = null,
                     )
                 }
+                pendingChapterId = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -264,6 +272,7 @@ class ReaderViewModel(
                             error = null,
                         )
                     }
+                    enrichCatalogAfterLocalOpen(initialChapterId)
                     return@launch
                 }
 
@@ -312,6 +321,7 @@ class ReaderViewModel(
                         error = null,
                     )
                 }
+                pendingChapterId = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -323,6 +333,31 @@ class ReaderViewModel(
                     )
                 }
             }
+        }
+    }
+
+    private suspend fun enrichCatalogAfterLocalOpen(currentChapterIdToKeep: String) {
+        val onlineManga = runCatching {
+            catalogRepository.manga(mangaId = mangaId, sourceId = sourceId)
+        }.getOrNull()
+        val onlineChapters = runCatching { loadAllChapters() }.getOrDefault(emptyList())
+        if (onlineChapters.isEmpty()) {
+            if (onlineManga != null) _state.update { it.copy(manga = onlineManga) }
+            return
+        }
+        _state.update { current ->
+            val currentChapter = current.currentChapter
+            val merged = if (currentChapter != null && onlineChapters.none { it.id == currentChapter.id }) {
+                onlineChapters + currentChapter
+            } else {
+                onlineChapters
+            }
+            val sorted = ChapterOrdering.dedupeAndSort(merged)
+            current.copy(
+                manga = onlineManga ?: current.manga,
+                chapters = sorted,
+                chapterIndex = sorted.indexOfFirst { it.id == currentChapterIdToKeep },
+            )
         }
     }
 

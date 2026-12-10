@@ -93,7 +93,7 @@ start_app() {
 
 # ---- Onboarding (fresh install, no demo seed) ---------------------------------
 start_app false
-wait_for_text "故事，从一条线开始。" || true
+wait_for_text "从一条线开始" || true
 sleep 1
 capture "01-onboarding-welcome.png" || true
 tap_text "翻到下一页" || true

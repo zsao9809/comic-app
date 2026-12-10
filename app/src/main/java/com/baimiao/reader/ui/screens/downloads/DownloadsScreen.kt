@@ -66,6 +66,7 @@ fun DownloadsScreen(
     viewModel: DownloadsViewModel,
     onBack: () -> Unit,
     onOpenChapter: (String, String, String) -> Unit,
+    onOpenManga: (String, String) -> Unit,
     onDiscover: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -119,7 +120,11 @@ fun DownloadsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "${state.groups.sumOf { it.chapters.size }} 话 · ${DownloadRepository.formatBytes(state.totalBytes)}",
+                            text = buildString {
+                                append("${state.groups.sumOf { it.chapters.size }} 话 · ${DownloadRepository.formatBytes(state.totalBytes)}")
+                                append(" · ")
+                                append(if (state.wifiOnly) "仅 Wi-Fi 下载" else "允许移动网络下载")
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = BaimiaoTheme.colors.inkMuted,
                             modifier = Modifier.weight(1f),
@@ -145,6 +150,7 @@ fun DownloadsScreen(
                         DownloadGroupHeader(
                             group = group,
                             menuOpen = groupMenu == "${group.sourceId}:${group.mangaId}",
+                            onOpenManga = { onOpenManga(group.sourceId, group.mangaId) },
                             onOpenMenu = { groupMenu = "${group.sourceId}:${group.mangaId}" },
                             onDismissMenu = { groupMenu = null },
                             onDelete = {
@@ -228,6 +234,7 @@ private fun DownloadDoneMark() {
 private fun DownloadGroupHeader(
     group: DownloadGroup,
     menuOpen: Boolean,
+    onOpenManga: () -> Unit,
     onOpenMenu: () -> Unit,
     onDismissMenu: () -> Unit,
     onDelete: () -> Unit,
@@ -238,29 +245,36 @@ private fun DownloadGroupHeader(
             .padding(top = 16.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MangaCover(
-            coverUrl = group.coverUrl,
-            title = group.mangaTitle,
+        Row(
             modifier = Modifier
-                .width(40.dp)
-                .height(60.dp),
-            cornerDp = 2,
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = group.mangaTitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = BaimiaoTheme.colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                .weight(1f)
+                .clickable(role = Role.Button, onClick = onOpenManga),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MangaCover(
+                coverUrl = group.coverUrl,
+                title = group.mangaTitle,
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(60.dp),
+                cornerDp = 2,
             )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "${group.chapters.size} 话 · ${DownloadRepository.formatBytes(group.bytes)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.inkFaint,
-            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = group.mangaTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = BaimiaoTheme.colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${group.chapters.size} 话 · ${DownloadRepository.formatBytes(group.bytes)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BaimiaoTheme.colors.inkFaint,
+                )
+            }
         }
         Box {
             IconButton(onClick = onOpenMenu) {
@@ -402,7 +416,7 @@ private fun statusLine(item: DownloadItem): String = when (item.state) {
     DownloadStatus.COMPLETED ->
         "已下载 · ${item.pageCount} 页 · ${DownloadRepository.formatBytes(item.bytes)}"
     DownloadStatus.DOWNLOADING -> "正在下载 ${item.downloadedPages}/${item.pageCount} 页"
-    DownloadStatus.QUEUED -> "等待网络"
+    DownloadStatus.QUEUED -> "排队中，仅在网络条件满足时开始"
     DownloadStatus.PAUSED -> "已暂停 · ${item.downloadedPages}/${item.pageCount} 页"
-    DownloadStatus.FAILED -> item.error ?: "下载失败，轻点重试"
+    DownloadStatus.FAILED -> item.error ?: "下载失败，点右侧重新下载"
 }

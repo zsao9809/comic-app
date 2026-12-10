@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.baimiao.reader.core.model.DownloadGroup
 import com.baimiao.reader.core.model.DownloadItem
+import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.DownloadRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,10 +19,12 @@ data class DownloadsUiState(
     val totalBytes: Long = 0L,
     val isLoading: Boolean = true,
     val message: String? = null,
+    val wifiOnly: Boolean = true,
 )
 
 class DownloadsViewModel(
     private val repository: DownloadRepository,
+    settingsRepository: SettingsRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DownloadsUiState())
     val state: StateFlow<DownloadsUiState> = _state.asStateFlow()
@@ -37,6 +40,9 @@ class DownloadsViewModel(
                     )
                 }
             }
+            .launchIn(viewModelScope)
+        settingsRepository.settings
+            .onEach { settings -> _state.update { it.copy(wifiOnly = settings.downloads.wifiOnly) } }
             .launchIn(viewModelScope)
     }
 

@@ -86,14 +86,11 @@ fun ReaderScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val view = LocalView.current
     val activity = view.context as? Activity
-    val isPaper = state.readerSettings.background == ReaderBackground.PAPER
-    val background = when (state.readerSettings.background) {
-        ReaderBackground.NIGHT -> Color(0xFF0D0E0D)
-        ReaderBackground.PAPER -> BaimiaoTheme.colors.paper
-        ReaderBackground.BLACK -> Color.Black
-    }
-    val foreground = if (isPaper) BaimiaoTheme.colors.ink else Color(0xFFEDE9DF)
+    val palette = readerPalette(state.readerSettings.background)
+    val background = palette.canvas
+    val foreground = palette.ink
     val isAppDark = BaimiaoTheme.colors.isDark
+    val controls = remember { ReaderControls() }
 
     var chromeVisible by rememberSaveable { mutableStateOf(true) }
     var activeSheet by remember { mutableStateOf<ReaderSheet?>(null) }
@@ -165,6 +162,7 @@ fun ReaderScreen(
                             state = state,
                             background = background,
                             foreground = foreground,
+                            controls = controls,
                             initialPage = state.currentPage.coerceIn(0, state.totalPages),
                             onPageChanged = viewModel::onPageChanged,
                             onAtEndPageChanged = { atEndPage = it },
@@ -180,11 +178,13 @@ fun ReaderScreen(
                             state = state,
                             background = background,
                             foreground = foreground,
+                            controls = controls,
                             initialPage = state.currentPage,
                             onPageChanged = viewModel::onPageChanged,
                             onAtEndPageChanged = { atEndPage = it },
                             onToggleChrome = { chromeVisible = !chromeVisible },
                             onNextChapter = viewModel::nextChapter,
+                            onPreviousChapter = { viewModel.previousChapter(startAtEnd = true) },
                             onBack = onBack,
                             onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
                             onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
@@ -201,13 +201,13 @@ fun ReaderScreen(
                         state = state,
                         background = background,
                         foreground = foreground,
+                        accent = palette.accent,
                         atEndPage = atEndPage,
-                        showPageControls = false,
+                        controls = controls,
+                        mode = state.readerSettings.mode,
                         onBack = onBack,
                         onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
                         onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
-                        onPreviousPage = {},
-                        onNextPage = {},
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -265,8 +265,9 @@ fun ReaderScreen(
             ReaderChapterSheet(
                 chapters = state.chapters,
                 currentChapterId = state.currentChapter?.id,
-                background = background,
+                background = palette.sheet,
                 foreground = foreground,
+                accent = palette.accent,
                 onSelect = { chapter ->
                     activeSheet = null
                     viewModel.openChapter(chapter.id)
@@ -279,6 +280,7 @@ fun ReaderScreen(
                 settings = state.readerSettings,
                 background = background,
                 foreground = foreground,
+                sheetColor = palette.sheet,
                 onMode = viewModel::setMode,
                 onDirection = viewModel::setDirection,
                 onBackground = viewModel::setBackground,
@@ -313,6 +315,7 @@ private fun PagedReader(
     state: ReaderUiState,
     background: Color,
     foreground: Color,
+    controls: ReaderControls,
     initialPage: Int,
     onPageChanged: (Int) -> Unit,
     onAtEndPageChanged: (Boolean) -> Unit,
@@ -333,6 +336,8 @@ private fun PagedReader(
     fun goForward() {
         if (pagerState.currentPage < state.totalPages) {
             scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+        } else if (state.hasNextChapter) {
+            onNextChapter()
         }
     }
 
@@ -356,6 +361,27 @@ private fun PagedReader(
                     onAtEndPageChanged(false)
                     onPageChanged(page)
                 }
+            }
+    }
+
+    LaunchedEffect(
+        pagerState,
+        state.totalPages,
+        state.hasNextChapter,
+        state.hasPreviousChapter,
+    ) {
+        controls.totalPages = state.totalPages
+        controls.onPrevious = { goBackward() }
+        controls.onNext = { goForward() }
+        controls.onSeek = { page ->
+            scope.launch { pagerState.animateScrollToPage(page.coerceIn(0, state.totalPages)) }
+        }
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                controls.currentPage = page.coerceAtMost((state.totalPages - 1).coerceAtLeast(0))
+                controls.canGoPrevious = page > 0 || state.hasPreviousChapter
+                controls.canGoNext = page < state.totalPages || state.hasNextChapter
             }
     }
 
@@ -437,11 +463,13 @@ private fun VerticalReader(
     state: ReaderUiState,
     background: Color,
     foreground: Color,
+    controls: ReaderControls,
     initialPage: Int,
     onPageChanged: (Int) -> Unit,
     onAtEndPageChanged: (Boolean) -> Unit,
     onToggleChrome: () -> Unit,
     onNextChapter: () -> Unit,
+    onPreviousChapter: () -> Unit,
     onBack: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -449,6 +477,23 @@ private fun VerticalReader(
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = initialPage.coerceIn(0, state.totalPages),
     )
+    val scope = rememberCoroutineScope()
+
+    fun goForward() {
+        if (listState.firstVisibleItemIndex < state.totalPages) {
+            scope.launch { listState.animateScrollToItem(listState.firstVisibleItemIndex + 1) }
+        } else if (state.hasNextChapter) {
+            onNextChapter()
+        }
+    }
+
+    fun goBackward() {
+        if (listState.firstVisibleItemIndex == 0) {
+            if (state.hasPreviousChapter) onPreviousChapter()
+        } else {
+            scope.launch { listState.animateScrollToItem(listState.firstVisibleItemIndex - 1) }
+        }
+    }
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.firstVisibleItemIndex }
@@ -464,13 +509,34 @@ private fun VerticalReader(
             }
     }
 
+    LaunchedEffect(
+        listState,
+        state.totalPages,
+        state.hasNextChapter,
+        state.hasPreviousChapter,
+    ) {
+        controls.totalPages = state.totalPages
+        controls.onPrevious = { goBackward() }
+        controls.onNext = { goForward() }
+        controls.onSeek = { page ->
+            scope.launch { listState.animateScrollToItem(page.coerceIn(0, state.totalPages)) }
+        }
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { index ->
+                controls.currentPage = index.coerceAtMost((state.totalPages - 1).coerceAtLeast(0))
+                controls.canGoPrevious = index > 0 || state.hasPreviousChapter
+                controls.canGoNext = index < state.totalPages || state.hasNextChapter
+            }
+    }
+
     val accessibilityActions = listOf(
         CustomAccessibilityAction("上一话") {
-            onOpenChapters()
+            if (state.hasPreviousChapter) onPreviousChapter()
             true
         },
         CustomAccessibilityAction("下一话") {
-            onNextChapter()
+            if (state.hasNextChapter) onNextChapter()
             true
         },
         CustomAccessibilityAction("显示控制栏") {

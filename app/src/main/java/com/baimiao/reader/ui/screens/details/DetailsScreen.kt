@@ -551,7 +551,7 @@ private fun DetailsActions(
         BaimiaoPrimaryButton(
             text = when {
                 state.continueChapter == null -> "开始阅读"
-                state.history != null -> "继续阅读 · ${state.continueChapter.displayTitle}"
+                state.history != null -> "继续阅读"
                 else -> "从第一话开始"
             },
             onClick = onRead,
@@ -582,6 +582,34 @@ private fun DetailsActions(
                 contentDescription = if (state.isFollowed) "从书架移除" else "加入书架",
                 tint = if (state.isFollowed) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.inkMuted,
                 modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+    val chapter = state.continueChapter
+    if (chapter != null && state.history != null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = BaimiaoSpacing.page)
+                .padding(top = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = chapter.displayTitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = BaimiaoTheme.colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (state.continuePage > 0) {
+                    "第 ${state.continuePage + 1} 页"
+                } else {
+                    "尚未开始阅读"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = BaimiaoTheme.colors.inkFaint,
             )
         }
     }
@@ -657,9 +685,11 @@ private fun ChapterHeader(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = when {
-                    state.chaptersCount == 0 -> "暂无中文章节"
+                    state.chaptersError != null && state.chapters.isEmpty() -> "章节加载失败"
+                    state.chaptersLoading -> "正在加载章节…"
+                    state.chaptersCount == 0 -> "MangaDex 上暂时没有可读的中文章节"
                     state.readCount > 0 -> "已读 ${state.readCount} / ${state.chaptersCount} 话"
-                    else -> "${state.chaptersCount} 话中文内容"
+                    else -> "共 ${state.chaptersCount} 话 · 中文"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = BaimiaoTheme.colors.inkMuted,
@@ -793,7 +823,7 @@ private fun DownloadAction(download: DownloadItem?, onClick: () -> Unit) {
             }
         }
         DownloadStatus.PAUSED, DownloadStatus.FAILED -> {
-            IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onClick) {
                 Icon(
                     imageVector = Icons.Outlined.Download,
                     contentDescription = "重新下载",
@@ -803,7 +833,7 @@ private fun DownloadAction(download: DownloadItem?, onClick: () -> Unit) {
             }
         }
         null -> {
-            IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onClick) {
                 Icon(
                     imageVector = Icons.Outlined.Download,
                     contentDescription = "下载 ${chapterTitleDescription(download)}",

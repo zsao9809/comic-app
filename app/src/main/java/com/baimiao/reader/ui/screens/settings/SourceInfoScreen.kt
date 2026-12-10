@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -83,11 +84,11 @@ fun SourceInfoScreen(
             SettingsSection(title = "关于内容与版权") {
                 Spacer(Modifier.height(12.dp))
                 LegalParagraph(
-                    "MangaDex 的漫画、章节与封面由该站用户和汉化组上传。白描仅通过其公开 API 读取这些元数据与图片，不存储副本，也不绕过登录、付费或访问限制。",
+                    "MangaDex 的漫画、章节与封面由该站用户和汉化组上传。白描仅通过其公开 API 读取这些元数据与图片；在线阅读不保存副本，离线下载只保存在你的设备上，也不会绕过登录、付费或访问限制。",
                 )
                 Spacer(Modifier.height(12.dp))
                 LegalParagraph(
-                    "如果你认为某部作品的权利受到侵犯，请通过 MangaDex 的举报与下架流程联系内容源。白描会在收到可核实请求后停止展示对应来源。",
+                    "如果你认为某部作品的权利受到侵犯，请通过 MangaDex 的举报与下架流程联系内容源；白描会移除已确认失效或下架的来源。",
                 )
                 Spacer(Modifier.height(12.dp))
                 LegalParagraph(
@@ -119,7 +120,7 @@ private fun SourceCard(
                 if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
                 RoundedCornerShape(4.dp),
             )
-            .clickable(role = Role.RadioButton, onClick = onSelect)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +155,9 @@ private fun SourceCard(
         if (onOpenWebsite != null) {
             Spacer(Modifier.height(10.dp))
             Row(
-                modifier = Modifier.clickable(role = Role.Button, onClick = onOpenWebsite),
+                modifier = Modifier
+                    .clickable(role = Role.Button, onClick = onOpenWebsite)
+                    .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -174,7 +177,7 @@ private fun SourceCard(
         if (!selected) {
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "轻点切换到此外部源",
+                text = "设为当前内容源",
                 style = MaterialTheme.typography.labelSmall,
                 color = BaimiaoTheme.colors.inkFaint,
             )

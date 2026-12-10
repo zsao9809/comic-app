@@ -74,7 +74,7 @@ fun TodayPickCard(
         HeroBody(
             coverUrl = manga.coverUrl,
             title = manga.title,
-            kicker = "今日之选",
+            kicker = "最近上架",
             subtitle = manga.description?.replace('\n', ' ')
                 ?.takeIf { it.isNotBlank() }
                 ?: manga.author.orEmpty(),
@@ -99,7 +99,7 @@ private fun HeroSurface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(5.dp))
-            .background(BaimiaoTheme.colors.indigo)
+            .background(EditorialIndigo)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -155,20 +155,18 @@ private fun HeroBody(
         )
         Spacer(Modifier.width(16.dp))
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .height(132.dp),
+            modifier = Modifier.weight(1f),
         ) {
             Text(
                 text = kicker,
                 style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.72f),
+                color = EditorialCream.copy(alpha = 0.76f),
             )
             Spacer(Modifier.height(7.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                color = BaimiaoTheme.colors.onIndigo,
+                color = EditorialCream,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -176,11 +174,11 @@ private fun HeroBody(
             Text(
                 text = subtitle.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
-                color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.72f),
+                color = EditorialCream.copy(alpha = 0.76f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     if (progress != null) {
@@ -189,13 +187,13 @@ private fun HeroBody(
                                 .fillMaxWidth()
                                 .height(2.dp)
                                 .clip(CircleShape)
-                                .background(BaimiaoTheme.colors.onIndigo.copy(alpha = 0.24f)),
+                                .background(EditorialCream.copy(alpha = 0.26f)),
                         ) {
                             Box(
                                 Modifier
                                     .fillMaxWidth(progress.coerceIn(0f, 1f))
                                     .height(2.dp)
-                                    .background(BaimiaoTheme.colors.onIndigo),
+                                    .background(EditorialCream),
                             )
                         }
                         Spacer(Modifier.height(6.dp))
@@ -204,7 +202,7 @@ private fun HeroBody(
                         Text(
                             text = detail,
                             style = MaterialTheme.typography.labelSmall,
-                            color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.64f),
+                            color = EditorialCream.copy(alpha = 0.66f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -215,13 +213,13 @@ private fun HeroBody(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(BaimiaoTheme.colors.onIndigo),
+                        .background(EditorialCream),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (actionLabel != null) {
                         Text(
                             text = "›",
-                            color = BaimiaoTheme.colors.indigo,
+                            color = EditorialIndigo,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -229,7 +227,7 @@ private fun HeroBody(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = actionContentDescription,
-                            tint = BaimiaoTheme.colors.indigo,
+                            tint = EditorialIndigo,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -238,6 +236,9 @@ private fun HeroBody(
         }
     }
 }
+
+private val EditorialIndigo = Color(0xFF263A57)
+private val EditorialCream = Color(0xFFF6F2E8)
 
 private fun com.baimiao.reader.core.model.PublicationStatus.labelZh(): String = when (this) {
     com.baimiao.reader.core.model.PublicationStatus.ONGOING -> "连载中"

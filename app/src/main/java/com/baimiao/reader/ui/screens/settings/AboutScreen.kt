@@ -91,7 +91,7 @@ fun AboutScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "Made with restraint.\n白描 · 2026",
+                text = "克制，是一种阅读方式。\n白描 · 2026",
                 style = MaterialTheme.typography.labelSmall,
                 color = BaimiaoTheme.colors.inkFaint,
                 textAlign = TextAlign.Center,

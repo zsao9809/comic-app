@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -102,24 +105,14 @@ fun SettingsScreen(
                     value = if (state.settings.reader.mode == ReaderMode.VERTICAL) "纵向滚动" else "左右翻页",
                     onClick = onReaderSettings,
                 )
-                Hairline()
-                SettingsRow(
+            }
+
+            SettingsSection(title = "下载") {
+                SettingsSwitchRow(
                     title = "仅 Wi-Fi 下载",
-                    value = "避免消耗蜂窝流量",
-                    showChevron = false,
-                    trailing = {
-                        Switch(
-                            checked = state.settings.downloads.wifiOnly,
-                            onCheckedChange = viewModel::setWifiOnly,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = BaimiaoTheme.colors.onIndigo,
-                                checkedTrackColor = BaimiaoTheme.colors.indigo,
-                                uncheckedThumbColor = BaimiaoTheme.colors.inkFaint,
-                                uncheckedTrackColor = BaimiaoTheme.colors.rule,
-                                uncheckedBorderColor = BaimiaoTheme.colors.rule,
-                            ),
-                        )
-                    },
+                    subtitle = "避免消耗蜂窝流量；关闭后会在移动网络下继续",
+                    checked = state.settings.downloads.wifiOnly,
+                    onCheckedChange = viewModel::setWifiOnly,
                 )
             }
 
@@ -150,7 +143,7 @@ fun SettingsScreen(
             SettingsSection(title = "内容") {
                 SettingsRow(
                     title = "内容源",
-                    value = "MangaDex 与本地演示源",
+                    value = state.sourceName,
                     onClick = onSource,
                 )
                 Hairline()
@@ -211,6 +204,47 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = BaimiaoTheme.colors.ink,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = BaimiaoTheme.colors.inkFaint,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = BaimiaoTheme.colors.onIndigo,
+                checkedTrackColor = BaimiaoTheme.colors.indigo,
+                uncheckedThumbColor = BaimiaoTheme.colors.inkFaint,
+                uncheckedTrackColor = BaimiaoTheme.colors.rule,
+                uncheckedBorderColor = BaimiaoTheme.colors.rule,
+            ),
+        )
+    }
+}
+
+@Composable
 private fun ThemeSelector(
     selected: ThemeMode,
     onSelect: (ThemeMode) -> Unit,
@@ -228,6 +262,7 @@ private fun ThemeSelector(
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isSelected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(3.dp))
                     .background(if (isSelected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paper)
                     .border(
@@ -235,7 +270,11 @@ private fun ThemeSelector(
                         if (isSelected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
                         RoundedCornerShape(3.dp),
                     )
-                    .clickable(role = Role.RadioButton) { onSelect(mode) }
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(mode) },
+                    )
                     .padding(horizontal = 13.dp, vertical = 9.dp),
             )
         }

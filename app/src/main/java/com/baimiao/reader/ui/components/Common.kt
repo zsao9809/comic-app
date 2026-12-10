@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -116,7 +117,7 @@ fun BaimiaoPrimaryButton(
     Button(
         onClick = onClick,
         modifier = modifier
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .scale(scale),
         enabled = enabled,
         shape = RoundedCornerShape(4.dp),
@@ -133,7 +134,12 @@ fun BaimiaoPrimaryButton(
             leading()
             Spacer(Modifier.width(8.dp))
         }
-        Text(text = text, style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -148,7 +154,12 @@ fun BaimiaoTextButton(
         modifier = modifier,
         colors = ButtonDefaults.textButtonColors(contentColor = BaimiaoTheme.colors.indigo),
     ) {
-        Text(text = text, style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

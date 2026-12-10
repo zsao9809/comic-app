@@ -181,6 +181,9 @@ fun MainNavigation(
                         onOpenChapter = { sourceId, mangaId, chapterId ->
                             navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
                         },
+                        onOpenManga = { sourceId, mangaId ->
+                            navController.navigate(Destinations.details(sourceId, mangaId))
+                        },
                         onDiscover = {
                             navController.navigate(Destinations.EXPLORE) {
                                 popUpTo(Destinations.HOME)

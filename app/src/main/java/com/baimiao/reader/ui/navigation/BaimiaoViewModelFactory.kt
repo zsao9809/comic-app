@@ -64,6 +64,7 @@ class BaimiaoViewModelFactory(
                 imageLoader = container.imageLoader,
                 searchHistoryRepository = container.searchHistoryRepository,
                 readingRepository = container.readingRepository,
+                sources = container.sourceRegistry,
             )
             modelClass.isAssignableFrom(SourceViewModel::class.java) -> SourceViewModel(
                 registry = container.sourceRegistry,
@@ -75,6 +76,7 @@ class BaimiaoViewModelFactory(
             )
             modelClass.isAssignableFrom(DownloadsViewModel::class.java) -> DownloadsViewModel(
                 repository = container.downloadRepository,
+                settingsRepository = container.settingsRepository,
             )
             else -> error("Unknown ViewModel class: ${modelClass.name}")
         }

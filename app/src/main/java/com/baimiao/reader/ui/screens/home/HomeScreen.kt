@@ -135,8 +135,8 @@ fun HomeScreen(
             if (state.updates.isNotEmpty()) {
                 item(key = "updates-header") {
                     SectionHeader(
-                        title = "追更",
-                        subtitle = "${state.updates.size} 本在书架里等你",
+                        title = "书架更新",
+                        subtitle = "最近检查 · ${state.updates.size} 本可继续",
                         actionLabel = "书架",
                         onAction = onOpenLibrary,
                         modifier = Modifier.padding(
@@ -234,7 +234,7 @@ private fun HomeHeader(
         Spacer(Modifier.height(16.dp))
         Text(
             text = LocalDate.now().format(
-                DateTimeFormatter.ofPattern("M 月 d 日  EEEE", Locale.SIMPLIFIED_CHINESE),
+                DateTimeFormatter.ofPattern("M月d日 EEE", Locale.SIMPLIFIED_CHINESE),
             ),
             style = MaterialTheme.typography.labelSmall,
             color = BaimiaoTheme.colors.inkFaint,

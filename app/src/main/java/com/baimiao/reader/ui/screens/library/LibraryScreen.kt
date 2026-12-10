@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -97,6 +98,7 @@ fun LibraryScreen(
                         count = state.allItems.size,
                         readingCount = state.allItems.count { it.lastReadChapterId != null },
                         isRefreshing = state.isRefreshing,
+                        isLoading = state.isLoading,
                         onRefresh = viewModel::checkForUpdates,
                     )
                 }
@@ -173,7 +175,7 @@ fun LibraryScreen(
                         InlineNotice(message = notice, onDismiss = viewModel::dismissNotice)
                     }
                 }
-                state.error?.let { error ->
+                state.error?.let {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "error") {
                         InlineNotice(
                             message = "检查更新时遇到问题，请稍后再试。",
@@ -243,6 +245,7 @@ private fun LibraryHeader(
     count: Int,
     readingCount: Int,
     isRefreshing: Boolean,
+    isLoading: Boolean,
     onRefresh: () -> Unit,
 ) {
     Column {
@@ -270,7 +273,11 @@ private fun LibraryHeader(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = if (count == 0) "收藏的作品会在这里排成一行" else "$count 本书 · $readingCount 本在读",
+            text = when {
+                isLoading -> "正在读取书架…"
+                count == 0 -> "收藏的作品会在这里排成一行"
+                else -> "$count 本书 · $readingCount 本在读"
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = BaimiaoTheme.colors.inkMuted,
         )
@@ -286,8 +293,8 @@ private fun LibraryFilterTab(
 ) {
     Column(
         modifier = Modifier
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(vertical = 6.dp),
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -399,7 +406,7 @@ private fun InlineNotice(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = "好",
+            text = "知道了",
             style = MaterialTheme.typography.labelLarge,
             color = BaimiaoTheme.colors.indigo,
             modifier = Modifier

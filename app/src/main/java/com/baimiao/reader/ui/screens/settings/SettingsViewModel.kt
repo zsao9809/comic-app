@@ -12,6 +12,7 @@ import com.baimiao.reader.core.model.ThemeMode
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
+import com.baimiao.reader.data.source.SourceRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,7 @@ data class SettingsUiState(
     val imageCacheBytes: Long = 0L,
     val isClearingCache: Boolean = false,
     val message: String? = null,
+    val sourceName: String = "MangaDex",
 )
 
 class SettingsViewModel(
@@ -34,13 +36,22 @@ class SettingsViewModel(
     private val imageLoader: ImageLoader,
     private val searchHistoryRepository: SearchHistoryRepository,
     private val readingRepository: ReadingRepository,
+    private val sources: SourceRegistry,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     init {
         settingsRepository.settings
-            .onEach { settings -> _state.update { it.copy(settings = settings) } }
+            .onEach { settings ->
+                _state.update {
+                    it.copy(
+                        settings = settings,
+                        sourceName = runCatching { sources.get(settings.activeSourceId).name }
+                            .getOrDefault("内容源"),
+                    )
+                }
+            }
             .launchIn(viewModelScope)
         refreshCacheSize()
     }

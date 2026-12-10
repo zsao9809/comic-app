@@ -27,11 +27,12 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +62,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -240,8 +244,8 @@ fun ExploreScreen(
 
                 item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-header") {
                     SectionHeader(
-                        title = "正在流行",
-                        subtitle = "最近被反复翻开的作品",
+                        title = "热门作品",
+                        subtitle = "按 MangaDex 追读数排序",
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -328,12 +332,13 @@ private fun SearchField(
         onValueChange = onValueChange,
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .heightIn(min = 50.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(BaimiaoTheme.colors.paperRaised)
             .border(0.8.dp, BaimiaoTheme.colors.ink.copy(alpha = 0.32f), RoundedCornerShape(4.dp))
             .onFocusChanged { onFocusChanged(it.isFocused) }
-            .testTag("search_field"),
+            .testTag("search_field")
+            .semantics { contentDescription = "搜索作品、作者或题材" },
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = BaimiaoTheme.colors.ink),
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -378,7 +383,8 @@ private fun SearchField(
                 }
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .minimumInteractiveComponentSize()
+                        .size(36.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(
                             if (value.isBlank()) BaimiaoTheme.colors.rule
@@ -393,7 +399,7 @@ private fun SearchField(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ArrowUpward,
+                        imageVector = Icons.Outlined.Search,
                         contentDescription = "开始搜索",
                         tint = if (value.isBlank()) BaimiaoTheme.colors.inkFaint else BaimiaoTheme.colors.onIndigo,
                         modifier = Modifier.size(16.dp),
@@ -563,6 +569,7 @@ private fun QuickTagRow(
                     color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
                     modifier = Modifier
                         .testTag("tag_${tag.id}")
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(3.dp))
                         .background(
                             if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paperRaised,
@@ -572,7 +579,11 @@ private fun QuickTagRow(
                             if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
                             RoundedCornerShape(3.dp),
                         )
-                        .clickable(role = Role.Button) { onTagClick(tag) }
+                        .selectable(
+                            selected = selected,
+                            role = Role.Button,
+                            onClick = { onTagClick(tag) },
+                        )
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
@@ -675,6 +686,7 @@ private fun ChoicePill(
         style = MaterialTheme.typography.labelMedium,
         color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(3.dp))
             .background(if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paper)
             .border(
@@ -682,7 +694,7 @@ private fun ChoicePill(
                 if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
                 RoundedCornerShape(3.dp),
             )
-            .clickable(role = Role.Checkbox, onClick = onClick)
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
             .padding(horizontal = 12.dp, vertical = 8.dp),
     )
 }
@@ -860,6 +872,7 @@ private fun FilterSectionTitle(text: String) {
 }
 
 private val sortOptions = listOf(
+    MangaSort.RELEVANCE to "相关度",
     MangaSort.POPULAR to "热门",
     MangaSort.LATEST to "最新",
     MangaSort.TITLE to "标题",
