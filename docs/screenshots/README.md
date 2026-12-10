@@ -21,6 +21,6 @@ Captured by `.github/workflows/android.yml` on an API 30 / Pixel 5 / 1080×2340 
 | 14-downloads-light.png | Empty download manager |
 | 15-home-dark.png | Home, dark |
 | 16-details-dark.png | Details, dark |
-| 17-reader-dark.png | Reader, app dark (reader uses its own palette) |
+| 17-reader-dark.png | Reader, app dark — intentionally identical to 09 because the reader palette does not follow the app theme |
 
 Screenshots are evidence of layout and navigation, not a pixel-perfect golden suite. The demo source and artwork are debug-only; release builds do not register them.

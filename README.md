@@ -44,7 +44,7 @@
 
 ## 安装
 
-从 [Releases](https://github.com/zsao9809/comic-app/releases) 下载 `baimiao-1.0.0-preview.apk`，或从最新一次 `main` 构建的 Actions artifact 下载。Debug 签名意味着不同构建的签名可能不同；更新前若安装失败，需要先卸载旧预览版。
+从 [Releases](https://github.com/zsao9809/comic-app/releases/tag/v1.0.0-preview) 下载 `baimiao-1.0.0-preview.apk`，或从最新一次 `main` 构建的 Actions artifact 下载。Debug 签名意味着不同构建的签名可能不同；更新前若安装失败，需要先卸载旧预览版。
 
 - 最低系统：Android 8.0（API 26）
 - 目标：Android 15（API 35）
@@ -65,7 +65,7 @@
 - Release：仅在 `main` 上的手动 dispatch，且 `verify` 与 `android-qa` 均通过后发布技术预览
 - Storage cleanup：每日清理过期 artifact / cache；单次构建 artifact 采用 1 天保留，避免接近 0.5 GB 上限
 
-最近一次完整云端验证（2026-12-11）：run `48625322933` 的 `verify` 与 `android-qa` 均通过；73 个 JVM/Robolectric 测试、5 个 Compose 测试，18 张截图。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
+最近一次完整云端验证（2026-12-11）：run `48638066943` 的 `verify`、`android-qa` 与 `Publish technical preview` 均通过；73 个 JVM/Robolectric 测试、5 个 Compose 测试，18 张截图，Release 已发布。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
 
 ## 截图
 

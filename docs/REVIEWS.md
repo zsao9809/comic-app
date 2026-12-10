@@ -52,9 +52,9 @@
 - 截图有流程断言、PNG 头/大小/数量与 FATAL 检查，没有 pixel diff 或基线；隐私截图会等待 `privacy_screen`，其余步骤仍多数 `|| true`。
 - 5 个 Compose 测试共用一个 application/DB，只在 instrumentation 启动前 `pm clear`，没有逐测试清库；测试间状态隔离仍不完整。
 - 仓库已提交 18 张 PNG 和 instrumentation `OK (5 tests)` 文本；JUnit XML、Lint HTML、完整 logcat 仍只在 1 天 Actions artifact 中。
-- 最近一次完整云端 run `48625322933`：`verify` + `Emulator tests & screenshots` 均成功；其中 5 个 Compose 测试通过、18 张截图通过计数检查。
+- 最近一次完整云端 run `48638066943`：`verify`、`Emulator tests & screenshots` 与 `Publish technical preview` 均成功；5 个 Compose 测试通过、18 张截图通过计数检查，Release asset 已上传。
 - 没有真实 MangaDex 网络 smoke test；source 测试使用 MockWebServer/fixtures。
 
 ## 结论
 
-Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48625322933` 云端 run 的 verify 与 emulator QA 通过。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
+Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
