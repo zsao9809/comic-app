@@ -41,7 +41,8 @@ class DemoSourceTest {
         assertEquals(12, chapters.total)
         assertEquals("12", chapters.items.first().number)
         assertEquals(4, pages.size)
-        assertTrue(pages.all { it.imageUrl.contains("demo_page_") })
+        assertTrue(pages.all { it.imageUrl.startsWith("android.resource://") })
+        assertTrue(pages.all { it.imageUrl.substringAfterLast('/').toLongOrNull() != null })
     }
 
     @Test
