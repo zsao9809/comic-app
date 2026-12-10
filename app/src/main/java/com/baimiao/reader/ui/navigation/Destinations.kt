@@ -16,6 +16,7 @@ object Destinations {
     const val READER_SETTINGS = "settings/reader"
     const val SOURCE_INFO = "settings/source"
     const val ABOUT = "settings/about"
+    const val PRIVACY = "settings/privacy"
 
     const val ARG_SOURCE_ID = "sourceId"
     const val ARG_MANGA_ID = "mangaId"

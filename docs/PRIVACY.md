@@ -1,0 +1,43 @@
+# Privacy policy · 隐私政策
+
+_Last updated: 2026-12-11._
+
+Baimiao is local-first. It does not create an account, does not include advertising, analytics, crash-reporting or social SDKs, and does not upload your library, reading history or search history.
+
+## Data stored on your device
+
+- Library entries, chapter read markers, reading progress and history
+- Search history, app preferences and reader settings
+- Chapters you explicitly download (image files and metadata)
+
+This data remains until you clear it in Settings, delete a download, or uninstall the app. System cloud backup is disabled for these files. Downloads live in app-private storage and are not exposed through MediaStore.
+
+## Network requests
+
+When you use discovery, search, details, online reading or download:
+
+- Direct HTTPS requests are made to MangaDex (`api.mangadex.org`) and its image CDN (`uploads.mangadex.org`, `*.mangadex.network`).
+- Requests include your IP address, the app User-Agent, and the requested manga/chapter identifiers. MangaDex processes these requests under its own terms and privacy policy.
+- Baimiao has no proxy server and does not receive a copy of those requests.
+
+## Permissions
+
+`INTERNET` is required to load content. `ACCESS_NETWORK_STATE` is used for offline status and download network constraints. Baimiao does not request storage, contacts, location, camera, microphone or notification permissions in this build.
+
+## Children and content
+
+The app requests MangaDex's `safe` content rating only and is not directed at children under 13. No age verification, parental control or real-name system is included in this preview.
+
+## Your choices
+
+- Clear image cache, search history, and reading history/progress in Settings.
+- Delete individual downloads or download groups in Download management.
+- Uninstall the app to remove all local data.
+
+## Copyright and takedown
+
+Baimiao does not host manga. If you are a rights holder, follow [the takedown guidance](TAKEDOWN.md). Contact the maintainers through the repository's private security advisory or issue channel for app-specific concerns. Do not post personal data or copyrighted pages in a public issue.
+
+## Changes
+
+This policy may be updated with the app; the version in the repository is the current policy for the corresponding build.

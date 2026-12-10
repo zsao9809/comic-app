@@ -75,6 +75,7 @@ fun ReaderChrome(
     onBack: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
+    showPageNumber: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val total = controls.totalPages.coerceAtLeast(1)
@@ -186,12 +187,16 @@ fun ReaderChrome(
                 .padding(top = 42.dp, bottom = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (atEndPage) "本话完" else "第 $page 页 / 共 $total 页",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = foreground,
-                    modifier = Modifier.weight(1f),
-                )
+                if (showPageNumber) {
+                    Text(
+                        text = if (atEndPage) "本话完" else "第 $page 页 / 共 $total 页",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = foreground,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 Text(
                     text = state.currentChapter?.number?.let { "第 $it 话" }.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,

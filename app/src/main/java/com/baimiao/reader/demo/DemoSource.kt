@@ -41,12 +41,12 @@ class DemoSource internal constructor(
         Manga(
             sourceId = SOURCE_ID,
             id = "demo-yamatsuki",
-            title = "山月记",
-            altTitle = "Yamatsuki",
-            description = "山中无甲子，寒尽不知年。\n\n一个替人抄书的年轻人，在月色最好的那晚走进山里。他听见山在呼吸，也听见一个被自己遗忘的名字。\n\n原创示例作品。",
+            title = "月落青崖",
+            altTitle = "Moon Over the Green Cliff",
+            description = "山中无甲子，寒尽不知年。\n\n一个替人抄书的年轻人，在月色最好的那晚走进山里。他听见山在呼吸，也听见一个被自己遗忘的名字。\n\n原创虚构示例。",
             coverUrl = drawableUri("demo_cover_1"),
-            author = "沈砚",
-            artist = "沈砚",
+            author = "砚舟",
+            artist = "砚舟",
             status = PublicationStatus.ONGOING,
             contentRating = ContentRating.SAFE,
             tags = listOf("奇幻", "水墨", "文学"),
@@ -292,7 +292,7 @@ class DemoSource internal constructor(
     }
 
     private fun chapterTitle(number: Int, mangaTitle: String): String = when (mangaTitle) {
-        "山月记" -> listOf("山中无甲子", "月出", "旧书", "山鬼", "灯下", "回声", "名字", "雪", "归途", "一年", "再入山", "山月")[number - 1]
+        "月落青崖" -> listOf("山中无甲子", "月出", "旧书", "山鬼", "灯下", "回声", "名字", "雪", "归途", "一年", "再入山", "山月")[number - 1]
         "夜航" -> listOf("无月", "船票", "潮声", "灯", "客人", "旧约", "靠岸", "天亮")[number - 1]
         "无声雨" -> "雨的第 ${number} 天"
         "纸上城" -> "第 ${number} 页"

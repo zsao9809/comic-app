@@ -62,6 +62,7 @@ fun SettingsScreen(
     onReaderSettings: () -> Unit,
     onSource: () -> Unit,
     onAbout: () -> Unit,
+    onPrivacy: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
@@ -110,7 +111,7 @@ fun SettingsScreen(
             SettingsSection(title = "下载") {
                 SettingsSwitchRow(
                     title = "仅 Wi-Fi 下载",
-                    subtitle = "避免消耗蜂窝流量；关闭后会在移动网络下继续",
+                    subtitle = "避免消耗蜂窝流量；仅影响之后新加入的下载任务",
                     checked = state.settings.downloads.wifiOnly,
                     onCheckedChange = viewModel::setWifiOnly,
                 )
@@ -150,6 +151,11 @@ fun SettingsScreen(
                 SettingsRow(
                     title = "关于白描",
                     onClick = onAbout,
+                )
+                Hairline()
+                SettingsRow(
+                    title = "隐私与许可",
+                    onClick = onPrivacy,
                 )
             }
 

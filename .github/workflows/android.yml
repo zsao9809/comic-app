@@ -75,7 +75,27 @@ jobs:
           path: ci-artifacts/
           if-no-files-found: error
           compression-level: 6
-          retention-days: 2
+          retention-days: 1
+
+      - name: Upload Room schema (tiny)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schema
+          path: app/schemas/
+          if-no-files-found: warn
+          retention-days: 1
+
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: warn
+          retention-days: 1
 
       - name: Upload failure reports
         if: failure()
@@ -86,7 +106,7 @@ jobs:
             app/build/reports/
             app/build/test-results/
           if-no-files-found: ignore
-          retention-days: 2
+          retention-days: 1
 
   android-qa:
     name: Emulator tests & screenshots
@@ -138,9 +158,9 @@ jobs:
           retention-days: 1
 
   release:
-    name: Publish installable APK
-    needs: verify
-    if: github.event_name == 'workflow_dispatch'
+    name: Publish technical preview
+    needs: [verify, android-qa]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -152,14 +172,20 @@ jobs:
           name: baimiao-debug-apk
           path: apk
 
-      - name: Publish rolling release
+      - name: Name preview asset
+        run: |
+          cp apk/app-debug.apk apk/baimiao-1.0.0-preview.apk
+          sha256sum apk/baimiao-1.0.0-preview.apk > apk/SHA256SUMS-preview.txt
+
+      - name: Publish technical preview
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: 白描 v1.0.0
-          prerelease: false
+          tag_name: v1.0.0-preview
+          name: 白描 1.0.0 技术预览
+          prerelease: true
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            apk/app-debug.apk
+            apk/baimiao-1.0.0-preview.apk
+            apk/SHA256SUMS-preview.txt
             apk/SHA256SUMS.txt

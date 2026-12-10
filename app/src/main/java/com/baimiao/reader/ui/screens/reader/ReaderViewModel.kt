@@ -189,6 +189,54 @@ class ReaderViewModel(
         _state.update { it.copy(error = null) }
     }
 
+    /**
+     * Re-fetches page URLs for the current chapter. MangaDex@Home URLs expire, so recreating only
+     * the image request is not enough when a page token has gone stale.
+     */
+    fun refreshPages() {
+        val current = _state.value
+        val chapter = current.currentChapter ?: return
+        if (current.isChapterLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(isChapterLoading = true, error = null) }
+            try {
+                val local = downloadRepository.localPages(sourceId, chapter.id)
+                val pages = if (local.isNotEmpty()) {
+                    local
+                } else {
+                    catalogRepository.pages(
+                        chapterId = chapter.id,
+                        sourceId = sourceId,
+                        dataSaver = settingsRepository.current().reader.dataSaver,
+                    )
+                }
+                if (pages.isEmpty()) throw SourceException.NotFound()
+                val page = current.currentPage.coerceIn(0, pages.lastIndex)
+                lastRequestedPage = -1
+                _state.update {
+                    it.copy(
+                        pages = pages,
+                        initialPage = page,
+                        currentPage = page,
+                        isChapterLoading = false,
+                        isLocal = local.isNotEmpty(),
+                        error = null,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (BuildConfig.DEBUG) Log.w(TAG, "Could not refresh reader pages", error)
+                _state.update {
+                    it.copy(
+                        isChapterLoading = false,
+                        error = error.asSourceException(),
+                    )
+                }
+            }
+        }
+    }
+
     fun onPageChanged(index: Int) {
         val current = _state.value
         if (current.pages.isEmpty()) return

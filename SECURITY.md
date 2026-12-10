@@ -2,7 +2,7 @@
 
 ## Reporting
 
-Please report security issues privately via GitHub Security Advisories for this repository. Do not open a public issue for a vulnerability affecting users.
+Please report security issues privately via GitHub Security Advisories for this repository. Do not open a public issue for a vulnerability affecting users. For privacy, licensing or rights-holder requests, use the repository's private maintainer channel described in [docs/PRIVACY.md](docs/PRIVACY.md) and [docs/TAKEDOWN.md](docs/TAKEDOWN.md).
 
 ## Scope
 

@@ -271,7 +271,7 @@ fun ExploreScreen(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-header") {
                     SectionHeader(
                         title = "热门作品",
-                        subtitle = "按 MangaDex 追读数排序",
+                        subtitle = "按作品热度排序",
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }

@@ -85,6 +85,7 @@ import com.baimiao.reader.core.model.DownloadStatus
 import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.ErrorState
+import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.OfflineBanner
@@ -167,10 +168,7 @@ fun DetailsScreen(
                 contentPadding = PaddingValues(bottom = 0.dp),
             ) {
                 item(key = "hero") {
-                    MangaHero(
-                        state = state,
-                        onDownloads = onDownloads,
-                    )
+                    MangaHero(state = state)
                 }
                 item(key = "actions") {
                     DetailsActions(
@@ -413,13 +411,12 @@ private fun DetailIconButton(
 @Composable
 private fun MangaHero(
     state: DetailsUiState,
-    onDownloads: () -> Unit,
 ) {
     val manga = state.manga
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(440.dp)
+            .height(380.dp)
             .background(BaimiaoTheme.colors.indigo),
     ) {
         if (manga != null) {
@@ -428,9 +425,10 @@ private fun MangaHero(
                     model = manga.coverUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    alignment = Alignment.BottomCenter,
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(0.86f),
+                        .alpha(0.32f),
                 )
             }
             Box(
@@ -439,91 +437,101 @@ private fun MangaHero(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0f to Color(0x66000000),
-                                0.42f to Color(0x33000000),
-                                0.72f to Color(0xBB11120F),
-                                1f to Color(0xF211120F),
+                                0f to Color(0x99121A28),
+                                0.45f to Color(0xCC121A28),
+                                1f to Color(0xF2121A28),
                             ),
                         ),
                     ),
             )
-            // A restrained crop mark replaces a decorative rounded card.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(start = BaimiaoSpacing.page, top = 116.dp, end = BaimiaoSpacing.page)
-                    .border(
-                        0.7.dp,
-                        Color(0xFFF4F1E8).copy(alpha = 0.26f),
-                        RoundedCornerShape(0.dp),
-                    ),
-            )
-            Column(
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .padding(horizontal = BaimiaoSpacing.page)
-                    .padding(bottom = 28.dp),
+                    .padding(bottom = 26.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .width(22.dp)
-                            .height(1.5.dp)
-                            .background(Color(0xFFC7422B)),
-                    )
-                    Spacer(Modifier.width(8.dp))
+                MangaCover(
+                    coverUrl = manga.coverUrl,
+                    title = manga.title,
+                    modifier = Modifier
+                        .width(112.dp)
+                        .height(168.dp)
+                        .border(
+                            0.7.dp,
+                            Color(0xFFF4F1E8).copy(alpha = 0.3f),
+                            RoundedCornerShape(3.dp),
+                        ),
+                )
+                Spacer(Modifier.width(18.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .width(18.dp)
+                                .height(1.5.dp)
+                                .background(Color(0xFFC7422B)),
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = state.sourceName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFF4F1E8).copy(alpha = 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFF4F1E8).copy(alpha = 0.38f),
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = statusLabel(manga.status),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFF4F1E8).copy(alpha = 0.72f),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        text = statusLabel(manga.status),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFF4F1E8).copy(alpha = 0.8f),
+                        text = manga.title,
+                        style = MaterialTheme.typography.displaySmall,
+                        color = Color(0xFFF7F3E9),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!manga.altTitle.isNullOrBlank() && manga.altTitle != manga.title) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = manga.altTitle.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFF4F1E8).copy(alpha = 0.58f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Text(
+                        text = listOfNotNull(
+                            manga.author?.takeIf { it.isNotBlank() },
+                            manga.latestChapter?.let { "更新至$it" },
+                        ).joinToString("    "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFF4F1E8).copy(alpha = 0.76f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (manga.year != null) {
-                        Spacer(Modifier.width(10.dp))
-                        Box(
-                            Modifier
-                                .width(0.7.dp)
-                                .height(11.dp)
-                                .background(Color(0xFFF4F1E8).copy(alpha = 0.35f)),
-                        )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = manga.year.toString(),
+                            text = "${manga.year}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFF4F1E8).copy(alpha = 0.8f),
+                            color = Color(0xFFF4F1E8).copy(alpha = 0.48f),
                         )
                     }
                 }
-                Spacer(Modifier.height(11.dp))
-                Text(
-                    text = manga.title,
-                    style = MaterialTheme.typography.displaySmall,
-                    color = Color(0xFFF7F3E9),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!manga.altTitle.isNullOrBlank() && manga.altTitle != manga.title) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = manga.altTitle.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFF4F1E8).copy(alpha = 0.62f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    text = listOfNotNull(
-                        manga.author?.takeIf { it.isNotBlank() },
-                        manga.latestChapter?.let { "更新至$it" },
-                        manga.artist?.takeIf { it.isNotBlank() && it != manga.author }?.let { "作画 $it" },
-                    ).joinToString("    "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFF4F1E8).copy(alpha = 0.76f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         } else {
             Column(
@@ -534,16 +542,9 @@ private fun MangaHero(
             ) {
                 Box(
                     Modifier
-                        .width(180.dp)
-                        .height(28.dp)
-                        .background(Color(0xFFF4F1E8).copy(alpha = 0.12f)),
-                )
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    Modifier
-                        .width(120.dp)
-                        .height(16.dp)
-                        .background(Color(0xFFF4F1E8).copy(alpha = 0.09f)),
+                        .width(112.dp)
+                        .height(168.dp)
+                        .background(Color(0xFFF4F1E8).copy(alpha = 0.1f)),
                 )
             }
         }

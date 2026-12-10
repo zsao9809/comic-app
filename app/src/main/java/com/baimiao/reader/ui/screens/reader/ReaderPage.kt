@@ -60,6 +60,7 @@ fun ReaderPage(
     page: ComicPage,
     pageNumber: Int,
     totalPages: Int,
+    showPageNumber: Boolean = true,
     fit: ImageFit,
     background: Color,
     foreground: Color,
@@ -185,10 +186,10 @@ fun ReaderPage(
 
         when (val state = loadState) {
             AsyncImagePainter.State.Empty -> {
-                PageLoading(foreground = foreground, pageNumber = pageNumber)
+                PageLoading(foreground = foreground, pageNumber = pageNumber, showPageNumber = showPageNumber)
             }
             is AsyncImagePainter.State.Loading -> {
-                PageLoading(foreground = foreground, pageNumber = pageNumber)
+                PageLoading(foreground = foreground, pageNumber = pageNumber, showPageNumber = showPageNumber)
             }
             is AsyncImagePainter.State.Error -> {
                 PageLoadError(
@@ -219,7 +220,7 @@ fun ReaderPage(
 }
 
 @Composable
-private fun PageLoading(foreground: Color, pageNumber: Int) {
+private fun PageLoading(foreground: Color, pageNumber: Int, showPageNumber: Boolean) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -232,12 +233,14 @@ private fun PageLoading(foreground: Color, pageNumber: Int) {
                 color = foreground.copy(alpha = 0.8f),
                 strokeWidth = 1.5.dp,
             )
-            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
-            Text(
-                text = "第 $pageNumber 页",
-                style = MaterialTheme.typography.labelSmall,
-                color = foreground.copy(alpha = 0.55f),
-            )
+            if (showPageNumber) {
+                androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+                Text(
+                    text = "第 $pageNumber 页",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = foreground.copy(alpha = 0.55f),
+                )
+            }
         }
     }
 }

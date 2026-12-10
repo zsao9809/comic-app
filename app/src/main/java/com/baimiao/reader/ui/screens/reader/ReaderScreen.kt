@@ -179,6 +179,7 @@ fun ReaderScreen(
                             onBack = onBack,
                             onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
                             onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
+                            onRetryPage = viewModel::refreshPages,
                         )
                     } else {
                         VerticalReader(
@@ -195,6 +196,7 @@ fun ReaderScreen(
                             onBack = onBack,
                             onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
                             onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
+                            onRetryPage = viewModel::refreshPages,
                         )
                     }
                 }
@@ -215,6 +217,7 @@ fun ReaderScreen(
                         onBack = onBack,
                         onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
                         onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
+                        showPageNumber = state.readerSettings.showPageNumber,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -332,6 +335,7 @@ private fun PagedReader(
     onBack: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRetryPage: () -> Unit,
 ) {
     val pagerState = rememberPagerState(
         initialPage = initialPage.coerceIn(0, state.totalPages),
@@ -440,11 +444,13 @@ private fun PagedReader(
                     modifier = Modifier.testTag("reader_page_${pageIndex + 1}"),
                     pageNumber = pageIndex + 1,
                     totalPages = state.totalPages,
+                    showPageNumber = state.readerSettings.showPageNumber,
                     fit = state.readerSettings.imageFit,
                     background = background,
                     foreground = foreground,
                     fillScreen = true,
                     customAccessibilityActions = accessibilityActions,
+                    onRetryPage = onRetryPage,
                     onZoomChanged = { isZoomed ->
                         if (pageIndex == pagerState.currentPage) zoomed = isZoomed
                     },
@@ -485,6 +491,7 @@ private fun VerticalReader(
     onBack: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRetryPage: () -> Unit,
 ) {
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = initialPage.coerceIn(0, state.totalPages),
@@ -576,11 +583,13 @@ private fun VerticalReader(
                     .testTag("reader_page_${index + 1}"),
                 pageNumber = index + 1,
                 totalPages = state.totalPages,
+                showPageNumber = state.readerSettings.showPageNumber,
                 fit = state.readerSettings.imageFit,
                 background = background,
                 foreground = foreground,
                 fillScreen = false,
                 customAccessibilityActions = accessibilityActions,
+                onRetryPage = onRetryPage,
                 onTap = { onToggleChrome() },
             )
         }

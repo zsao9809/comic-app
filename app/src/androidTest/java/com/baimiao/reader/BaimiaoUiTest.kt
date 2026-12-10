@@ -106,6 +106,9 @@ class BaimiaoUiTest {
         composeRule.onNodeWithTag("profile_settings", useUnmergedTree = true).performClick()
         waitForTag("settings_screen")
         composeRule.onNodeWithTag("settings_screen", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("隐私与许可").performScrollTo().performClick()
+        waitForTag("privacy_screen")
+        composeRule.onNodeWithText("白描不需要账号", substring = true).assertIsDisplayed()
     }
 
     @Test

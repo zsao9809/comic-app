@@ -63,7 +63,7 @@ fun SourceInfoScreen(
                 .padding(top = 6.dp),
         ) {
             Text(
-                text = "白描不托管漫画。阅读请求会直接发送到你选择的内容源。",
+                text = "白描不托管漫画。阅读请求会直接发送到你选择的内容源；隐私与许可见设置。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = BaimiaoTheme.colors.inkMuted,
             )
@@ -88,7 +88,7 @@ fun SourceInfoScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 LegalParagraph(
-                    "如果你认为某部作品的权利受到侵犯，请通过 MangaDex 的举报与下架流程联系内容源；白描会移除已确认失效或下架的来源。",
+                    "如果你认为某部作品的权利受到侵犯，请通过 MangaDex 的举报与下架流程联系内容源。白描不托管内容，也不会远程删除你设备上已下载的文件；已下载副本可在下载管理中自行清除。",
                 )
                 Spacer(Modifier.height(12.dp))
                 LegalParagraph(

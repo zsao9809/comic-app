@@ -61,8 +61,8 @@ class DemoSourceTest {
     @Test
     fun `search query matches title author and tags`() = runTest {
         assertEquals(
-            listOf("山月记"),
-            source.search(SearchFilters(query = "沈砚"), 20, 0).items.map { it.title },
+            listOf("月落青崖"),
+            source.search(SearchFilters(query = "砚舟"), 20, 0).items.map { it.title },
         )
         val mystery = source.search(SearchFilters(query = "悬疑"), 20, 0).items.map { it.title }
         assertTrue(mystery.contains("夜航"))

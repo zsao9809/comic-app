@@ -90,7 +90,7 @@ fun OnboardingScreen(
         val activity = view.context as? Activity
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.isAppearanceLightStatusBars = step == 1 && !isDarkTheme
-        controller?.isAppearanceLightNavigationBars = step == 1 && !isDarkTheme
+        controller?.isAppearanceLightNavigationBars = !isDarkTheme
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -644,9 +644,9 @@ private fun OnboardingArtwork(
                 .padding(start = 12.dp, top = 66.dp),
         ) {
             Text(
-                text = "先逛逛",
+                text = "先逛逛  →",
                 style = MaterialTheme.typography.labelMedium,
-                color = Color(0xFFF0EBDD).copy(alpha = 0.8f),
+                color = Color(0xFFF0EBDD).copy(alpha = 0.92f),
             )
         }
     }

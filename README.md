@@ -5,17 +5,21 @@
 白描是一款中文优先的 Android 漫画阅读器。它把发现、追更、离线下载和沉浸阅读收进一本安静的书里：没有账号，没有广告，没有社交信息流。
 
 <p align="center">
-  <img src="assets/icon-512.png" width="120" alt="白描应用图标">
+  <img src="assets/icon-512.png" width="112" alt="白描应用图标">
 </p>
+
+## 状态
+
+**1.0.0 技术预览。** APK 通过 GitHub Actions 在云端构建，使用 debug 签名，适合安装体验与验收，不是应用商店发行包。生产签名、Google Play / 中国应用商店上架材料、备案与内容授权不在本仓库交付范围内；详见 [docs/RELEASE.md](docs/RELEASE.md)。
 
 ## 设计
 
-视觉世界来自纸本漫画的编辑语言：冷纸色、墨色、靛蓝和一枚极少的朱砂印。封面与画面提供全部颜色，界面像一张安静的纸。不是 Material 默认样式的换色，也不使用玻璃拟态、装饰渐变或通用圆角卡片堆叠。
+视觉世界来自纸本漫画的编辑语言：冷纸色、墨色、靛蓝和一枚极少的朱砂印。封面与画面提供全部颜色，界面像一张安静的纸。不是 Material 默认样式的换色，也不使用玻璃拟态或通用圆角卡片堆叠。
 
-- 品牌字体：Noto Serif SC 子集（SIL OFL 1.1），正文使用系统中文字体
-- 深色主题与独立阅读器纸色/夜色/纯黑背景
-- 4 个主动线：首页、发现、书架、我的
-- 阅读器：纵向连续 / 左右分页、LTR/RTL、双指缩放、双击放大、进度拖动、目录、即时设置、序号恢复
+- 品牌字体：Baimiao Serif（基于 Noto Serif SC 2.003 的子集，SIL OFL 1.1），正文使用系统中文字体
+- 深色主题与独立阅读器纸色 / 夜色 / 纯黑背景
+- 四个主动线：首页、发现、书架、我的
+- 阅读器：纵向连续 / 左右分页、LTR/RTL、双指缩放、双击放大、进度拖动、目录、即时设置、断点续读
 - 完整的加载、空、错误和离线状态
 
 更多设计决策见 [DESIGN.md](DESIGN.md)，产品定义见 [PRODUCT.md](PRODUCT.md)。
@@ -24,27 +28,28 @@
 
 | 区域 | 已实现 |
 | --- | --- |
-| 发现 | MangaDex 中文内容、热门/最新、关键词搜索、题材/状态/排序筛选、分页加载、搜索历史 |
-| 书架 | 追更与进度合并、在读/未开始筛选、最近阅读/加入/标题排序、检查更新 |
-| 作品详情 | 沉浸式封面、来源与章节数、收藏、章节正倒序、逐话下载、已读/进度标记 |
-| 阅读器 | 纵向/分页、方向、缩放、进度拖动、章节切换、自动隐藏控制栏、离线内容、阅读设置即时生效 |
-| 离线 | WorkManager 下载、队列状态、暂停/继续/重试/删除、完整性校验、Wi-Fi 约束 |
-| 个人 | 阅读统计、历史、下载管理、内容源、主题与阅读设置、关于与许可 |
-| 隐私 | 无账号、无分析 SDK、本地数据库、备份关闭、明文流量关闭 |
+| 发现 | MangaDex 中文内容、热门 / 最新、关键词搜索、题材 / 状态 / 排序筛选、分页加载、搜索历史 |
+| 书架 | 收藏与进度合并、在读 / 未开始筛选、最近阅读 / 加入 / 标题排序、检查更新 |
+| 作品详情 | 沉浸式封面、来源与章节数、收藏、章节正倒序、逐话下载、已读 / 进度标记 |
+| 阅读器 | 纵向 / 分页、方向、缩放、进度拖动、章节切换、自动隐藏控制栏、离线内容、阅读设置即时生效、页码开关 |
+| 离线 | WorkManager 下载、队列状态、暂停 / 继续 / 重试 / 删除、文件存在性与图片头校验、Wi-Fi 约束 |
+| 个人 | 阅读统计、历史、下载管理、内容源、主题与阅读设置、隐私与许可 |
+| 隐私 | 无账号、无分析 SDK、本地数据库、备份关闭、明文流量关闭、设置内隐私说明 |
 
 ## 内容源与版权
 
 正式构建只注册 **MangaDex 公共 API** 作为远程内容源，只请求安全内容分级与中文翻译章节。MangaDex 是用户上传社区，不是版权许可方；白描不托管漫画，不内置第三方盗版站点，也不绕过登录、付费或地区限制。Debug 构建还包含一个完全原创的虚构演示书库，仅用于 UI 测试与截图。
 
-如果你计划商用或上架，请先阅读 [docs/LEGAL.md](docs/LEGAL.md) 并就所在地区的版权、备案和未成年人保护要求咨询专业人士。
+如果你计划商用或上架，请先阅读 [docs/LEGAL.md](docs/LEGAL.md) 并就所在地区的版权、备案、隐私和未成年人保护要求咨询专业人士。
 
 ## 安装
 
-CI 在每次通过验证的 `main` 推送后产出 debug APK（GitHub Actions artifact，保留 1–2 天）。如果你看到 Release，请从 Release 下载 `baimiao-*.apk`。
+从 [Releases](https://github.com/zsao9809/comic-app/releases) 下载 `baimiao-1.0.0-preview.apk`，或从最新一次 `main` 构建的 Actions artifact 下载。Debug 签名意味着不同构建的签名可能不同；更新前若安装失败，需要先卸载旧预览版。
 
 - 最低系统：Android 8.0（API 26）
 - 目标：Android 15（API 35）
 - 首次运行不需要登录；发现页需要网络，已下载章节可离线阅读
+- 校验：`sha256sum baimiao-1.0.0-preview.apk`（发布页同时提供 `SHA256SUMS.txt`）
 
 ## 构建与测试（仅云端）
 
@@ -54,11 +59,17 @@ CI 在每次通过验证的 `main` 推送后产出 debug APK（GitHub Actions ar
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-- `verify`：单元测试、Lint、debug APK、androidTest APK
-- `android-qa`：真机风格 Emulator 上运行 Compose 测试并截取浅色/深色、阅读器、设置、Onboarding 等截图；`workflow_dispatch` 或提交信息包含 `[shots]` 时运行
-- `Storage cleanup`：每日清理超过 1 天的 artifact 与残留 cache，保证不触碰 0.5 GB 存储上限
+- `verify`：单元 / Room / ViewModel 测试、Lint、debug APK、androidTest APK；失败报告保留 1 天
+- `android-qa`：API 30 Emulator 上运行 5 个 Compose 旅程测试，并截图 17 个浅色 / 深色 / 阅读器 / 设置 / Onboarding 场景；测试失败也会继续截图以便定位
+- 截图与测试报告：Actions artifact（1 天）与 [docs/screenshots](docs/screenshots)
+- Release：仅在 `main` 上的手动 dispatch，且 `verify` 与 `android-qa` 均通过后发布技术预览
+- Storage cleanup：每日清理过期 artifact / cache；单次构建 artifact 采用 1 天保留，避免接近 0.5 GB 上限
 
-详细测试矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+详细测试矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。CI 的历史评审与修复见 [docs/REVIEWS.md](docs/REVIEWS.md)。
+
+## 截图
+
+最终截图由 CI 在真实 Emulator 上生成，存放在 [docs/screenshots](docs/screenshots)。这些截图使用 Debug 演示书库；正式构建不注册演示源。
 
 ## 项目结构
 
@@ -74,10 +85,20 @@ app/src/main/java/com/baimiao/reader/
   ui/screens/       功能屏幕与 ViewModel
 ```
 
-## 许可
+## 明确未包含
 
-代码采用 [MIT License](LICENSE)。Noto Serif SC 字体遵循 [SIL OFL 1.1](licenses/OFL-NotoSerifSC.txt)。演示书库的画作、作品名与作者均为本项目原创的虚构内容。第三方依赖遵循各自许可。
+- 生产签名、AAB、Play / 国内应用商店上架、ICP / 软著、内容授权
+- 账号、云同步、推送、评论 / 社交、付费或订阅
+- iOS、平板专用双栏布局、CBZ/EPUB 本地导入、WebDAV
+- 分析、广告、崩溃收集 SDK
+- 未成年人模式、实名认证、内容审核后台
 
-## 状态
+## 许可与隐私
 
-第一版（1.0.0）正在完成云端验证与视觉 QA。欢迎通过 issue 反馈阅读器、下载或可访问性问题。
+代码采用 [MIT License](LICENSE)。Baimiao Serif / Noto Serif SC 子集遵循 [SIL OFL 1.1](licenses/OFL-BaimiaoSerif.txt)，第三方通知见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。演示书库的画作、作品名与作者均为本项目原创的虚构内容；人物与故事纯属虚构。
+
+隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)，使用条款见 [docs/TERMS.md](docs/TERMS.md)，权利请求见 [docs/TAKEDOWN.md](docs/TAKEDOWN.md)。应用内“设置 → 隐私与许可”提供同一份说明。
+
+## 反馈
+
+通过仓库 Issues 反馈可复现的阅读器、下载或可访问性问题。请勿上传受版权保护的页面或个人数据。

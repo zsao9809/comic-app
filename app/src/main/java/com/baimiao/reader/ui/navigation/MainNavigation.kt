@@ -44,6 +44,7 @@ import com.baimiao.reader.ui.screens.profile.ProfileViewModel
 import com.baimiao.reader.ui.screens.reader.ReaderScreen
 import com.baimiao.reader.ui.screens.reader.ReaderViewModel
 import com.baimiao.reader.ui.screens.settings.AboutScreen
+import com.baimiao.reader.ui.screens.settings.PrivacyScreen
 import com.baimiao.reader.ui.screens.settings.ReaderSettingsScreen
 import com.baimiao.reader.ui.screens.settings.SettingsScreen
 import com.baimiao.reader.ui.screens.settings.SettingsViewModel
@@ -231,6 +232,7 @@ fun MainNavigation(
                         onReaderSettings = { navController.navigate(Destinations.READER_SETTINGS) },
                         onSource = { navController.navigate(Destinations.SOURCE_INFO) },
                         onAbout = { navController.navigate(Destinations.ABOUT) },
+                        onPrivacy = { navController.navigate(Destinations.PRIVACY) },
                     )
                 }
                 composable(Destinations.READER_SETTINGS) {
@@ -245,7 +247,13 @@ fun MainNavigation(
                     )
                 }
                 composable(Destinations.ABOUT) {
-                    AboutScreen(onBack = { navController.popBackStack() })
+                    AboutScreen(
+                        onBack = { navController.popBackStack() },
+                        onPrivacy = { navController.navigate(Destinations.PRIVACY) },
+                    )
+                }
+                composable(Destinations.PRIVACY) {
+                    PrivacyScreen(onBack = { navController.popBackStack() })
                 }
             }
         }

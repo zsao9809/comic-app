@@ -1,12 +1,9 @@
-Copyright 2012 Google Inc. All Rights Reserved.
+Baimiao Serif — subsetted from Noto Serif SC 2.003
+Copyright © 2017–2024 Adobe (http://www.adobe.com/).
+Noto is a trademark of Google Inc.
+Baimiao Serif is a modified subset (GB2312 and UI glyphs) created for this project.
+The subset is distributed under the SIL Open Font License, Version 1.1.
 
-This Font Software is licensed under the SIL Open Font License,
-Version 1.1.
-
-This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
-
------------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 -----------------------------------------------------------
 

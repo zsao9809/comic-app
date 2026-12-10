@@ -40,6 +40,7 @@ data class DetailsUiState(
     val continueChapter: Chapter? = null,
     val continuePage: Int = 0,
     val isFollowed: Boolean = false,
+    val historyLoaded: Boolean = false,
     val detailsLoading: Boolean = true,
     val chaptersLoading: Boolean = true,
     val isLoadingMoreChapters: Boolean = false,
@@ -99,6 +100,7 @@ class DetailsViewModel(
                 _state.update { current ->
                     current.copy(
                         history = history,
+                        historyLoaded = true,
                         continueChapter = resolveContinueChapter(current, history, current.readStates),
                         continuePage = history?.pageIndex ?: 0,
                     )
@@ -286,6 +288,7 @@ class DetailsViewModel(
         history: HistoryItem?,
         readStates: Map<String, ChapterReadState>,
     ): Chapter? {
+        if (history == null && !current.historyLoaded) return null
         if (history != null) {
             val loaded = current.chapters.firstOrNull { it.id == history.chapter.id }
             if (loaded != null) return loaded

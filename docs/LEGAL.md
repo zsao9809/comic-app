@@ -16,7 +16,7 @@
 
 ## 演示内容
 
-Debug 构建的“演示书库”及其封面、页面、作品名和作者均为测试而原创的虚构内容，与任何现实作品或作者无关。演示源在 release 构建中不注册。
+Debug 构建的“演示书库”及其封面、页面、作品名和作者均为测试而原创的虚构内容；人物、故事纯属虚构，如标题相似纯属巧合。演示源在 release 构建中不注册。
 
 ## 隐私
 
@@ -29,7 +29,7 @@ Debug 构建的“演示书库”及其封面、页面、作品名和作者均�
 ## 字体与开源许可
 
 - 代码：MIT License（见 [LICENSE](../LICENSE)）。
-- Noto Serif SC 子集：SIL Open Font License 1.1（见 [licenses/OFL-NotoSerifSC.txt](../licenses/OFL-NotoSerifSC.txt)）。
+- Baimiao Serif（Noto Serif SC 2.003 的改名子集）：SIL Open Font License 1.1（见 [licenses/OFL-BaimiaoSerif.txt](../licenses/OFL-BaimiaoSerif.txt)）。
 - Material Icons：Apache License 2.0。
 - Kotlin、Jetpack Compose、Room、Coil、Retrofit、OkHttp、WorkManager、kotlinx.serialization 等依赖遵循各自上游许可。
 

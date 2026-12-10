@@ -1,6 +1,7 @@
 package com.baimiao.reader.ui.screens.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +28,7 @@ import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit, onPrivacy: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize()) {
         SubpageHeader(title = "关于白描", onBack = onBack)
         Column(
@@ -58,7 +59,7 @@ fun AboutScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "版本 ${BuildConfig.VERSION_NAME.removeSuffix("-debug")}",
+                text = "版本 ${BuildConfig.VERSION_NAME.removeSuffix("-debug")} · 技术预览",
                 style = MaterialTheme.typography.labelSmall,
                 color = BaimiaoTheme.colors.inkFaint,
             )
@@ -80,9 +81,17 @@ fun AboutScreen(onBack: () -> Unit) {
             )
             AboutSection(
                 title = "开源与致谢",
-                body = "使用 Kotlin、Jetpack Compose、Room、Coil、Retrofit、OkHttp、WorkManager 与 kotlinx.serialization 构建。演示书库中的画作与故事均为原创虚构内容。界面排版使用 Noto Serif SC 子集，遵循 SIL Open Font License。",
+                body = "使用 Kotlin、Jetpack Compose、Room、Coil、Retrofit、OkHttp、WorkManager 与 kotlinx.serialization 构建。演示书库中的画作与故事均为原创虚构内容。界面排版使用基于 Noto Serif SC 子集改名的 Baimiao Serif，遵循 SIL Open Font License。完整第三方许可见仓库 licenses/ 目录。",
             )
-            Spacer(Modifier.height(24.dp))
+            Text(
+                text = "查看隐私与许可",
+                modifier = Modifier
+                    .clickable(onClick = onPrivacy)
+                    .padding(vertical = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = BaimiaoTheme.colors.indigo,
+            )
+            Spacer(Modifier.height(12.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
