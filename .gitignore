@@ -15,3 +15,13 @@ captures/
 app/schemas/*.json.tmp
 screenshots/
 research/
+
+# Local tooling and test artifacts
+.kotlin/
+*.hprof
+*.log
+out/
+
+# Committed evidence set lives under docs/
+!docs/screenshots/
+!docs/screenshots/**
