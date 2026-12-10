@@ -15,4 +15,17 @@
     <string name="action_clear">清除</string>
     <string name="loading">正在加载</string>
     <string name="offline_banner">当前离线，正在显示已保存的内容</string>
+    <string name="action_more">更多</string>
+    <string name="action_done">完成</string>
+    <string name="action_delete">删除</string>
+    <string name="action_retry_download">重试下载</string>
+    <string name="action_pause">暂停</string>
+    <string name="action_resume">继续</string>
+    <string name="action_download">下载</string>
+    <string name="action_play">阅读</string>
+    <string name="label_downloading">正在下载</string>
+    <string name="label_downloaded">已下载</string>
+    <string name="label_queued">等待下载</string>
+    <string name="label_paused">已暂停</string>
+    <string name="label_failed">下载失败</string>
 </resources>

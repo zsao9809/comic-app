@@ -4,4 +4,5 @@
     <color name="indigo">#263A57</color>
     <color name="seal">#A8342A</color>
     <color name="splash_background">#263A57</color>
+    <color name="launcher_background">#263A57</color>
 </resources>

@@ -4,58 +4,45 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
+import com.baimiao.reader.ui.BaimiaoApp
+import com.baimiao.reader.ui.LaunchGate
 import com.baimiao.reader.ui.theme.BaimiaoTheme
-import com.baimiao.reader.ui.theme.BaimiaoTheme as ThemeTokens
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
+    private val ready = mutableStateOf(true)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        val application = application as BaimiaoApplication
+        val isDemo = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false)
+        if (isDemo) {
+            ready.value = false
+            lifecycleScope.launch {
+                runCatching { application.container.demoSeeder.seed() }
+                ready.value = true
+            }
+        }
+
         setContent {
-            BaimiaoTheme {
-                BootScreen()
+            if (ready.value) {
+                BaimiaoApp(application.container)
+            } else {
+                BaimiaoTheme {
+                    LaunchGate()
+                }
             }
         }
     }
-}
 
-@Composable
-private fun BootScreen() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ThemeTokens.colors.paper)
-            .padding(28.dp),
-    ) {
-        Column(
-            modifier = Modifier.align(Alignment.Center),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = "白描",
-                style = MaterialTheme.typography.displayMedium,
-                color = ThemeTokens.colors.ink,
-            )
-            Text(
-                text = "故事，从一条线开始。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = ThemeTokens.colors.inkMuted,
-            )
-        }
+    companion object {
+        const val EXTRA_DEMO = "demo"
     }
 }

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.baimiao.reader.core.model.AppSettings
@@ -142,7 +143,7 @@ class SettingsRepository(
         val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
         val ACTIVE_SOURCE = stringPreferencesKey("active_source")
-        val LAST_UPDATE_CHECK = intPreferencesKey("last_update_check")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
     }
 
     companion object {

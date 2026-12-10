@@ -1,0 +1,870 @@
+package com.baimiao.reader.ui.screens.explore
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baimiao.reader.core.model.Manga
+import com.baimiao.reader.core.model.MangaSort
+import com.baimiao.reader.core.model.PublicationStatus
+import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceTag
+import com.baimiao.reader.ui.components.BrandHeader
+import com.baimiao.reader.ui.components.EmptyState
+import com.baimiao.reader.ui.components.ErrorState
+import com.baimiao.reader.ui.components.InlineLoading
+import com.baimiao.reader.ui.components.MangaCover
+import com.baimiao.reader.ui.components.MangaTile
+import com.baimiao.reader.ui.components.SectionHeader
+import com.baimiao.reader.ui.screens.home.toUserMessage
+import com.baimiao.reader.ui.theme.BaimiaoSpacing
+import com.baimiao.reader.ui.theme.BaimiaoTheme
+import java.util.Locale
+
+@Composable
+fun ExploreScreen(
+    viewModel: ExploreViewModel,
+    onOpenManga: (String, String) -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var searchFocused by rememberSaveable { mutableStateOf(false) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding(),
+    ) {
+        val columns = if (maxWidth >= 600.dp) 5 else 3
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("explore_screen"),
+            contentPadding = PaddingValues(
+                start = BaimiaoSpacing.page,
+                end = BaimiaoSpacing.page,
+                top = 10.dp,
+                bottom = 32.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
+                Column {
+                    BrandHeader()
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = "发现",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = BaimiaoTheme.colors.ink,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "从一部作品开始，走进另一种生活。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BaimiaoTheme.colors.inkMuted,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    SearchField(
+                        value = state.query,
+                        onValueChange = viewModel::onQueryChange,
+                        onFocusChanged = { searchFocused = it },
+                        onSearch = {
+                            focusManager.clearFocus()
+                            viewModel.submitQuery()
+                        },
+                        onClear = {
+                            viewModel.clearQuery()
+                            focusManager.clearFocus()
+                        },
+                    )
+                }
+            }
+
+            val showHistory = searchFocused && state.query.isBlank() && state.searchHistory.isNotEmpty()
+            if (showHistory) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "history") {
+                    SearchHistorySection(
+                        history = state.searchHistory,
+                        onSelect = {
+                            searchFocused = false
+                            focusManager.clearFocus()
+                            viewModel.selectHistory(it)
+                        },
+                        onRemove = viewModel::removeHistory,
+                        onClearAll = viewModel::clearHistory,
+                    )
+                }
+            }
+
+            if (state.hasSearched) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "results-toolbar") {
+                    ResultsToolbar(
+                        query = state.activeQuery,
+                        total = state.totalResults,
+                        filterCount = state.activeFilterCount,
+                        onFilter = { showFilters = true },
+                        onClearFilters = viewModel::clearFilters,
+                    )
+                }
+
+                when {
+                    state.isSearching -> {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "search-loading") {
+                            InlineLoading(label = "正在寻找故事")
+                        }
+                    }
+                    state.error != null && state.results.isEmpty() -> {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "search-error") {
+                            ErrorState(
+                                message = state.error.toUserMessage(),
+                                onRetry = viewModel::retry,
+                            )
+                        }
+                    }
+                    state.results.isEmpty() -> {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "search-empty") {
+                            EmptyState(
+                                title = "没有找到这部作品",
+                                body = if (state.activeQuery.isBlank()) {
+                                    "换一组筛选条件再试试。"
+                                } else {
+                                    "试试作品的原名、作者名，或换一个关键词。也可以清空筛选条件。"
+                                },
+                                actionLabel = if (state.activeFilterCount > 0) "清空筛选" else null,
+                                onAction = if (state.activeFilterCount > 0) viewModel::clearFilters else null,
+                            )
+                        }
+                    }
+                    else -> {
+                        items(
+                            items = state.results,
+                            key = { it.key.value },
+                            contentType = { "search-result" },
+                        ) { manga ->
+                            MangaTile(
+                                manga = manga,
+                                onClick = { onOpenManga(manga.sourceId, manga.id) },
+                                showChapter = true,
+                            )
+                        }
+                        if (state.error != null) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "load-more-error") {
+                                LoadMoreError(
+                                    message = state.error.toUserMessage(),
+                                    onRetry = viewModel::loadMore,
+                                )
+                            }
+                        } else if (state.hasMore) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "load-more") {
+                                LaunchedEffect(state.results.size) { viewModel.loadMore() }
+                                InlineLoading(label = "继续翻阅")
+                            }
+                        }
+                    }
+                }
+            } else {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "quick-tags") {
+                    QuickTagRow(
+                        tags = state.tags.filter { it.group == "题材" }.ifEmpty { state.tags }.take(8),
+                        selectedIds = state.filters.tagIds,
+                        onTagClick = viewModel::toggleQuickTag,
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-header") {
+                    SectionHeader(
+                        title = "正在流行",
+                        subtitle = "最近被反复翻开的作品",
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+
+                if (state.isInitialLoading) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-loading") {
+                        InlineLoading(label = "正在翻开榜单")
+                    }
+                } else if (state.error != null && state.popular.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-error") {
+                        ErrorState(
+                            message = state.error.toUserMessage(),
+                            onRetry = viewModel::retry,
+                        )
+                    }
+                } else {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "ranking") {
+                        Column {
+                            state.popular.take(3).forEachIndexed { index, manga ->
+                                RankingRow(
+                                    index = index + 1,
+                                    manga = manga,
+                                    onClick = { onOpenManga(manga.sourceId, manga.id) },
+                                )
+                                if (index < 2 && index < state.popular.take(3).lastIndex) {
+                                    HorizontalDivider(
+                                        thickness = 0.6.dp,
+                                        color = BaimiaoTheme.colors.rule,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.popular.size > 3) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "more-header") {
+                            SectionHeader(
+                                title = "继续发现",
+                                subtitle = "更多中文可读作品",
+                                modifier = Modifier.padding(top = 10.dp),
+                            )
+                        }
+                        items(
+                            items = state.popular.drop(3),
+                            key = { "popular-${it.key.value}" },
+                            contentType = { "popular" },
+                        ) { manga ->
+                            MangaTile(
+                                manga = manga,
+                                onClick = { onOpenManga(manga.sourceId, manga.id) },
+                                showChapter = true,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFilters) {
+        FilterSheet(
+            initialFilters = state.filters,
+            tags = state.tags,
+            onDismiss = { showFilters = false },
+            onApply = {
+                showFilters = false
+                viewModel.applyFilters(it)
+            },
+        )
+    }
+}
+
+@Composable
+private fun SearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
+    onSearch: () -> Unit,
+    onClear: () -> Unit,
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(BaimiaoTheme.colors.paperRaised)
+            .border(0.8.dp, BaimiaoTheme.colors.ink.copy(alpha = 0.32f), RoundedCornerShape(4.dp))
+            .onFocusChanged { onFocusChanged(it.isFocused) }
+            .testTag("search_field"),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = BaimiaoTheme.colors.ink),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        cursorBrush = SolidColor(BaimiaoTheme.colors.seal),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = BaimiaoTheme.colors.inkFaint,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = "搜索作品、作者或题材",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = BaimiaoTheme.colors.inkFaint,
+                        )
+                    }
+                    innerTextField()
+                }
+                if (value.isNotEmpty()) {
+                    IconButton(
+                        onClick = onClear,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Clear,
+                            contentDescription = "清除搜索",
+                            tint = BaimiaoTheme.colors.inkFaint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            if (value.isBlank()) BaimiaoTheme.colors.rule
+                            else BaimiaoTheme.colors.indigo,
+                        )
+                        .clickable(
+                            enabled = value.isNotBlank(),
+                            role = Role.Button,
+                            onClick = onSearch,
+                        )
+                        .testTag("search_submit"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowUpward,
+                        contentDescription = "开始搜索",
+                        tint = if (value.isBlank()) BaimiaoTheme.colors.inkFaint else BaimiaoTheme.colors.onIndigo,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SearchHistorySection(
+    history: List<String>,
+    onSelect: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(BaimiaoTheme.colors.paperRaised, RoundedCornerShape(4.dp))
+            .border(0.6.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(4.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "最近搜索",
+                style = MaterialTheme.typography.labelLarge,
+                color = BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "清空",
+                style = MaterialTheme.typography.labelMedium,
+                color = BaimiaoTheme.colors.inkFaint,
+                modifier = Modifier
+                    .clickable(onClick = onClearAll)
+                    .padding(6.dp),
+            )
+        }
+        history.take(5).forEach { query ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { onSelect(query) }
+                    .padding(vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.History,
+                    contentDescription = null,
+                    tint = BaimiaoTheme.colors.inkFaint,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = query,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BaimiaoTheme.colors.ink,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton(
+                    onClick = { onRemove(query) },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "删除搜索记录",
+                        tint = BaimiaoTheme.colors.inkFaint,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultsToolbar(
+    query: String,
+    total: Int?,
+    filterCount: Int,
+    onFilter: () -> Unit,
+    onClearFilters: () -> Unit,
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (query.isBlank()) "筛选结果" else "「$query」",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = BaimiaoTheme.colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (total != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${String.format(Locale.CHINA, "%,d", total)} 部相关作品",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BaimiaoTheme.colors.inkMuted,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(3.dp))
+                    .border(0.8.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(3.dp))
+                    .clickable(role = Role.Button, onClick = onFilter)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = null,
+                    tint = BaimiaoTheme.colors.ink,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (filterCount > 0) "筛选 $filterCount" else "筛选",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = BaimiaoTheme.colors.ink,
+                )
+            }
+        }
+        if (filterCount > 0) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "清除全部筛选",
+                style = MaterialTheme.typography.labelMedium,
+                color = BaimiaoTheme.colors.indigo,
+                modifier = Modifier
+                    .clickable(onClick = onClearFilters)
+                    .padding(vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickTagRow(
+    tags: List<SourceTag>,
+    selectedIds: Set<String>,
+    onTagClick: (SourceTag) -> Unit,
+) {
+    if (tags.isEmpty()) return
+    Column {
+        Text(
+            text = "按题材逛逛",
+            style = MaterialTheme.typography.labelMedium,
+            color = BaimiaoTheme.colors.inkFaint,
+        )
+        Spacer(Modifier.height(10.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            tags.forEach { tag ->
+                val selected = tag.id in selectedIds
+                Text(
+                    text = tag.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paperRaised,
+                        )
+                        .border(
+                            0.6.dp,
+                            if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
+                            RoundedCornerShape(3.dp),
+                        )
+                        .clickable(role = Role.Button) { onTagClick(tag) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RankingRow(
+    index: Int,
+    manga: Manga,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = index.toString().padStart(2, '0'),
+            style = MaterialTheme.typography.headlineMedium,
+            color = if (index == 1) BaimiaoTheme.colors.seal else BaimiaoTheme.colors.inkFaint,
+            modifier = Modifier.width(44.dp),
+        )
+        MangaCover(
+            coverUrl = manga.coverUrl,
+            title = manga.title,
+            modifier = Modifier
+                .width(52.dp)
+                .height(78.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = manga.title,
+                style = MaterialTheme.typography.titleLarge,
+                color = BaimiaoTheme.colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = listOfNotNull(
+                    manga.author?.takeIf { it.isNotBlank() },
+                    manga.latestChapter?.let { "更新至 $it" },
+                ).joinToString("  "),
+                style = MaterialTheme.typography.bodySmall,
+                color = BaimiaoTheme.colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = manga.tags.take(3).joinToString(" / "),
+                style = MaterialTheme.typography.labelSmall,
+                color = BaimiaoTheme.colors.inkFaint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoadMoreError(message: String, onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = BaimiaoTheme.colors.inkMuted,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "重试",
+            style = MaterialTheme.typography.labelLarge,
+            color = BaimiaoTheme.colors.indigo,
+            modifier = Modifier
+                .clickable(onClick = onRetry)
+                .padding(6.dp),
+        )
+    }
+}
+
+@Composable
+private fun ChoicePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
+        modifier = Modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paper)
+            .border(
+                0.6.dp,
+                if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
+                RoundedCornerShape(3.dp),
+            )
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterSheet(
+    initialFilters: SearchFilters,
+    tags: List<SourceTag>,
+    onDismiss: () -> Unit,
+    onApply: (SearchFilters) -> Unit,
+) {
+    var draft by remember(initialFilters) { mutableStateOf(initialFilters) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val grouped = tags.groupBy { it.group }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = BaimiaoTheme.colors.paperRaised,
+        contentColor = BaimiaoTheme.colors.ink,
+        scrimColor = BaimiaoTheme.colors.scrim.copy(alpha = 0.42f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = BaimiaoSpacing.page),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "筛选",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = BaimiaoTheme.colors.ink,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "重置",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = BaimiaoTheme.colors.inkMuted,
+                    modifier = Modifier
+                        .clickable {
+                            draft = SearchFilters(
+                                query = initialFilters.query,
+                                sort = if (initialFilters.query.isBlank()) MangaSort.POPULAR else MangaSort.RELEVANCE,
+                            )
+                        }
+                        .padding(8.dp),
+                )
+            }
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 460.dp),
+                contentPadding = PaddingValues(horizontal = BaimiaoSpacing.page, vertical = 8.dp),
+            ) {
+                item(key = "sort") {
+                    FilterSectionTitle("排序")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        sortOptions.forEach { (sort, label) ->
+                            ChoicePill(
+                                label = label,
+                                selected = draft.sort == sort,
+                                onClick = { draft = draft.copy(sort = sort) },
+                            )
+                        }
+                    }
+                }
+                item(key = "status") {
+                    Spacer(Modifier.height(22.dp))
+                    FilterSectionTitle("连载状态")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        statusOptions.forEach { (status, label) ->
+                            ChoicePill(
+                                label = label,
+                                selected = status in draft.statuses,
+                                onClick = {
+                                    val next = if (status in draft.statuses) {
+                                        draft.statuses - status
+                                    } else {
+                                        draft.statuses + status
+                                    }
+                                    draft = draft.copy(statuses = next)
+                                },
+                            )
+                        }
+                    }
+                }
+                grouped.forEach { (group, groupTags) ->
+                    if (groupTags.isNotEmpty()) {
+                        item(key = "group-$group") {
+                            Spacer(Modifier.height(22.dp))
+                            FilterSectionTitle(group)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                groupTags.forEach { tag ->
+                                    ChoicePill(
+                                        label = tag.name,
+                                        selected = tag.id in draft.tagIds,
+                                        onClick = {
+                                            val next = if (tag.id in draft.tagIds) {
+                                                draft.tagIds - tag.id
+                                            } else {
+                                                draft.tagIds + tag.id
+                                            }
+                                            draft = draft.copy(tagIds = next)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "spacer") { Spacer(Modifier.height(24.dp)) }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = BaimiaoSpacing.page, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .border(0.8.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(4.dp))
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "取消",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = BaimiaoTheme.colors.inkMuted,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(2f)
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(BaimiaoTheme.colors.indigo)
+                        .clickable { onApply(draft) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "应用筛选",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = BaimiaoTheme.colors.onIndigo,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = BaimiaoTheme.colors.ink,
+    )
+    Spacer(Modifier.height(10.dp))
+}
+
+private val sortOptions = listOf(
+    MangaSort.POPULAR to "热门",
+    MangaSort.LATEST to "最新",
+    MangaSort.TITLE to "标题",
+    MangaSort.YEAR to "年份",
+)
+
+private val statusOptions = listOf(
+    PublicationStatus.ONGOING to "连载中",
+    PublicationStatus.COMPLETED to "已完结",
+    PublicationStatus.HIATUS to "休刊",
+    PublicationStatus.CANCELLED to "已取消",
+)

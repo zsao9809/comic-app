@@ -1,0 +1,625 @@
+package com.baimiao.reader.ui.screens.reader
+
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baimiao.reader.core.model.ReaderBackground
+import com.baimiao.reader.core.model.ReaderMode
+import com.baimiao.reader.core.model.ReadingDirection
+import com.baimiao.reader.core.model.SourceException
+import com.baimiao.reader.ui.theme.BaimiaoSerif
+import com.baimiao.reader.ui.theme.BaimiaoTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+private enum class ReaderSheet {
+    CHAPTERS,
+    SETTINGS,
+}
+
+@Composable
+fun ReaderScreen(
+    viewModel: ReaderViewModel,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val view = LocalView.current
+    val activity = view.context as? Activity
+    val isPaper = state.readerSettings.background == ReaderBackground.PAPER
+    val background = when (state.readerSettings.background) {
+        ReaderBackground.NIGHT -> Color(0xFF0D0E0D)
+        ReaderBackground.PAPER -> BaimiaoTheme.colors.paper
+        ReaderBackground.BLACK -> Color.Black
+    }
+    val foreground = if (isPaper) BaimiaoTheme.colors.ink else Color(0xFFEDE9DF)
+    val isAppDark = BaimiaoTheme.colors.isDark
+
+    var chromeVisible by rememberSaveable { mutableStateOf(true) }
+    var activeSheet by remember { mutableStateOf<ReaderSheet?>(null) }
+    var atEndPage by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = activeSheet == null) { onBack() }
+
+    DisposableEffect(Unit) {
+        val window = activity?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            controller?.isAppearanceLightStatusBars = !isAppDark
+            controller?.isAppearanceLightNavigationBars = !isAppDark
+        }
+    }
+
+    DisposableEffect(state.readerSettings.keepScreenOn) {
+        view.keepScreenOn = state.readerSettings.keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
+
+    LaunchedEffect(chromeVisible, activeSheet, state.currentPage) {
+        if (chromeVisible && activeSheet == null) {
+            delay(3200)
+            chromeVisible = false
+        }
+    }
+    LaunchedEffect(state.currentChapter?.id) {
+        chromeVisible = true
+        atEndPage = false
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(background)
+            .testTag("reader_screen"),
+    ) {
+        when {
+            state.isLoading -> ReaderLoading(
+                background = background,
+                foreground = foreground,
+                onBack = onBack,
+            )
+            state.pages.isEmpty() && state.error != null -> ReaderFailure(
+                message = readerErrorMessage(state.error!!),
+                background = background,
+                foreground = foreground,
+                onRetry = viewModel::retry,
+                onBack = onBack,
+            )
+            state.pages.isEmpty() -> ReaderLoading(
+                background = background,
+                foreground = foreground,
+                onBack = onBack,
+            )
+            else -> {
+                key(
+                    state.currentChapter?.id,
+                    state.readerSettings.mode,
+                    state.readerSettings.direction,
+                ) {
+                    if (state.readerSettings.mode == ReaderMode.PAGED) {
+                        PagedReader(
+                            state = state,
+                            background = background,
+                            foreground = foreground,
+                            initialPage = state.currentPage.coerceIn(0, state.totalPages),
+                            onPageChanged = viewModel::onPageChanged,
+                            onAtEndPageChanged = { atEndPage = it },
+                            onToggleChrome = { chromeVisible = !chromeVisible },
+                            onNextChapter = viewModel::nextChapter,
+                            onPreviousChapter = { viewModel.previousChapter(startAtEnd = true) },
+                            onBack = onBack,
+                            onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
+                            onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
+                        )
+                    } else {
+                        VerticalReader(
+                            state = state,
+                            background = background,
+                            foreground = foreground,
+                            initialPage = state.currentPage,
+                            onPageChanged = viewModel::onPageChanged,
+                            onAtEndPageChanged = { atEndPage = it },
+                            onToggleChrome = { chromeVisible = !chromeVisible },
+                            onNextChapter = viewModel::nextChapter,
+                            onBack = onBack,
+                            onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
+                            onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = chromeVisible,
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(130)),
+                ) {
+                    ReaderChrome(
+                        state = state,
+                        background = background,
+                        foreground = foreground,
+                        atEndPage = atEndPage,
+                        showPageControls = false,
+                        onBack = onBack,
+                        onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
+                        onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
+                        onPreviousPage = {},
+                        onNextPage = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                if (state.isChapterLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(background.copy(alpha = 0.78f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(26.dp),
+                                color = foreground,
+                                strokeWidth = 1.5.dp,
+                            )
+                            Spacer(Modifier.size(12.dp))
+                            Text(
+                                text = "正在翻开下一话",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = foreground.copy(alpha = 0.62f),
+                            )
+                        }
+                    }
+                }
+
+                if (state.error != null && state.pages.isNotEmpty() && !state.isChapterLoading) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 68.dp)
+                            .padding(horizontal = 20.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(background.copy(alpha = 0.94f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = "章节切换失败，当前进度已保留。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = foreground,
+                        )
+                        RowActions(
+                            onRetry = viewModel::retry,
+                            onDismiss = viewModel::dismissError,
+                            foreground = foreground,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (activeSheet == ReaderSheet.CHAPTERS) {
+            ReaderChapterSheet(
+                chapters = state.chapters,
+                currentChapterId = state.currentChapter?.id,
+                background = background,
+                foreground = foreground,
+                onSelect = { chapter ->
+                    activeSheet = null
+                    viewModel.openChapter(chapter.id)
+                },
+                onDismiss = { activeSheet = null },
+            )
+        }
+        if (activeSheet == ReaderSheet.SETTINGS) {
+            ReaderSettingsSheet(
+                settings = state.readerSettings,
+                background = background,
+                foreground = foreground,
+                onMode = viewModel::setMode,
+                onDirection = viewModel::setDirection,
+                onBackground = viewModel::setBackground,
+                onImageFit = viewModel::setImageFit,
+                onDismiss = { activeSheet = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowActions(
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    foreground: Color,
+) {
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        TextButton(onClick = onDismiss) {
+            Text("关闭", color = foreground.copy(alpha = 0.55f))
+        }
+        TextButton(onClick = onRetry) {
+            Text("重试", color = foreground)
+        }
+    }
+}
+
+@Composable
+private fun PagedReader(
+    state: ReaderUiState,
+    background: Color,
+    foreground: Color,
+    initialPage: Int,
+    onPageChanged: (Int) -> Unit,
+    onAtEndPageChanged: (Boolean) -> Unit,
+    onToggleChrome: () -> Unit,
+    onNextChapter: () -> Unit,
+    onPreviousChapter: () -> Unit,
+    onBack: () -> Unit,
+    onOpenChapters: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val pagerState = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, state.totalPages),
+        pageCount = { state.totalPages + 1 },
+    )
+    val scope = rememberCoroutineScope()
+    var zoomed by remember { mutableStateOf(false) }
+
+    fun goForward() {
+        if (pagerState.currentPage < state.totalPages) {
+            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+        }
+    }
+
+    fun goBackward() {
+        if (pagerState.currentPage == 0) {
+            if (state.hasPreviousChapter) onPreviousChapter()
+        } else {
+            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+        }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                zoomed = false
+                if (page >= state.totalPages) {
+                    onAtEndPageChanged(true)
+                    if (state.totalPages > 0) onPageChanged(state.totalPages - 1)
+                } else {
+                    onAtEndPageChanged(false)
+                    onPageChanged(page)
+                }
+            }
+    }
+
+    val accessibilityActions = listOf(
+        CustomAccessibilityAction("下一页") {
+            goForward()
+            true
+        },
+        CustomAccessibilityAction("上一页") {
+            goBackward()
+            true
+        },
+        CustomAccessibilityAction("打开章节列表") {
+            onOpenChapters()
+            true
+        },
+        CustomAccessibilityAction("打开阅读设置") {
+            onOpenSettings()
+            true
+        },
+    )
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val pageWidth = with(LocalDensity.current) { maxWidth.toPx() }
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            reverseLayout = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT,
+            userScrollEnabled = !zoomed,
+            beyondViewportPageCount = 1,
+            key = { index -> if (index >= state.totalPages) "end" else state.pages[index].imageUrl },
+        ) { pageIndex ->
+            if (pageIndex >= state.totalPages) {
+                ChapterEndPage(
+                    nextChapterTitle = state.nextChapter?.displayTitle,
+                    hasNext = state.hasNextChapter,
+                    background = background,
+                    foreground = foreground,
+                    onNextChapter = onNextChapter,
+                    onBack = onBack,
+                )
+            } else {
+                ReaderPage(
+                    page = state.pages[pageIndex],
+                    pageNumber = pageIndex + 1,
+                    totalPages = state.totalPages,
+                    fit = state.readerSettings.imageFit,
+                    background = background,
+                    foreground = foreground,
+                    fillScreen = true,
+                    customAccessibilityActions = accessibilityActions,
+                    onZoomChanged = { isZoomed ->
+                        if (pageIndex == pagerState.currentPage) zoomed = isZoomed
+                    },
+                    onTap = { tap ->
+                        if (zoomed) {
+                            onToggleChrome()
+                        } else {
+                            val nextOnLeft = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT
+                            when {
+                                tap.x < pageWidth * 0.32f -> {
+                                    if (nextOnLeft) goForward() else goBackward()
+                                }
+                                tap.x > pageWidth * 0.68f -> {
+                                    if (nextOnLeft) goBackward() else goForward()
+                                }
+                                else -> onToggleChrome()
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalReader(
+    state: ReaderUiState,
+    background: Color,
+    foreground: Color,
+    initialPage: Int,
+    onPageChanged: (Int) -> Unit,
+    onAtEndPageChanged: (Boolean) -> Unit,
+    onToggleChrome: () -> Unit,
+    onNextChapter: () -> Unit,
+    onBack: () -> Unit,
+    onOpenChapters: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialPage.coerceIn(0, state.totalPages),
+    )
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { index ->
+                if (index >= state.totalPages) {
+                    onAtEndPageChanged(true)
+                    if (state.totalPages > 0) onPageChanged(state.totalPages - 1)
+                } else {
+                    onAtEndPageChanged(false)
+                    onPageChanged(index)
+                }
+            }
+    }
+
+    val accessibilityActions = listOf(
+        CustomAccessibilityAction("上一话") {
+            onOpenChapters()
+            true
+        },
+        CustomAccessibilityAction("下一话") {
+            onNextChapter()
+            true
+        },
+        CustomAccessibilityAction("显示控制栏") {
+            onToggleChrome()
+            true
+        },
+    )
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(state.readerSettings.pageGap.dp),
+    ) {
+        itemsIndexed(
+            items = state.pages,
+            key = { _, page -> "${page.index}-${page.imageUrl}" },
+            contentType = { _, _ -> "reader-page" },
+        ) { index, page ->
+            ReaderPage(
+                page = page,
+                pageNumber = index + 1,
+                totalPages = state.totalPages,
+                fit = state.readerSettings.imageFit,
+                background = background,
+                foreground = foreground,
+                modifier = Modifier.fillMaxWidth(),
+                fillScreen = false,
+                customAccessibilityActions = accessibilityActions,
+                onTap = { onToggleChrome() },
+            )
+        }
+        item(key = "chapter-end") {
+            ChapterEndPage(
+                nextChapterTitle = state.nextChapter?.displayTitle,
+                hasNext = state.hasNextChapter,
+                background = background,
+                foreground = foreground,
+                onNextChapter = onNextChapter,
+                onBack = onBack,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(520.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderLoading(
+    background: Color,
+    foreground: Color,
+    onBack: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(8.dp)
+                .size(44.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "返回",
+                tint = foreground.copy(alpha = 0.8f),
+            )
+        }
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "正在翻开",
+                color = foreground.copy(alpha = 0.7f),
+                fontFamily = BaimiaoSerif,
+                fontSize = 28.sp,
+            )
+            Spacer(Modifier.size(16.dp))
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                color = foreground.copy(alpha = 0.6f),
+                strokeWidth = 1.4.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderFailure(
+    message: String,
+    background: Color,
+    foreground: Color,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(background),
+    ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(8.dp)
+                .size(44.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "返回",
+                tint = foreground.copy(alpha = 0.8f),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "这一页没能打开",
+                color = foreground,
+                fontFamily = BaimiaoSerif,
+                fontSize = 32.sp,
+                lineHeight = 42.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.size(10.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = foreground.copy(alpha = 0.55f),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.size(22.dp))
+            androidx.compose.material3.TextButton(onClick = onRetry) {
+                Text("重新加载", color = foreground)
+            }
+        }
+    }
+}
+
+private fun readerErrorMessage(error: SourceException): String = when (error) {
+    is SourceException.Network -> "网络连接失败，已经下载的章节仍可离线阅读。"
+    is SourceException.Timeout -> "加载超时，请稍后再试。"
+    is SourceException.RateLimited -> "请求太频繁了，请休息一会儿。"
+    is SourceException.NotFound -> "这一话不存在或已经被移除。"
+    is SourceException.Http -> "内容源暂时不可用（${error.code}）。"
+    is SourceException.Parse -> "页面数据解析失败。"
+    is SourceException.Cancelled -> "加载已取消。"
+    is SourceException.Unknown -> "出现了意外问题，请稍后重试。"
+}

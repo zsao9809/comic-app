@@ -6,7 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 
-object MangaDexApiFactory {
+internal object MangaDexApiFactory {
     val json: Json = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true

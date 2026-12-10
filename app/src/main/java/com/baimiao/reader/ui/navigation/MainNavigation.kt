@@ -1,0 +1,238 @@
+package com.baimiao.reader.ui.navigation
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.baimiao.reader.ui.screens.details.DetailsScreen
+import com.baimiao.reader.ui.screens.details.DetailsViewModel
+import com.baimiao.reader.ui.screens.downloads.DownloadsScreen
+import com.baimiao.reader.ui.screens.downloads.DownloadsViewModel
+import com.baimiao.reader.ui.screens.explore.ExploreScreen
+import com.baimiao.reader.ui.screens.explore.ExploreViewModel
+import com.baimiao.reader.ui.screens.history.HistoryScreen
+import com.baimiao.reader.ui.screens.history.HistoryViewModel
+import com.baimiao.reader.ui.screens.home.HomeScreen
+import com.baimiao.reader.ui.screens.home.HomeViewModel
+import com.baimiao.reader.ui.screens.library.LibraryScreen
+import com.baimiao.reader.ui.screens.library.LibraryViewModel
+import com.baimiao.reader.ui.screens.profile.ProfileScreen
+import com.baimiao.reader.ui.screens.profile.ProfileViewModel
+import com.baimiao.reader.ui.screens.reader.ReaderScreen
+import com.baimiao.reader.ui.screens.reader.ReaderViewModel
+import com.baimiao.reader.ui.screens.settings.AboutScreen
+import com.baimiao.reader.ui.screens.settings.ReaderSettingsScreen
+import com.baimiao.reader.ui.screens.settings.SettingsScreen
+import com.baimiao.reader.ui.screens.settings.SettingsViewModel
+import com.baimiao.reader.ui.screens.settings.SourceViewModel
+import com.baimiao.reader.ui.screens.settings.SourceInfoScreen
+import com.baimiao.reader.ui.theme.BaimiaoTheme
+
+@Composable
+fun MainNavigation(
+    viewModelFactory: BaimiaoViewModelFactory,
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val route = backStackEntry?.destination?.route
+    val showBottomBar = route in Destinations.topLevel
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = BaimiaoTheme.colors.paper,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = slideInVertically(animationSpec = tween(180)) { it / 2 } + fadeIn(tween(150)),
+                exit = slideOutVertically(animationSpec = tween(160)) { it / 2 } + fadeOut(tween(120)),
+            ) {
+                BaimiaoBottomBar(
+                    currentRoute = route,
+                    onTabSelected = { tab ->
+                        navController.navigate(tab.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding()),
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = Destinations.HOME,
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = { fadeIn(tween(180)) },
+                exitTransition = { fadeOut(tween(140)) },
+                popEnterTransition = { fadeIn(tween(160)) },
+                popExitTransition = { fadeOut(tween(140)) },
+            ) {
+                composable(Destinations.HOME) {
+                    val vm: HomeViewModel = viewModel(factory = viewModelFactory)
+                    HomeScreen(
+                        viewModel = vm,
+                        onOpenManga = { sourceId, mangaId ->
+                            navController.navigate(Destinations.details(sourceId, mangaId))
+                        },
+                        onContinueReading = { sourceId, mangaId, chapterId ->
+                            navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
+                        },
+                        onOpenExplore = { navController.navigate(Destinations.EXPLORE) },
+                        onOpenLibrary = { navController.navigate(Destinations.LIBRARY) },
+                    )
+                }
+                composable(Destinations.EXPLORE) {
+                    val vm: ExploreViewModel = viewModel(factory = viewModelFactory)
+                    ExploreScreen(
+                        viewModel = vm,
+                        onOpenManga = { sourceId, mangaId ->
+                            navController.navigate(Destinations.details(sourceId, mangaId))
+                        },
+                    )
+                }
+                composable(Destinations.LIBRARY) {
+                    val vm: LibraryViewModel = viewModel(factory = viewModelFactory)
+                    LibraryScreen(
+                        viewModel = vm,
+                        onOpenManga = { sourceId, mangaId ->
+                            navController.navigate(Destinations.details(sourceId, mangaId))
+                        },
+                        onContinue = { sourceId, mangaId, chapterId ->
+                            navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
+                        },
+                        onDiscover = { navController.navigate(Destinations.EXPLORE) },
+                    )
+                }
+                composable(Destinations.PROFILE) {
+                    val vm: ProfileViewModel = viewModel(factory = viewModelFactory)
+                    ProfileScreen(
+                        viewModel = vm,
+                        onDownloads = { navController.navigate(Destinations.DOWNLOADS) },
+                        onHistory = { navController.navigate(Destinations.HISTORY) },
+                        onSettings = { navController.navigate(Destinations.SETTINGS) },
+                        onSource = { navController.navigate(Destinations.SOURCE_INFO) },
+                        onAbout = { navController.navigate(Destinations.ABOUT) },
+                    )
+                }
+                composable(
+                    route = Destinations.DETAILS,
+                    arguments = listOf(
+                        navArgument(Destinations.ARG_SOURCE_ID) { type = NavType.StringType },
+                        navArgument(Destinations.ARG_MANGA_ID) { type = NavType.StringType },
+                    ),
+                ) {
+                    val vm: DetailsViewModel = viewModel(factory = viewModelFactory)
+                    DetailsScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() },
+                        onReadChapter = { sourceId, mangaId, chapterId ->
+                            navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
+                        },
+                        onDownloads = { navController.navigate(Destinations.DOWNLOADS) },
+                    )
+                }
+                composable(
+                    route = Destinations.READER,
+                    arguments = listOf(
+                        navArgument(Destinations.ARG_SOURCE_ID) { type = NavType.StringType },
+                        navArgument(Destinations.ARG_MANGA_ID) { type = NavType.StringType },
+                        navArgument(Destinations.ARG_CHAPTER_ID) { type = NavType.StringType },
+                    ),
+                ) {
+                    val vm: ReaderViewModel = viewModel(factory = viewModelFactory)
+                    ReaderScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(Destinations.DOWNLOADS) {
+                    val vm: DownloadsViewModel = viewModel(factory = viewModelFactory)
+                    DownloadsScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() },
+                        onOpenChapter = { sourceId, mangaId, chapterId ->
+                            navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
+                        },
+                        onDiscover = {
+                            navController.navigate(Destinations.EXPLORE) {
+                                popUpTo(Destinations.HOME)
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
+                composable(Destinations.HISTORY) {
+                    val vm: HistoryViewModel = viewModel(factory = viewModelFactory)
+                    HistoryScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() },
+                        onOpenManga = { sourceId, mangaId ->
+                            navController.navigate(Destinations.details(sourceId, mangaId))
+                        },
+                        onContinue = { sourceId, mangaId, chapterId ->
+                            navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
+                        },
+                        onDiscover = {
+                            navController.navigate(Destinations.EXPLORE) {
+                                popUpTo(Destinations.HOME)
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
+                composable(Destinations.SETTINGS) {
+                    val vm: SettingsViewModel = viewModel(factory = viewModelFactory)
+                    SettingsScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() },
+                        onReaderSettings = { navController.navigate(Destinations.READER_SETTINGS) },
+                        onSource = { navController.navigate(Destinations.SOURCE_INFO) },
+                        onAbout = { navController.navigate(Destinations.ABOUT) },
+                    )
+                }
+                composable(Destinations.READER_SETTINGS) {
+                    val vm: SettingsViewModel = viewModel(factory = viewModelFactory)
+                    ReaderSettingsScreen(viewModel = vm, onBack = { navController.popBackStack() })
+                }
+                composable(Destinations.SOURCE_INFO) {
+                    val vm: SourceViewModel = viewModel(factory = viewModelFactory)
+                    SourceInfoScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(Destinations.ABOUT) {
+                    AboutScreen(onBack = { navController.popBackStack() })
+                }
+            }
+        }
+    }
+}

@@ -15,7 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 
-class MangaDexSource(
+class MangaDexSource internal constructor(
     private val api: MangaDexApi,
     private val mapper: MangaDexMapper = MangaDexMapper(),
     private val sourceLanguage: String = "zh",
@@ -87,7 +87,9 @@ class MangaDexSource(
             offset = offset.coerceAtLeast(0),
         )
         ChapterListPage(
-            items = response.data.map { mapper.toChapter(it, mangaId) },
+            items = response.data
+                .map { mapper.toChapter(it, mangaId) }
+                .filter { it.isReadable },
             hasMore = response.offset + response.data.size < response.total,
             total = response.total,
         )

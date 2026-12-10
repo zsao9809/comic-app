@@ -1,0 +1,493 @@
+package com.baimiao.reader.ui.screens.reader
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.baimiao.reader.core.model.Chapter
+import com.baimiao.reader.core.model.ImageFit
+import com.baimiao.reader.core.model.ReaderBackground
+import com.baimiao.reader.core.model.ReaderMode
+import com.baimiao.reader.core.model.ReaderSettings
+import com.baimiao.reader.core.model.ReadingDirection
+import com.baimiao.reader.ui.theme.BaimiaoSerif
+
+@Composable
+fun ReaderChrome(
+    state: ReaderUiState,
+    background: Color,
+    foreground: Color,
+    atEndPage: Boolean,
+    showPageControls: Boolean,
+    onBack: () -> Unit,
+    onOpenChapters: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val page = if (atEndPage) state.totalPages else (state.currentPage + 1).coerceAtMost(state.totalPages)
+    val total = state.totalPages.coerceAtLeast(1)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(background.copy(alpha = 0.92f), background.copy(alpha = 0.55f), Color.Transparent),
+                    ),
+                )
+                .statusBarsPadding()
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "返回",
+                        tint = foreground,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    Text(
+                        text = state.manga?.title.orEmpty(),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = state.currentChapter?.displayTitle.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = foreground.copy(alpha = 0.62f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (state.isLocal) {
+                    Text(
+                        text = "离线",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = foreground.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .border(0.7.dp, foreground.copy(alpha = 0.22f), CircleShape)
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                }
+                IconButton(onClick = onOpenChapters, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.FormatListBulleted,
+                        contentDescription = "章节目录",
+                        tint = foreground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tune,
+                        contentDescription = "阅读设置",
+                        tint = foreground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, background.copy(alpha = 0.72f), background.copy(alpha = 0.94f)),
+                    ),
+                )
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(top = 42.dp, bottom = 10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (atEndPage) "本话完" else "第 $page / $total 页",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = foreground,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "第 ${state.currentChapter?.number ?: "-"} 话",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = foreground.copy(alpha = 0.58f),
+                )
+            }
+            Spacer(Modifier.height(9.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.5.dp)
+                    .background(foreground.copy(alpha = 0.2f), CircleShape),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (atEndPage) 1f else page.toFloat() / total)
+                        .height(1.5.dp)
+                        .background(foreground.copy(alpha = 0.86f), CircleShape),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (showPageControls) {
+                        val direction = state.readerSettings.direction
+                        if (direction == ReadingDirection.RIGHT_TO_LEFT) "向左翻页" else "向右翻页"
+                    } else {
+                        "上下滚动"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = foreground.copy(alpha = 0.44f),
+                    modifier = Modifier.weight(1f),
+                )
+                if (showPageControls) {
+                    IconButton(
+                        onClick = onPreviousPage,
+                        enabled = state.currentPage > 0 || state.hasPreviousChapter,
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronLeft,
+                            contentDescription = "上一页",
+                            tint = foreground.copy(alpha = 0.72f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onNextPage,
+                        enabled = state.currentPage < state.totalPages - 1 || state.hasNextChapter,
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = "下一页",
+                            tint = foreground.copy(alpha = 0.72f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReaderChapterSheet(
+    chapters: List<Chapter>,
+    currentChapterId: String?,
+    background: Color,
+    foreground: Color,
+    onSelect: (Chapter) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val currentIndex = chapters.indexOfFirst { it.id == currentChapterId }.coerceAtLeast(0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentIndex)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = background,
+        contentColor = foreground,
+        scrimColor = Color.Black.copy(alpha = 0.55f),
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(28.dp)
+                    .height(2.dp)
+                    .background(foreground.copy(alpha = 0.24f), CircleShape),
+            )
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "目录",
+                style = MaterialTheme.typography.headlineSmall,
+                color = foreground,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "共 ${chapters.size} 话",
+                style = MaterialTheme.typography.labelSmall,
+                color = foreground.copy(alpha = 0.5f),
+            )
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 540.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            itemsIndexed(chapters, key = { _, chapter -> chapter.id }) { index, chapter ->
+                val selected = chapter.id == currentChapterId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(chapter) }
+                        .padding(horizontal = 10.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .width(2.dp)
+                            .height(18.dp)
+                            .background(if (selected) Color(0xFFC7422B) else Color.Transparent),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = chapter.displayTitle,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (selected) foreground else foreground.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = listOfNotNull(
+                                chapter.scanlationGroup,
+                                chapter.pageCount.takeIf { it > 0 }?.let { "$it 页" },
+                            ).joinToString("  "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = foreground.copy(alpha = 0.38f),
+                            maxLines = 1,
+                        )
+                    }
+                    if (selected) {
+                        Text(
+                            text = "在读",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFC7422B),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp)
+                        .height(0.6.dp)
+                        .background(foreground.copy(alpha = 0.08f)),
+                )
+            }
+            item { Spacer(Modifier.navigationBarsPadding().height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+fun ReaderSettingsSheet(
+    settings: ReaderSettings,
+    background: Color,
+    foreground: Color,
+    onMode: (ReaderMode) -> Unit,
+    onDirection: (ReadingDirection) -> Unit,
+    onBackground: (ReaderBackground) -> Unit,
+    onImageFit: (ImageFit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = if (settings.background == ReaderBackground.PAPER) Color(0xFFFBFAF5) else Color(0xFF161816),
+        contentColor = foreground,
+        scrimColor = Color.Black.copy(alpha = 0.55f),
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(28.dp)
+                    .height(2.dp)
+                    .background(foreground.copy(alpha = 0.24f), CircleShape),
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "阅读设置",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = foreground,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "关闭",
+                        tint = foreground.copy(alpha = 0.62f),
+                    )
+                }
+            }
+            Text(
+                text = "修改会立即生效，也会成为下次阅读的默认设置。",
+                style = MaterialTheme.typography.bodySmall,
+                color = foreground.copy(alpha = 0.48f),
+            )
+            Spacer(Modifier.height(22.dp))
+            ReaderSettingLabel("阅读方式", foreground)
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReaderChoice("纵向滚动", settings.mode == ReaderMode.VERTICAL, background, foreground) {
+                    onMode(ReaderMode.VERTICAL)
+                }
+                ReaderChoice("左右翻页", settings.mode == ReaderMode.PAGED, background, foreground) {
+                    onMode(ReaderMode.PAGED)
+                }
+            }
+            if (settings.mode == ReaderMode.PAGED) {
+                Spacer(Modifier.height(18.dp))
+                ReaderSettingLabel("翻页方向", foreground)
+                Spacer(Modifier.height(9.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReaderChoice("从左到右", settings.direction == ReadingDirection.LEFT_TO_RIGHT, background, foreground) {
+                        onDirection(ReadingDirection.LEFT_TO_RIGHT)
+                    }
+                    ReaderChoice("从右到左", settings.direction == ReadingDirection.RIGHT_TO_LEFT, background, foreground) {
+                        onDirection(ReadingDirection.RIGHT_TO_LEFT)
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            ReaderSettingLabel("阅读背景", foreground)
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReaderChoice("夜色", settings.background == ReaderBackground.NIGHT, background, foreground) {
+                    onBackground(ReaderBackground.NIGHT)
+                }
+                ReaderChoice("纸色", settings.background == ReaderBackground.PAPER, background, foreground) {
+                    onBackground(ReaderBackground.PAPER)
+                }
+                ReaderChoice("纯黑", settings.background == ReaderBackground.BLACK, background, foreground) {
+                    onBackground(ReaderBackground.BLACK)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            ReaderSettingLabel("图片显示", foreground)
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReaderChoice("适应宽度", settings.imageFit == ImageFit.WIDTH, background, foreground) {
+                    onImageFit(ImageFit.WIDTH)
+                }
+                ReaderChoice("适应高度", settings.imageFit == ImageFit.HEIGHT, background, foreground) {
+                    onImageFit(ImageFit.HEIGHT)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "提示：双击页面可放大，双指移动查看细节。",
+                style = MaterialTheme.typography.labelSmall,
+                color = foreground.copy(alpha = 0.36f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderSettingLabel(label: String, foreground: Color) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = foreground.copy(alpha = 0.54f),
+    )
+}
+
+@Composable
+private fun ReaderChoice(
+    label: String,
+    selected: Boolean,
+    background: Color,
+    foreground: Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) background else foreground.copy(alpha = 0.7f),
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .background(
+                if (selected) foreground else Color.Transparent,
+                RoundedCornerShape(3.dp),
+            )
+            .border(
+                0.8.dp,
+                if (selected) foreground else foreground.copy(alpha = 0.18f),
+                RoundedCornerShape(3.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+    )
+}

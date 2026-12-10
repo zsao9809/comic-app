@@ -97,6 +97,7 @@ internal fun DownloadEntity.toItem(): DownloadItem = DownloadItem(
     mangaTitle = mangaTitle,
     chapterId = chapterId,
     chapterTitle = chapterTitle,
+    chapterNumber = chapterNumber,
     coverUrl = coverUrl,
     pageCount = pageCount,
     downloadedPages = downloadedPages,

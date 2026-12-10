@@ -149,4 +149,7 @@ interface SearchHistoryDao {
 
     @Query("DELETE FROM search_history")
     suspend fun clear()
+
+    @Query("DELETE FROM search_history WHERE query NOT IN (SELECT query FROM search_history ORDER BY lastUsedAt DESC LIMIT 20)")
+    suspend fun trim()
 }

@@ -75,6 +75,7 @@ data class DownloadEntity(
     val mangaId: String,
     val mangaTitle: String,
     val chapterTitle: String,
+    val chapterNumber: String? = null,
     val coverUrl: String? = null,
     val pageCount: Int,
     val downloadedPages: Int = 0,

@@ -1,0 +1,853 @@
+package com.baimiao.reader.ui.screens.details
+
+import android.app.Activity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.baimiao.reader.core.model.Chapter
+import com.baimiao.reader.core.model.DownloadItem
+import com.baimiao.reader.core.model.DownloadStatus
+import com.baimiao.reader.core.model.PublicationStatus
+import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
+import com.baimiao.reader.ui.components.ErrorState
+import com.baimiao.reader.ui.components.Hairline
+import com.baimiao.reader.ui.components.InlineLoading
+import com.baimiao.reader.ui.theme.BaimiaoSerif
+import com.baimiao.reader.ui.theme.BaimiaoSpacing
+import com.baimiao.reader.ui.theme.BaimiaoTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
+
+@Composable
+fun DetailsScreen(
+    viewModel: DetailsViewModel,
+    onBack: () -> Unit,
+    onReadChapter: (String, String, String) -> Unit,
+    onDownloads: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
+    val isDarkTheme = BaimiaoTheme.colors.isDark
+    val scrolled by remember {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 170
+        }
+    }
+    val hasHero = state.manga != null
+
+    // Keep the status bar legible while the dark cover artwork scrolls under it.
+    SideEffect {
+        val activity = view.context as? Activity ?: return@SideEffect
+        WindowCompat.getInsetsController(activity.window, view).isAppearanceLightStatusBars =
+            !isDarkTheme && (scrolled || (!hasHero && state.detailsError != null))
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val activity = view.context as? Activity ?: return@onDispose
+            WindowCompat.getInsetsController(activity.window, view).isAppearanceLightStatusBars =
+                !isDarkTheme
+        }
+    }
+
+    LaunchedEffect(state.message) {
+        val message = state.message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        delay(180)
+        viewModel.clearMessage()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BaimiaoTheme.colors.paper)
+            .testTag("details_screen"),
+    ) {
+        if (state.detailsError != null && state.manga == null) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                DetailTopBar(
+                    scrolled = false,
+                    title = null,
+                    showDownload = false,
+                    onBack = onBack,
+                    onDownloads = onDownloads,
+                )
+                ErrorState(
+                    message = state.detailsError?.let { errorMessage(it) } ?: "没有找到这本作品。",
+                    onRetry = viewModel::retry,
+                    modifier = Modifier.padding(top = 60.dp),
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 0.dp),
+            ) {
+                item(key = "hero") {
+                    MangaHero(
+                        state = state,
+                        onDownloads = onDownloads,
+                    )
+                }
+                item(key = "actions") {
+                    DetailsActions(
+                        state = state,
+                        onRead = {
+                            val chapter = state.continueChapter ?: return@DetailsActions
+                            onReadChapter(state.sourceId, state.mangaId, chapter.id)
+                        },
+                        onToggleFollow = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.toggleFollow()
+                        },
+                    )
+                }
+                item(key = "description") {
+                    DescriptionSection(state = state)
+                }
+                item(key = "chapter-header") {
+                    ChapterHeader(
+                        state = state,
+                        onToggleSort = viewModel::toggleSort,
+                    )
+                }
+                if (state.chaptersLoading) {
+                    item(key = "chapter-loading") {
+                        InlineLoading(label = "正在排好章节")
+                    }
+                } else if (state.chaptersError != null && state.chapters.isEmpty()) {
+                    item(key = "chapter-error") {
+                        ErrorState(
+                            message = errorMessage(state.chaptersError!!),
+                            onRetry = viewModel::retry,
+                        )
+                    }
+                } else if (state.chapters.isEmpty()) {
+                    item(key = "chapter-empty") {
+                        Text(
+                            text = "这部作品暂时没有中文可读章节。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = BaimiaoTheme.colors.inkMuted,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = BaimiaoSpacing.page, vertical = 24.dp),
+                        )
+                    }
+                } else {
+                    items(
+                        items = state.chapters,
+                        key = { it.id },
+                        contentType = { "chapter" },
+                    ) { chapter ->
+                        ChapterRow(
+                            chapter = chapter,
+                            readState = state.readStates[chapter.id],
+                            download = state.downloads[chapter.id],
+                            onClick = { onReadChapter(state.sourceId, state.mangaId, chapter.id) },
+                            onDownload = { viewModel.downloadChapter(chapter) },
+                        )
+                    }
+                    if (state.hasMoreChapters) {
+                        item(key = "load-more-chapters") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (state.isLoadingMoreChapters) {
+                                    InlineLoading(label = "继续加载")
+                                } else {
+                                    TextButton(onClick = viewModel::loadMoreChapters) {
+                                        Text("加载更多章节", color = BaimiaoTheme.colors.indigo)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "bottom-space") {
+                    if (state.chaptersError != null && state.chapters.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = BaimiaoSpacing.page, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "更多章节加载失败。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BaimiaoTheme.colors.inkFaint,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = viewModel::loadMoreChapters) {
+                                Text("重试", color = BaimiaoTheme.colors.indigo)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.navigationBarsPadding())
+                    Spacer(Modifier.height(28.dp))
+                }
+            }
+
+            DetailTopBar(
+                scrolled = scrolled,
+                title = if (scrolled) state.manga?.title else null,
+                showDownload = state.manga != null,
+                onBack = onBack,
+                onDownloads = onDownloads,
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = BaimiaoSpacing.page, vertical = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun DetailTopBar(
+    scrolled: Boolean,
+    title: String?,
+    showDownload: Boolean,
+    onBack: () -> Unit,
+    onDownloads: () -> Unit,
+) {
+    val background by animateColorAsState(
+        targetValue = if (scrolled) BaimiaoTheme.colors.paper else Color.Transparent,
+        animationSpec = tween(180),
+        label = "detail-topbar-bg",
+    )
+    val iconColor by animateColorAsState(
+        targetValue = if (scrolled) BaimiaoTheme.colors.ink else Color(0xFFF4F1E8),
+        animationSpec = tween(160),
+        label = "detail-topbar-icon",
+    )
+    val buttonBackground by animateColorAsState(
+        targetValue = if (scrolled) Color.Transparent else Color(0x55000000),
+        animationSpec = tween(160),
+        label = "detail-topbar-button",
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DetailIconButton(
+                icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                description = "返回",
+                tint = iconColor,
+                background = buttonBackground,
+                onClick = onBack,
+            )
+            AnimatedVisibility(
+                visible = title != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = title.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = BaimiaoTheme.colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+            if (showDownload) {
+                DetailIconButton(
+                    icon = Icons.Outlined.DownloadDone,
+                    description = "下载管理",
+                    tint = iconColor,
+                    background = buttonBackground,
+                    onClick = onDownloads,
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+        }
+        if (scrolled) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(0.6.dp)
+                    .background(BaimiaoTheme.colors.rule),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    tint: Color,
+    background: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(background)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(21.dp),
+        )
+    }
+}
+
+@Composable
+private fun MangaHero(
+    state: DetailsUiState,
+    onDownloads: () -> Unit,
+) {
+    val manga = state.manga
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(440.dp)
+            .background(BaimiaoTheme.colors.indigo),
+    ) {
+        if (manga != null) {
+            if (!manga.coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = manga.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(0.86f),
+                )
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to Color(0x66000000),
+                                0.42f to Color(0x33000000),
+                                0.72f to Color(0xBB11120F),
+                                1f to Color(0xF211120F),
+                            ),
+                        ),
+                    ),
+            )
+            // A restrained crop mark replaces a decorative rounded card.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = BaimiaoSpacing.page, top = 116.dp, end = BaimiaoSpacing.page)
+                    .border(
+                        0.7.dp,
+                        Color(0xFFF4F1E8).copy(alpha = 0.26f),
+                        RoundedCornerShape(0.dp),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = BaimiaoSpacing.page)
+                    .padding(bottom = 28.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .width(22.dp)
+                            .height(1.5.dp)
+                            .background(Color(0xFFC7422B)),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = statusLabel(manga.status),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFF4F1E8).copy(alpha = 0.8f),
+                    )
+                    if (manga.year != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            Modifier
+                                .width(0.7.dp)
+                                .height(11.dp)
+                                .background(Color(0xFFF4F1E8).copy(alpha = 0.35f)),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = manga.year.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFF4F1E8).copy(alpha = 0.8f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(11.dp))
+                Text(
+                    text = manga.title,
+                    style = MaterialTheme.typography.displaySmall,
+                    color = Color(0xFFF7F3E9),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!manga.altTitle.isNullOrBlank() && manga.altTitle != manga.title) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = manga.altTitle.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFF4F1E8).copy(alpha = 0.62f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    text = listOfNotNull(
+                        manga.author?.takeIf { it.isNotBlank() },
+                        manga.latestChapter?.let { "更新至 $it" },
+                        manga.artist?.takeIf { it.isNotBlank() && it != manga.author }?.let { "作画 $it" },
+                    ).joinToString("    "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFF4F1E8).copy(alpha = 0.76f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(BaimiaoSpacing.page)
+                    .padding(bottom = 36.dp),
+            ) {
+                Box(
+                    Modifier
+                        .width(180.dp)
+                        .height(28.dp)
+                        .background(Color(0xFFF4F1E8).copy(alpha = 0.12f)),
+                )
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier
+                        .width(120.dp)
+                        .height(16.dp)
+                        .background(Color(0xFFF4F1E8).copy(alpha = 0.09f)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailsActions(
+    state: DetailsUiState,
+    onRead: () -> Unit,
+    onToggleFollow: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BaimiaoSpacing.page)
+            .padding(top = 16.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        BaimiaoPrimaryButton(
+            text = when {
+                state.continueChapter == null -> "开始阅读"
+                state.history != null -> "继续阅读 · ${state.continueChapter.displayTitle}"
+                else -> "从第一话开始"
+            },
+            onClick = onRead,
+            enabled = state.continueChapter != null,
+            modifier = Modifier.weight(1f),
+            leading = {
+                Icon(
+                    imageVector = Icons.Outlined.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+        )
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .border(
+                    0.8.dp,
+                    if (state.isFollowed) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
+                    RoundedCornerShape(4.dp),
+                )
+                .clickable(role = Role.Checkbox, onClick = onToggleFollow),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (state.isFollowed) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                contentDescription = if (state.isFollowed) "从书架移除" else "加入书架",
+                tint = if (state.isFollowed) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DescriptionSection(state: DetailsUiState) {
+    val manga = state.manga ?: return
+    var expanded by rememberSaveable(manga.id) { mutableStateOf(false) }
+    val description = manga.description?.trim().orEmpty()
+    Column(
+        modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
+    ) {
+        Spacer(Modifier.height(16.dp))
+        if (description.isNotBlank()) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = BaimiaoTheme.colors.inkMuted,
+                maxLines = if (expanded) Int.MAX_VALUE else 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (description.length > 110 || description.lines().size > 4) {
+                Text(
+                    text = if (expanded) "收起" else "展开简介",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = BaimiaoTheme.colors.indigo,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .clickable { expanded = !expanded }
+                        .padding(vertical = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        if (manga.tags.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                manga.tags.take(8).forEach { tag ->
+                    Text(
+                        text = "#$tag",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BaimiaoTheme.colors.inkFaint,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        Hairline()
+    }
+}
+
+@Composable
+private fun ChapterHeader(
+    state: DetailsUiState,
+    onToggleSort: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BaimiaoSpacing.page)
+            .padding(top = 22.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "章节",
+                style = MaterialTheme.typography.headlineSmall,
+                color = BaimiaoTheme.colors.ink,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = when {
+                    state.chaptersCount == 0 -> "暂无中文章节"
+                    state.readCount > 0 -> "已读 ${state.readCount} / ${state.chaptersCount} 话"
+                    else -> "${state.chaptersCount} 话中文内容"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = BaimiaoTheme.colors.inkMuted,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(3.dp))
+                .clickable(role = Role.Button, onClick = onToggleSort)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = if (state.chaptersDescending) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
+                contentDescription = null,
+                tint = BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = if (state.chaptersDescending) "倒序" else "正序",
+                style = MaterialTheme.typography.labelMedium,
+                color = BaimiaoTheme.colors.inkMuted,
+            )
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BaimiaoSpacing.page)
+            .height(0.6.dp)
+            .background(BaimiaoTheme.colors.rule),
+    )
+}
+
+@Composable
+private fun ChapterRow(
+    chapter: Chapter,
+    readState: com.baimiao.reader.core.model.ChapterReadState?,
+    download: DownloadItem?,
+    onClick: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    val completed = readState?.completed == true
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = BaimiaoSpacing.page)
+            .padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(14.dp)
+                .height(14.dp)
+                .clip(CircleShape)
+                .border(
+                    0.8.dp,
+                    if (completed) BaimiaoTheme.colors.seal else BaimiaoTheme.colors.inkFaint.copy(alpha = 0.5f),
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (completed) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(BaimiaoTheme.colors.seal),
+                )
+            } else if (readState != null && readState.pageIndex > 0) {
+                Box(
+                    Modifier
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(BaimiaoTheme.colors.indigo),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = chapter.displayTitle,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (completed) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = chapterMeta(chapter, readState),
+                style = MaterialTheme.typography.labelSmall,
+                color = BaimiaoTheme.colors.inkFaint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        DownloadAction(download = download, onClick = onDownload)
+    }
+}
+
+@Composable
+private fun DownloadAction(download: DownloadItem?, onClick: () -> Unit) {
+    when (download?.state) {
+        DownloadStatus.COMPLETED -> {
+            Icon(
+                imageVector = Icons.Outlined.Check,
+                contentDescription = "已下载",
+                tint = BaimiaoTheme.colors.indigo,
+                modifier = Modifier
+                    .padding(8.dp)
+                    .size(18.dp),
+            )
+        }
+        DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
+            Box(
+                modifier = Modifier
+                    .padding(8.dp)
+                    .size(18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    progress = { download.progress },
+                    modifier = Modifier.size(16.dp),
+                    color = BaimiaoTheme.colors.indigo,
+                    trackColor = BaimiaoTheme.colors.rule,
+                    strokeWidth = 1.5.dp,
+                )
+            }
+        }
+        DownloadStatus.PAUSED, DownloadStatus.FAILED -> {
+            IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Download,
+                    contentDescription = "重新下载",
+                    tint = BaimiaoTheme.colors.seal,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
+        null -> {
+            IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Download,
+                    contentDescription = "下载 ${chapterTitleDescription(download)}",
+                    tint = BaimiaoTheme.colors.inkFaint,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun chapterTitleDescription(download: DownloadItem?): String =
+    download?.chapterTitle ?: "这一话"
+
+private fun chapterMeta(chapter: Chapter, readState: com.baimiao.reader.core.model.ChapterReadState?): String {
+    val parts = mutableListOf<String>()
+    if (chapter.volume != null) parts += "第 ${chapter.volume} 卷"
+    if (readState?.completed == true) parts += "已读"
+    if (chapter.pageCount > 0) parts += "${chapter.pageCount} 页"
+    if (!chapter.scanlationGroup.isNullOrBlank()) parts += chapter.scanlationGroup.orEmpty()
+    if (readState != null && !readState.completed && readState.pageIndex > 0) {
+        parts += "读到 ${readState.pageIndex + 1}/${readState.pageCount}"
+    }
+    chapter.publishedAt?.let { timestamp ->
+        parts += SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(Date(timestamp))
+    }
+    return parts.joinToString("  ")
+}
+
+private fun statusLabel(status: PublicationStatus): String = when (status) {
+    PublicationStatus.ONGOING -> "连载中"
+    PublicationStatus.COMPLETED -> "已完结"
+    PublicationStatus.HIATUS -> "休刊中"
+    PublicationStatus.CANCELLED -> "已取消"
+    PublicationStatus.UNKNOWN -> "连载"
+}
+
+private fun errorMessage(error: com.baimiao.reader.core.model.SourceException): String = when (error) {
+    is com.baimiao.reader.core.model.SourceException.Network -> "网络连接失败，请检查网络后再试。"
+    is com.baimiao.reader.core.model.SourceException.Timeout -> "作品详情加载超时，请稍后重试。"
+    is com.baimiao.reader.core.model.SourceException.RateLimited -> "请求太频繁了，请稍等一会儿。"
+    is com.baimiao.reader.core.model.SourceException.NotFound -> "内容不存在或已经下架。"
+    is com.baimiao.reader.core.model.SourceException.Http -> "加载失败（错误码 ${error.code}）。"
+    is com.baimiao.reader.core.model.SourceException.Parse -> "数据格式异常，请稍后重试。"
+    is com.baimiao.reader.core.model.SourceException.Cancelled -> "请求已取消。"
+    is com.baimiao.reader.core.model.SourceException.Unknown -> "出现了意外问题，请稍后重试。"
+}

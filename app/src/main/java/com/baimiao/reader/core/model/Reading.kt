@@ -21,6 +21,7 @@ data class DownloadItem(
     val mangaTitle: String,
     val chapterId: String,
     val chapterTitle: String,
+    val chapterNumber: String? = null,
     val coverUrl: String?,
     val pageCount: Int,
     val downloadedPages: Int,

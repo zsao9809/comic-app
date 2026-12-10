@@ -1,22 +1,30 @@
 package com.baimiao.reader
 
 import android.content.Context
+import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.baimiao.reader.core.TimeProvider
+import com.baimiao.reader.data.download.DownloadStore
 import com.baimiao.reader.data.local.BaimiaoDatabase
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
+import com.baimiao.reader.data.repository.DownloadRepository
 import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
+import com.baimiao.reader.data.repository.SearchHistoryRepository
 import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.data.source.mangadex.MangaDexApiFactory
 import com.baimiao.reader.data.source.mangadex.MangaDexSource
+import com.baimiao.reader.demo.DemoSeeder
+import com.baimiao.reader.demo.DemoSource
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.sync.Semaphore
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
+import okio.Path.Companion.toOkioPath
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -54,7 +62,20 @@ class AppContainer(context: Context) {
         api = MangaDexApiFactory.create(okHttpClient),
     )
 
-    val sourceRegistry: SourceRegistry = SourceRegistry(listOf(mangaDexSource))
+    private val demoSource: DemoSource? = if (BuildConfig.DEBUG) {
+        DemoSource(appContext) { time.nowMillis() }
+    } else {
+        null
+    }
+
+    val sourceRegistry: SourceRegistry = SourceRegistry(
+        buildList {
+            add(mangaDexSource)
+            demoSource?.let(::add)
+        },
+    )
+
+    val demoSeeder: DemoSeeder = DemoSeeder(this)
 
     val catalogRepository: CatalogRepository = CatalogRepository(sourceRegistry)
     val settingsRepository: SettingsRepository = SettingsRepository.create(appContext)
@@ -67,6 +88,20 @@ class AppContainer(context: Context) {
         database = database,
         time = time,
     )
+    val searchHistoryRepository: SearchHistoryRepository = SearchHistoryRepository(
+        dao = database.searchHistoryDao(),
+        time = time,
+    )
+    val downloadStore: DownloadStore = DownloadStore(appContext)
+    val downloadSemaphore = Semaphore(permits = 2)
+    val downloadRepository: DownloadRepository = DownloadRepository(
+        context = appContext,
+        dao = database.downloadDao(),
+        store = downloadStore,
+        settingsRepository = settingsRepository,
+        workManager = WorkManager.getInstance(appContext),
+        time = time,
+    )
 
     val imageLoader: ImageLoader by lazy {
         ImageLoader.Builder(appContext)
@@ -75,7 +110,7 @@ class AppContainer(context: Context) {
             }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(appContext.cacheDir.resolve("baimiao_images"))
+                    .directory(appContext.cacheDir.resolve("baimiao_images").toOkioPath())
                     .maxSizeBytes(256L * 1024L * 1024L)
                     .build()
             }

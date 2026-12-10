@@ -40,6 +40,10 @@ internal interface MangaDexApi {
         @Query("includes[]") includes: List<String> = listOf("scanlation_group"),
         @Query("order[volume]") orderVolume: String = "desc",
         @Query("order[chapter]") orderChapter: String = "desc",
+        @Query("includeExternalUrl") includeExternalUrl: Int = 0,
+        @Query("includeEmptyPages") includeEmptyPages: Int = 0,
+        @Query("includeFutureUpdates") includeFutureUpdates: Int = 0,
+        @Query("includeUnavailable") includeUnavailable: Int = 0,
     ): ChapterListResponseDto
 
     @GET("at-home/server/{chapterId}")
@@ -52,7 +56,7 @@ internal interface MangaDexApi {
 
     companion object {
         val DEFAULT_LANGUAGES = listOf("zh", "zh-hk")
-        val CONTENT_RATINGS = listOf("safe", "suggestive")
+        val CONTENT_RATINGS = listOf("safe")
         val DEFAULT_INCLUDES = listOf("cover_art", "author", "artist")
         const val BASE_URL = "https://api.mangadex.org/"
     }

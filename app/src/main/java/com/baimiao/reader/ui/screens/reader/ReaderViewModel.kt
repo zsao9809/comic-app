@@ -1,0 +1,386 @@
+package com.baimiao.reader.ui.screens.reader
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.baimiao.reader.core.model.Chapter
+import com.baimiao.reader.core.model.ComicPage
+import com.baimiao.reader.core.model.ImageFit
+import com.baimiao.reader.core.model.Manga
+import com.baimiao.reader.core.model.ReaderBackground
+import com.baimiao.reader.core.model.ReaderMode
+import com.baimiao.reader.core.model.ReaderSettings
+import com.baimiao.reader.core.model.ReadingDirection
+import com.baimiao.reader.core.model.SourceException
+import com.baimiao.reader.data.preferences.SettingsRepository
+import com.baimiao.reader.data.repository.CatalogRepository
+import com.baimiao.reader.data.repository.DownloadRepository
+import com.baimiao.reader.data.repository.ReadingRepository
+import com.baimiao.reader.ui.navigation.Destinations
+import com.baimiao.reader.ui.screens.home.asSourceException
+import java.math.BigDecimal
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+data class ReaderUiState(
+    val manga: Manga? = null,
+    val chapters: List<Chapter> = emptyList(),
+    val currentChapter: Chapter? = null,
+    val pages: List<ComicPage> = emptyList(),
+    val initialPage: Int = 0,
+    val currentPage: Int = 0,
+    val chapterIndex: Int = -1,
+    val isLoading: Boolean = true,
+    val isChapterLoading: Boolean = false,
+    val isLocal: Boolean = false,
+    val error: SourceException? = null,
+    val readerSettings: ReaderSettings = ReaderSettings(),
+) {
+    val hasNextChapter: Boolean get() = chapterIndex in 0 until chapters.lastIndex
+    val hasPreviousChapter: Boolean get() = chapterIndex > 0
+    val totalPages: Int get() = pages.size
+    val nextChapter: Chapter? get() = chapters.getOrNull(chapterIndex + 1)
+    val previousChapter: Chapter? get() = chapters.getOrNull(chapterIndex - 1)
+}
+
+class ReaderViewModel(
+    savedStateHandle: SavedStateHandle,
+    private val catalogRepository: CatalogRepository,
+    private val readingRepository: ReadingRepository,
+    private val downloadRepository: DownloadRepository,
+    private val settingsRepository: SettingsRepository,
+) : ViewModel() {
+    private val sourceId: String = savedStateHandle[Destinations.ARG_SOURCE_ID]
+        ?: error("Missing sourceId")
+    private val mangaId: String = savedStateHandle[Destinations.ARG_MANGA_ID]
+        ?: error("Missing mangaId")
+    private val initialChapterId: String = savedStateHandle[Destinations.ARG_CHAPTER_ID]
+        ?: error("Missing chapterId")
+
+    private val _state = MutableStateFlow(ReaderUiState())
+    val state: StateFlow<ReaderUiState> = _state.asStateFlow()
+
+    private val saveMutex = Mutex()
+    private var lastRequestedPage: Int = -1
+
+    init {
+        settingsRepository.settings
+            .onEach { settings ->
+                _state.update { it.copy(readerSettings = settings.reader) }
+            }
+            .launchIn(viewModelScope)
+        loadInitial()
+    }
+
+    fun retry() {
+        val current = _state.value
+        if (current.pages.isEmpty()) {
+            loadInitial()
+        } else {
+            openChapter(current.currentChapter?.id ?: initialChapterId)
+        }
+    }
+
+    fun openChapter(chapterId: String, startAtEnd: Boolean = false) {
+        if (chapterId == _state.value.currentChapter?.id && _state.value.pages.isNotEmpty()) return
+        viewModelScope.launch {
+            _state.update { it.copy(isChapterLoading = true, error = null) }
+            try {
+                val local = downloadRepository.localPages(sourceId, chapterId)
+                val pages = if (local.isNotEmpty()) {
+                    local
+                } else {
+                    catalogRepository.pages(
+                        chapterId = chapterId,
+                        sourceId = sourceId,
+                        dataSaver = settingsRepository.current().reader.dataSaver,
+                    )
+                }
+                if (pages.isEmpty()) throw SourceException.NotFound()
+                val current = _state.value
+                val chapter = current.chapters.firstOrNull { it.id == chapterId }
+                    ?: downloadRepository.findDownload(sourceId, chapterId)?.let { item ->
+                        Chapter(
+                            sourceId = sourceId,
+                            id = item.chapterId,
+                            mangaId = item.mangaId,
+                            title = item.chapterTitle,
+                            number = item.chapterNumber,
+                            pageCount = item.pageCount,
+                        )
+                    }
+                    ?: current.currentChapter?.copy(id = chapterId)
+                    ?: Chapter(
+                        sourceId = sourceId,
+                        id = chapterId,
+                        mangaId = mangaId,
+                        title = "当前章节",
+                        pageCount = pages.size,
+                    )
+                val resume = if (startAtEnd) {
+                    pages.lastIndex
+                } else {
+                    readingRepository.resumePage(sourceId, chapterId)
+                        .coerceIn(0, pages.lastIndex)
+                }
+                lastRequestedPage = -1
+                _state.update {
+                    it.copy(
+                        currentChapter = chapter,
+                        pages = pages,
+                        initialPage = resume,
+                        currentPage = resume,
+                        chapterIndex = it.chapters.indexOfFirst { candidate -> candidate.id == chapterId },
+                        isChapterLoading = false,
+                        isLocal = local.isNotEmpty(),
+                        error = null,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        isChapterLoading = false,
+                        error = error.asSourceException(),
+                    )
+                }
+            }
+        }
+    }
+
+    fun nextChapter() {
+        _state.value.nextChapter?.let { openChapter(it.id) }
+    }
+
+    fun previousChapter(startAtEnd: Boolean = true) {
+        _state.value.previousChapter?.let { openChapter(it.id, startAtEnd = startAtEnd) }
+    }
+
+    fun dismissError() {
+        _state.update { it.copy(error = null) }
+    }
+
+    fun onPageChanged(index: Int) {
+        val current = _state.value
+        if (current.pages.isEmpty()) return
+        val safe = index.coerceIn(0, current.pages.lastIndex)
+        if (safe == lastRequestedPage) return
+        lastRequestedPage = safe
+        _state.update { it.copy(currentPage = safe) }
+        val manga = current.manga ?: return
+        val chapter = current.currentChapter ?: return
+        viewModelScope.launch {
+            saveMutex.withLock {
+                if (_state.value.currentPage != safe) return@withLock
+                readingRepository.saveProgress(
+                    manga = manga,
+                    chapter = chapter,
+                    pageIndex = safe,
+                    pageCount = current.pages.size,
+                )
+            }
+        }
+    }
+
+    fun setMode(mode: ReaderMode) = updateReader { it.copy(mode = mode) }
+
+    fun setDirection(direction: ReadingDirection) = updateReader { it.copy(direction = direction) }
+
+    fun setBackground(background: ReaderBackground) = updateReader { it.copy(background = background) }
+
+    fun setImageFit(fit: ImageFit) = updateReader { it.copy(imageFit = fit) }
+
+    fun setDataSaver(enabled: Boolean) = updateReader { it.copy(dataSaver = enabled) }
+
+    private fun updateReader(transform: (ReaderSettings) -> ReaderSettings) {
+        viewModelScope.launch {
+            val updated = transform(settingsRepository.current().reader)
+            settingsRepository.setReaderMode(updated.mode)
+            settingsRepository.setReadingDirection(updated.direction)
+            settingsRepository.setReaderBackground(updated.background)
+            settingsRepository.setImageFit(updated.imageFit)
+            settingsRepository.setDataSaver(updated.dataSaver)
+        }
+    }
+
+    private fun loadInitial() {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, error = null) }
+            try {
+                val localItem = downloadRepository.findDownload(sourceId, initialChapterId)
+                val localPages = downloadRepository.localPages(sourceId, initialChapterId)
+                if (localItem != null && localPages.isNotEmpty()) {
+                    val localDownloads = downloadRepository.downloadsForManga(sourceId, mangaId)
+                        .filter { it.state.name == "COMPLETED" }
+                    val localChapters = localDownloads.map { item ->
+                        Chapter(
+                            sourceId = sourceId,
+                            id = item.chapterId,
+                            mangaId = item.mangaId,
+                            title = item.chapterTitle,
+                            number = item.chapterNumber,
+                            pageCount = item.pageCount,
+                        )
+                    }.sortedWith(chapterComparator)
+                    val chapter = localChapters.firstOrNull { it.id == initialChapterId }
+                        ?: Chapter(
+                            sourceId = sourceId,
+                            id = initialChapterId,
+                            mangaId = mangaId,
+                            title = localItem.chapterTitle,
+                            number = localItem.chapterNumber,
+                            pageCount = localItem.pageCount,
+                        )
+                    val resume = readingRepository.resumePage(sourceId, initialChapterId)
+                        .coerceIn(0, localPages.lastIndex)
+                    lastRequestedPage = -1
+                    _state.update {
+                        it.copy(
+                            manga = Manga(
+                                sourceId = sourceId,
+                                id = mangaId,
+                                title = localItem.mangaTitle,
+                                coverUrl = localItem.coverUrl,
+                            ),
+                            chapters = localChapters.ifEmpty { listOf(chapter) },
+                            currentChapter = chapter,
+                            pages = localPages,
+                            initialPage = resume,
+                            currentPage = resume,
+                            chapterIndex = localChapters.indexOfFirst { it.id == initialChapterId },
+                            isLoading = false,
+                            isLocal = true,
+                            error = null,
+                        )
+                    }
+                    return@launch
+                }
+
+                var metadataError: Exception? = null
+                val mangaResult = runCatching {
+                    catalogRepository.manga(mangaId = mangaId, sourceId = sourceId)
+                }.onFailure { metadataError = it }
+                val chaptersResult = runCatching { loadAllChapters() }
+                    .onFailure { metadataError = it }
+                val manga = mangaResult.getOrNull() ?: Manga(
+                    sourceId = sourceId,
+                    id = mangaId,
+                    title = localItem?.mangaTitle ?: "阅读",
+                    coverUrl = localItem?.coverUrl,
+                )
+                val chapters = chaptersResult.getOrDefault(emptyList())
+                val pages = catalogRepository.pages(
+                    chapterId = initialChapterId,
+                    sourceId = sourceId,
+                    dataSaver = settingsRepository.current().reader.dataSaver,
+                )
+                if (pages.isEmpty()) throw SourceException.NotFound()
+                val chapter = chapters.firstOrNull { it.id == initialChapterId }
+                    ?: Chapter(
+                        sourceId = sourceId,
+                        id = initialChapterId,
+                        mangaId = mangaId,
+                        title = localItem?.chapterTitle ?: "当前章节",
+                        pageCount = pages.size,
+                    )
+                val sorted = sortChapters(chapters)
+                val effectiveChapters = sorted.ifEmpty { listOf(chapter) }
+                val resume = readingRepository.resumePage(sourceId, initialChapterId)
+                    .coerceIn(0, pages.lastIndex)
+                lastRequestedPage = -1
+                _state.update {
+                    it.copy(
+                        manga = manga,
+                        chapters = effectiveChapters,
+                        currentChapter = chapter,
+                        pages = pages,
+                        initialPage = resume,
+                        currentPage = resume,
+                        chapterIndex = effectiveChapters.indexOfFirst { c -> c.id == chapter.id },
+                        isLoading = false,
+                        isChapterLoading = false,
+                        isLocal = false,
+                        error = null,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        isChapterLoading = false,
+                        error = error.asSourceException(),
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun loadAllChapters(): List<Chapter> {
+        val raw = mutableListOf<Chapter>()
+        var offset = 0
+        var hasMore = true
+        var pagesFetched = 0
+        while (hasMore && pagesFetched < 5) {
+            val page = catalogRepository.chapters(
+                mangaId = mangaId,
+                sourceId = sourceId,
+                offset = offset,
+                limit = 100,
+            )
+            raw += page.items
+            offset += page.items.size
+            hasMore = page.hasMore && page.items.isNotEmpty()
+            pagesFetched++
+        }
+        return dedupeChapters(raw)
+    }
+
+    private fun dedupeChapters(chapters: List<Chapter>): List<Chapter> = chapters
+        .groupBy { chapter -> "${chapter.volume.orEmpty()}|${chapter.number ?: chapter.title}" }
+        .map { (_, options) ->
+            options.sortedWith(
+                compareByDescending<Chapter> { it.language == "zh" }
+                    .thenByDescending { it.pageCount }
+                    .thenByDescending { it.publishedAt ?: 0L },
+            ).first()
+        }
+        .sortedWith(chapterComparator)
+
+    private fun sortChapters(chapters: List<Chapter>): List<Chapter> =
+        chapters.distinctBy { it.id }.sortedWith(chapterComparator)
+
+    private val chapterComparator = Comparator<Chapter> { first, second ->
+        compareNullableNumbers(first.number, second.number)
+            .takeIf { it != 0 }
+            ?: compareNullableNumbers(first.volume, second.volume)
+                .takeIf { it != 0 }
+                ?: ((first.publishedAt ?: 0L).compareTo(second.publishedAt ?: 0L))
+    }
+
+    private fun compareNullableNumbers(first: String?, second: String?): Int {
+        val firstNumber = first?.toBigDecimalOrNull()
+        val secondNumber = second?.toBigDecimalOrNull()
+        return when {
+            firstNumber != null && secondNumber != null -> firstNumber.compareTo(secondNumber)
+            firstNumber != null -> -1
+            secondNumber != null -> 1
+            else -> 0
+        }
+    }
+
+    private fun String.toBigDecimalOrNull(): BigDecimal? =
+        runCatching { BigDecimal(this) }.getOrNull()
+}

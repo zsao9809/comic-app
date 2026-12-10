@@ -12,12 +12,16 @@ internal class MangaDexMapper(
     private val sourceId: String = "mangadex",
 ) {
     fun toManga(dto: MangaDto): Manga {
-        val title = dto.attributes.title.localized()
-            ?: dto.attributes.altTitles.firstNotNullOfOrNull { it.localized() }
+        val preferredTitle = dto.attributes.title.localizedStrict(CHINESE_KEYS)
+            ?: dto.attributes.altTitles.firstNotNullOfOrNull { it.localizedStrict(CHINESE_KEYS) }
+            ?: dto.attributes.title.localizedStrict(ENGLISH_KEYS)
+            ?: dto.attributes.altTitles.firstNotNullOfOrNull { it.localizedStrict(ENGLISH_KEYS) }
+            ?: dto.attributes.title.values.firstOrNull { it.isNotBlank() }
             ?: "未命名作品"
+        val title = preferredTitle
         val altTitle = dto.attributes.altTitles
             .asSequence()
-            .mapNotNull { it.localized() }
+            .mapNotNull { it.localizedStrict(CHINESE_KEYS) ?: it.localizedStrict(ENGLISH_KEYS) }
             .firstOrNull { it != title }
 
         val author = relationshipNames(dto, "author")
@@ -113,23 +117,15 @@ internal class MangaDexMapper(
         .joinToString(", ")
         .takeIf { it.isNotBlank() }
 
-    private fun Map<String, String>.localized(): String? {
-        val candidates = listOf(
-            "zh",
-            "zh-hans",
-            "zh-cn",
-            "zh-hant",
-            "zh-hk",
-            "zh-tw",
-            "en",
-            "ja-ro",
-            "ja",
-        )
-        for (key in candidates) {
+    private fun Map<String, String>.localizedStrict(keys: List<String>): String? {
+        for (key in keys) {
             this[key]?.takeIf { it.isNotBlank() }?.let { return it }
         }
-        return entries.firstOrNull { it.value.isNotBlank() }?.value
+        return null
     }
+
+    private fun Map<String, String>.localized(): String? =
+        localizedStrict(LOCALIZED_KEYS) ?: entries.firstOrNull { it.value.isNotBlank() }?.value
 
     private fun plainDescription(raw: String): String = raw
         .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
@@ -153,6 +149,9 @@ internal class MangaDexMapper(
     }
 
     private companion object {
+        val CHINESE_KEYS = listOf("zh", "zh-hans", "zh-cn", "zh-hant", "zh-hk", "zh-tw")
+        val ENGLISH_KEYS = listOf("en", "ja-ro", "ja")
+        val LOCALIZED_KEYS = CHINESE_KEYS + ENGLISH_KEYS
         val BLOCKED_FILTER_TAGS = setOf("Hentai", "Smut", "Gore", "Sexual Violence")
         val TAG_GROUP_ORDER = listOf("题材", "主题", "形式", "内容", "标签")
     }
