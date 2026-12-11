@@ -14,6 +14,9 @@ import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import okhttp3.OkHttpClient
@@ -34,6 +37,7 @@ class ZaimanhuaSource internal constructor(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ZaimanhuaMangaPage>?): Boolean =
             size > 4
     }
+    private val detailMutex = Mutex()
 
     override suspend fun popular(limit: Int, offset: Int): MangaListPage = guarded {
         listPage(limit, offset, sortType = 2)
@@ -108,12 +112,32 @@ class ZaimanhuaSource internal constructor(
 
     private suspend fun detail(mangaId: String): ZaimanhuaMangaPage {
         synchronized(detailCache) { detailCache[mangaId] }?.let { return it }
-        val parsed = parser.parseDetail(
-            fetchText("$baseUrl/comic/detail/$mangaId?channel=android"),
-            mangaId,
-        )
-        synchronized(detailCache) { detailCache[mangaId] = parsed }
-        return parsed
+        return detailMutex.withLock {
+            synchronized(detailCache) { detailCache[mangaId] }?.let { return@withLock it }
+            val parsed = fetchDetail(mangaId)
+            synchronized(detailCache) { detailCache[mangaId] = parsed }
+            parsed
+        }
+    }
+
+    private suspend fun fetchDetail(mangaId: String): ZaimanhuaMangaPage {
+        var last: Exception? = null
+        repeat(2) { attempt ->
+            try {
+                return parser.parseDetail(
+                    fetchText("$baseUrl/comic/detail/$mangaId?channel=android"),
+                    mangaId,
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (notFound: SourceException.NotFound) {
+                throw notFound
+            } catch (error: Exception) {
+                last = error
+                if (attempt == 0) delay(250)
+            }
+        }
+        throw last ?: SourceException.Parse()
     }
 
     private suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) {

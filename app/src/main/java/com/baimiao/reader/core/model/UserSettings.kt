@@ -37,6 +37,7 @@ data class ReaderSettings(
     val keepScreenOn: Boolean = true,
     val dataSaver: Boolean = false,
     val showPageNumber: Boolean = true,
+    val preloadPages: Int = 2,
 )
 
 data class DownloadPreferences(

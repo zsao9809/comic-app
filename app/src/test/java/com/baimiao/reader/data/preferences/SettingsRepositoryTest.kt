@@ -46,6 +46,7 @@ class SettingsRepositoryTest {
         assertEquals(ImageFit.WIDTH, settings.reader.imageFit)
         assertTrue(settings.reader.keepScreenOn)
         assertFalse(settings.reader.dataSaver)
+        assertEquals(2, settings.reader.preloadPages)
         assertTrue(settings.downloads.wifiOnly)
         assertFalse(settings.onboardingComplete)
     }
@@ -61,6 +62,7 @@ class SettingsRepositoryTest {
         repository.setKeepScreenOn(false)
         repository.setDataSaver(true)
         repository.setShowPageNumber(false)
+        repository.setPreloadPages(3)
         repository.setWifiOnly(false)
         repository.setMaxConcurrentDownloads(4)
         repository.setOnboardingComplete(true)
@@ -76,6 +78,7 @@ class SettingsRepositoryTest {
         assertFalse(settings.reader.keepScreenOn)
         assertTrue(settings.reader.dataSaver)
         assertFalse(settings.reader.showPageNumber)
+        assertEquals(3, settings.reader.preloadPages)
         assertFalse(settings.downloads.wifiOnly)
         assertEquals(4, settings.downloads.maxConcurrentChapters)
         assertTrue(settings.onboardingComplete)
@@ -86,10 +89,12 @@ class SettingsRepositoryTest {
     fun `page gap and concurrency are clamped`() = runTest {
         repository.setPageGap(99)
         repository.setMaxConcurrentDownloads(99)
+        repository.setPreloadPages(99)
 
         val settings = repository.settings.first()
         assertEquals(24, settings.reader.pageGap)
         assertEquals(4, settings.downloads.maxConcurrentChapters)
+        assertEquals(4, settings.reader.preloadPages)
     }
 
     @Test

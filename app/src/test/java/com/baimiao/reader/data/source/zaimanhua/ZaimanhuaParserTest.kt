@@ -118,4 +118,31 @@ class ZaimanhuaParserTest {
         )
         assertEquals(listOf(0, 1), pages.map { it.index })
     }
+
+    @Test
+    fun `null chapter group data is treated as empty`() {
+        val page = parser.parseDetail(
+            """
+            {
+              "errno": 0,
+              "data": {
+                "data": {
+                  "id": 42,
+                  "title": "星海",
+                  "types": null,
+                  "status": null,
+                  "authors": null,
+                  "chapters": [
+                    {"title": "连载", "data": null}
+                  ]
+                }
+              }
+            }
+            """.trimIndent(),
+            mangaId = "42",
+        )
+
+        assertEquals(emptyList<com.baimiao.reader.core.model.Chapter>(), page.chapters)
+        assertEquals("星海", page.manga.title)
+    }
 }

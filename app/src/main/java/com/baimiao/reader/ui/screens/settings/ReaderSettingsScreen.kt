@@ -83,9 +83,22 @@ fun ReaderSettingsScreen(
                     selected = reader.direction,
                     onSelect = viewModel::setReadingDirection,
                 )
+                Spacer(Modifier.height(18.dp))
+                OptionRow(
+                    label = "预加载页数",
+                    options = listOf(
+                        0 to "不预加载",
+                        1 to "1 页",
+                        2 to "2 页",
+                        3 to "3 页",
+                        4 to "4 页",
+                    ),
+                    selected = reader.preloadPages,
+                    onSelect = viewModel::setPreloadPages,
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "方向只影响左右翻页模式。纵向滚动始终从上往下。",
+                    text = "左右翻页时提前加载下一话之前的页面，网络慢时可以调高；流量有限时调低。",
                     style = MaterialTheme.typography.bodySmall,
                     color = BaimiaoTheme.colors.inkFaint,
                 )

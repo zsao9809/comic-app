@@ -85,6 +85,8 @@ class SettingsViewModel(
 
     fun setShowPageNumber(enabled: Boolean) = launchSetting { settingsRepository.setShowPageNumber(enabled) }
 
+    fun setPreloadPages(count: Int) = launchSetting { settingsRepository.setPreloadPages(count) }
+
     fun setWifiOnly(enabled: Boolean) = launchSetting { settingsRepository.setWifiOnly(enabled) }
 
     fun clearImageCache() {

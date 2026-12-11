@@ -287,6 +287,8 @@ class ReaderViewModel(
 
     fun setDataSaver(enabled: Boolean) = updateReader { it.copy(dataSaver = enabled) }
 
+    fun setPreloadPages(count: Int) = updateReader { it.copy(preloadPages = count.coerceIn(0, 4)) }
+
     private fun updateReader(transform: (ReaderSettings) -> ReaderSettings) {
         viewModelScope.launch {
             runCatching {

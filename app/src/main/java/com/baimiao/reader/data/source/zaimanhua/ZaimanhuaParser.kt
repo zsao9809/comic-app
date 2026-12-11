@@ -54,10 +54,10 @@ internal data class ZaimanhuaDetail(
     val title: String = "",
     val cover: String? = null,
     val description: String? = null,
-    val types: List<ZaimanhuaTag> = emptyList(),
-    val status: List<ZaimanhuaTag> = emptyList(),
-    val authors: List<ZaimanhuaTag> = emptyList(),
-    val chapters: List<ZaimanhuaChapterGroup> = emptyList(),
+    val types: List<ZaimanhuaTag>? = null,
+    val status: List<ZaimanhuaTag>? = null,
+    val authors: List<ZaimanhuaTag>? = null,
+    val chapters: List<ZaimanhuaChapterGroup>? = null,
     val last_update_chapter_name: String? = null,
     val last_updatetime: Long? = null,
 )
@@ -70,7 +70,7 @@ internal data class ZaimanhuaTag(
 @Serializable
 internal data class ZaimanhuaChapterGroup(
     val title: String? = null,
-    val data: List<ZaimanhuaChapter> = emptyList(),
+    val data: List<ZaimanhuaChapter>? = null,
 )
 
 @Serializable
@@ -119,8 +119,8 @@ internal class ZaimanhuaParser(
     fun parseDetail(body: String, mangaId: String): ZaimanhuaMangaPage {
         val response = json.decodeFromString<ZaimanhuaDetailResponse>(body)
         val data = response.data?.data ?: throw IllegalArgumentException("Missing Zaimanhua detail")
-        val chapters = data.chapters.flatMap { group ->
-            group.data.mapNotNull { chapter ->
+        val chapters = data.chapters.orEmpty().flatMap { group ->
+            group.data.orEmpty().mapNotNull { chapter ->
                 if (chapter.chapter_id <= 0) return@mapNotNull null
                 val title = chapter.chapter_name?.trim()?.takeIf { it.isNotEmpty() }
                     ?: chapter.chapter_title?.trim()?.takeIf { it.isNotEmpty() }
@@ -138,8 +138,8 @@ internal class ZaimanhuaParser(
             }
         }.distinctBy { it.id }
         val status = when {
-            data.status.any { it.tag_name.contains("完结") } -> PublicationStatus.COMPLETED
-            data.status.any { it.tag_name.contains("连载") } -> PublicationStatus.ONGOING
+            data.status.orEmpty().any { it.tag_name.contains("完结") } -> PublicationStatus.COMPLETED
+            data.status.orEmpty().any { it.tag_name.contains("连载") } -> PublicationStatus.ONGOING
             else -> PublicationStatus.UNKNOWN
         }
         val manga = Manga(
@@ -148,13 +148,13 @@ internal class ZaimanhuaParser(
             title = data.title.takeIf { it.isNotBlank() } ?: "未命名作品",
             description = data.description?.trim()?.takeIf { it.isNotEmpty() },
             coverUrl = data.cover?.takeIf { it.isNotBlank() },
-            author = data.authors.map { it.tag_name }.filter { it.isNotBlank() }
+            author = data.authors.orEmpty().map { it.tag_name }.filter { it.isNotBlank() }
                 .distinct()
                 .joinToString(", ")
                 .takeIf { it.isNotEmpty() },
             status = status,
             contentRating = ContentRating.SAFE,
-            tags = data.types.map { it.tag_name }.filter { it.isNotBlank() }.distinct(),
+            tags = data.types.orEmpty().map { it.tag_name }.filter { it.isNotBlank() }.distinct(),
             originalLanguage = "zh",
             availableLanguages = listOf("zh"),
             latestChapter = data.last_update_chapter_name?.takeIf { it.isNotBlank() },

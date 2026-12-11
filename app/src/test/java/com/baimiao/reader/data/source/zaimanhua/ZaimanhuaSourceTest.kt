@@ -2,6 +2,9 @@ package com.baimiao.reader.data.source.zaimanhua
 
 import com.baimiao.reader.core.model.SearchFilters
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -71,6 +74,20 @@ class ZaimanhuaSourceTest {
             listOf("https://images.zaimanhua.com/hd/1.jpg", "https://images.zaimanhua.com/hd/2.jpg"),
             pages.map { it.imageUrl },
         )
+    }
+
+    @Test
+    fun `concurrent detail requests share a single fetch`() = runTest {
+        server.enqueue(jsonResponse(DETAIL_JSON))
+
+        coroutineScope {
+            listOf(
+                async { source.manga("42") },
+                async { source.chapters(mangaId = "42", offset = 0, limit = 10) },
+            ).awaitAll()
+        }
+
+        assertEquals(1, server.requestCount)
     }
 
     private fun jsonResponse(body: String): MockResponse = MockResponse()

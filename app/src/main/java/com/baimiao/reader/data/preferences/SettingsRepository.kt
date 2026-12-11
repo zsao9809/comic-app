@@ -62,6 +62,7 @@ class SettingsRepository(
         it[Keys.KEEP_SCREEN_ON] = settings.keepScreenOn
         it[Keys.DATA_SAVER] = settings.dataSaver
         it[Keys.SHOW_PAGE_NUMBER] = settings.showPageNumber
+        it[Keys.PRELOAD_PAGES] = settings.preloadPages.coerceIn(0, 4)
     }
 
     suspend fun setReadingDirection(direction: ReadingDirection) = edit {
@@ -90,6 +91,10 @@ class SettingsRepository(
 
     suspend fun setShowPageNumber(enabled: Boolean) = edit {
         it[Keys.SHOW_PAGE_NUMBER] = enabled
+    }
+
+    suspend fun setPreloadPages(count: Int) = edit {
+        it[Keys.PRELOAD_PAGES] = count.coerceIn(0, 4)
     }
 
     suspend fun setWifiOnly(enabled: Boolean) = edit {
@@ -122,6 +127,7 @@ class SettingsRepository(
             keepScreenOn = preferences[Keys.KEEP_SCREEN_ON] ?: true,
             dataSaver = preferences[Keys.DATA_SAVER] ?: false,
             showPageNumber = preferences[Keys.SHOW_PAGE_NUMBER] ?: true,
+            preloadPages = (preferences[Keys.PRELOAD_PAGES] ?: 2).coerceIn(0, 4),
         )
         return AppSettings(
             themeMode = preferences[Keys.THEME_MODE].enumOrDefault(ThemeMode.SYSTEM),
@@ -150,6 +156,7 @@ class SettingsRepository(
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val DATA_SAVER = booleanPreferencesKey("data_saver")
         val SHOW_PAGE_NUMBER = booleanPreferencesKey("show_page_number")
+        val PRELOAD_PAGES = intPreferencesKey("preload_pages")
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")

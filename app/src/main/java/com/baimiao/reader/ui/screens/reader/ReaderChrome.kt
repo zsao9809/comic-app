@@ -403,6 +403,7 @@ fun ReaderSettingsSheet(
     onDirection: (ReadingDirection) -> Unit,
     onBackground: (ReaderBackground) -> Unit,
     onImageFit: (ImageFit) -> Unit,
+    onPreloadPages: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -498,6 +499,23 @@ fun ReaderSettingsSheet(
                 }
                 ReaderChoice("填满高度", settings.imageFit == ImageFit.HEIGHT, background, foreground) {
                     onImageFit(ImageFit.HEIGHT)
+                }
+            }
+            if (settings.mode == ReaderMode.PAGED) {
+                Spacer(Modifier.height(18.dp))
+                ReaderSettingLabel("预加载页数", foreground)
+                Spacer(Modifier.height(9.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (count in 0..4) {
+                        ReaderChoice(
+                            label = if (count == 0) "不预加载" else "$count 页",
+                            selected = settings.preloadPages == count,
+                            background = background,
+                            foreground = foreground,
+                        ) {
+                            onPreloadPages(count)
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))

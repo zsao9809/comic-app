@@ -295,6 +295,7 @@ fun ReaderScreen(
                 onDirection = viewModel::setDirection,
                 onBackground = viewModel::setBackground,
                 onImageFit = viewModel::setImageFit,
+                onPreloadPages = viewModel::setPreloadPages,
                 onDismiss = { activeSheet = null },
             )
         }
@@ -426,7 +427,7 @@ private fun PagedReader(
             modifier = Modifier.fillMaxSize(),
             reverseLayout = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT,
             userScrollEnabled = !zoomed,
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = state.readerSettings.preloadPages,
             key = { index -> if (index >= state.totalPages) "end" else "$index-${state.pages[index].imageUrl}" },
         ) { pageIndex ->
             if (pageIndex >= state.totalPages) {
