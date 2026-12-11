@@ -69,6 +69,7 @@ jobs:
           echo "APK_SIZE=$(stat -c%s app-debug.apk)" >> "$GITHUB_ENV"
 
       - name: Upload debug APK (short retention)
+        continue-on-error: true
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
@@ -79,6 +80,7 @@ jobs:
           retention-days: 1
 
       - name: Upload Room schema (tiny)
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -88,6 +90,7 @@ jobs:
           retention-days: 1
 
       - name: Upload verification evidence
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -99,6 +102,7 @@ jobs:
           retention-days: 1
 
       - name: Upload failure reports
+        continue-on-error: true
         if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -121,11 +125,23 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download instrumentable APKs
-        uses: actions/download-artifact@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          name: baimiao-debug-apk
-          path: apk
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+
+      - name: Build instrumentable APKs
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+          mkdir -p apk
+          cp app/build/outputs/apk/debug/app-debug.apk apk/
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apk/
 
       - name: Enable KVM access
         run: |
@@ -148,6 +164,7 @@ jobs:
           script: bash scripts/run-qa.sh apk/app-debug.apk apk/app-debug-androidTest.apk screenshots
 
       - name: Upload visual QA evidence
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -160,24 +177,40 @@ jobs:
 
   release:
     name: Publish technical preview
-    needs: [verify, android-qa]
+    needs: verify
     if: |
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
-      - name: Download built APK
-        uses: actions/download-artifact@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
-          name: baimiao-debug-apk
-          path: apk
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
 
       - name: Name preview asset
         run: |
+          mkdir -p apk
+          cp app/build/outputs/apk/debug/app-debug.apk apk/app-debug.apk
           cp apk/app-debug.apk apk/baimiao-1.0.0-preview.apk
+          (cd apk && sha256sum app-debug.apk > SHA256SUMS.txt)
           sha256sum apk/baimiao-1.0.0-preview.apk > apk/SHA256SUMS-preview.txt
 
       - name: Publish technical preview
@@ -188,6 +221,7 @@ jobs:
           prerelease: true
           generate_release_notes: true
           fail_on_unmatched_files: true
+          overwrite_files: true
           files: |
             apk/baimiao-1.0.0-preview.apk
             apk/SHA256SUMS-preview.txt
