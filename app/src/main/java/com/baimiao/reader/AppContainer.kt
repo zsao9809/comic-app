@@ -44,11 +44,13 @@ class AppContainer(context: Context) {
         .addInterceptor { chain ->
             val original = chain.request()
             val request = original.newBuilder()
-                .header(
-                    "User-Agent",
-                    "Baimiao/${BuildConfig.VERSION_NAME} (Android; +https://github.com/zsao9809/comic-app)",
-                )
                 .apply {
+                    if (original.header("User-Agent").isNullOrBlank()) {
+                        header(
+                            "User-Agent",
+                            "Baimiao/${BuildConfig.VERSION_NAME} (Android; +https://github.com/zsao9809/comic-app)",
+                        )
+                    }
                     if (original.url.host.endsWith("5um.net")) {
                         header("Referer", "https://www.311s.com/")
                     }
