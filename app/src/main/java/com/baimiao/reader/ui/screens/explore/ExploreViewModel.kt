@@ -57,6 +57,7 @@ class ExploreViewModel(
 
     private var searchJob: Job? = null
     private var initialJob: Job? = null
+    private var popularJob: Job? = null
     private var lastSourceId: String? = null
 
     init {
@@ -70,6 +71,7 @@ class ExploreViewModel(
                     lastSourceId = settings.activeSourceId
                     searchJob?.cancel()
                     initialJob?.cancel()
+                    popularJob?.cancel()
                     _state.value = ExploreUiState(sourceId = settings.activeSourceId)
                     loadInitial(settings.activeSourceId)
                 }
@@ -162,19 +164,24 @@ class ExploreViewModel(
             return
         }
         _state.update { it.copy(isLoadingMorePopular = true, error = null) }
-        viewModelScope.launch {
+        popularJob?.cancel()
+        popularJob = viewModelScope.launch {
             try {
                 val page = catalogRepository.popular(
                     sourceId = current.sourceId,
                     offset = current.popular.size,
                 )
                 _state.update { state ->
-                    state.copy(
-                        popular = (state.popular + page.items).distinctBy { it.key.value },
-                        popularHasMore = page.hasMore,
-                        isLoadingMorePopular = false,
-                        error = null,
-                    )
+                    if (state.sourceId != current.sourceId || state.hasSearched) {
+                        state.copy(isLoadingMorePopular = false)
+                    } else {
+                        state.copy(
+                            popular = (state.popular + page.items).distinctBy { it.key.value },
+                            popularHasMore = page.hasMore,
+                            isLoadingMorePopular = false,
+                            error = null,
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -221,8 +228,9 @@ class ExploreViewModel(
 
     private fun loadInitial(sourceId: String) {
         initialJob?.cancel()
+        popularJob?.cancel()
         initialJob = viewModelScope.launch {
-            _state.update { it.copy(isInitialLoading = true, error = null) }
+            _state.update { it.copy(isInitialLoading = true, isLoadingMorePopular = false, error = null) }
             try {
                 val (popular, tags) = coroutineScope {
                     val popularDeferred = async { catalogRepository.popular(sourceId = sourceId, offset = 0) }

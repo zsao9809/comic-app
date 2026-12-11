@@ -13,7 +13,7 @@ object ChapterOrdering {
         .groupBy { chapter -> "${chapter.volume.orEmpty()}|${chapter.number ?: chapter.title}" }
         .map { (_, options) ->
             options.sortedWith(
-                compareByDescending<Chapter> { it.language in CHINESE_LANGUAGES }
+                compareByDescending<Chapter> { languagePriority(it.language) }
                     .thenByDescending { it.pageCount }
                     .thenByDescending { it.publishedAt ?: 0L },
             ).first()
@@ -66,5 +66,9 @@ object ChapterOrdering {
     private fun String.toBigDecimalOrNull(): BigDecimal? =
         runCatching { BigDecimal(this) }.getOrNull()
 
-    private val CHINESE_LANGUAGES = setOf("zh", "zh-hk", "zh-hans", "zh-hant", "zh-cn", "zh-tw")
+    private fun languagePriority(language: String): Int = when (language) {
+        "zh", "zh-hans", "zh-cn" -> 2
+        "zh-hk", "zh-hant", "zh-tw" -> 1
+        else -> 0
+    }
 }

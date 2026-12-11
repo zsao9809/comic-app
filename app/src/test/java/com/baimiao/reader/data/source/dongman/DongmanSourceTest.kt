@@ -43,7 +43,7 @@ class DongmanSourceTest {
 
         assertEquals("/ranking", server.takeRequest().requestUrl!!.encodedPath)
         assertEquals(1, server.requestCount)
-        assertEquals(listOf("42", "43"), first.items.map { it.id })
+        assertEquals(listOf("42"), first.items.map { it.id })
         assertTrue(first.hasMore)
         assertEquals(listOf("43"), second.items.map { it.id })
     }

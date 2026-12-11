@@ -103,6 +103,10 @@ class MangaDexSourceTest {
         assertEquals("0", url.queryParameter("includeExternalUrl"))
         assertEquals("0", url.queryParameter("includeEmptyPages"))
         assertEquals("0", url.queryParameter("includeUnavailable"))
+        assertEquals(
+            listOf("zh", "zh-hk", "en"),
+            url.queryParameterValues("translatedLanguage[]"),
+        )
         assertTrue(page.items.none { it.externalUrl != null })
     }
 

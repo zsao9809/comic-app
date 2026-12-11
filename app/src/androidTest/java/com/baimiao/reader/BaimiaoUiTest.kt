@@ -81,6 +81,28 @@ class BaimiaoUiTest {
     }
 
     @Test
+    fun homeSearchSwitchesToExploreTabAndBottomBarKeepsWorking() {
+        runBlocking { application.container.demoSeeder.seed() }
+        composeRule.setContent { BaimiaoApp(application.container) }
+
+        waitForTag("home_screen")
+        composeRule.onNodeWithTag("home_search", useUnmergedTree = true).performClick()
+        waitForTag("explore_screen")
+
+        composeRule.onNodeWithTag("tab_library", useUnmergedTree = true).performClick()
+        waitForTag("library_screen")
+        composeRule.onNodeWithTag("library_screen", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("tab_explore", useUnmergedTree = true).performClick()
+        waitForTag("explore_screen")
+        composeRule.onNodeWithTag("explore_screen", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("tab_home", useUnmergedTree = true).performClick()
+        waitForTag("home_screen")
+        composeRule.onNodeWithTag("home_screen", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
     fun homeSearchLaunchesExploreAndShowsResultsForGenreFilter() {
         runBlocking { application.container.demoSeeder.seed() }
         composeRule.setContent { BaimiaoApp(application.container) }

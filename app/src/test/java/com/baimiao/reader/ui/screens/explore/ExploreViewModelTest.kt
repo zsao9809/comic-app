@@ -79,6 +79,9 @@ class ExploreViewModelTest {
         withTimeout(5_000) { viewModel.state.first { !it.isInitialLoading } }
         viewModel.submitQuery("山月")
         withTimeout(5_000) { viewModel.state.first { it.hasSearched } }
+        withTimeout(5_000) {
+            graph.searchHistoryRepository.observeRecent().first { it.isNotEmpty() }
+        }
 
         viewModel.submitQuery("")
 
