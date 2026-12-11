@@ -74,13 +74,8 @@ fun TodayPickCard(
             coverUrl = manga.coverUrl,
             title = manga.title,
             kicker = "最近上架",
-            subtitle = manga.description?.replace('\n', ' ')
-                ?.takeIf { it.isNotBlank() }
-                ?: manga.author.orEmpty(),
-            detail = listOfNotNull(
-                manga.author?.takeIf { it.isNotBlank() },
-                manga.status.labelZh(),
-            ).joinToString("  "),
+            subtitle = null,
+            detail = manga.author?.takeIf { it.isNotBlank() },
             progress = null,
             actionContentDescription = "查看 ${manga.title}",
         )
@@ -167,15 +162,19 @@ private fun HeroBody(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = subtitle.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = EditorialCream.copy(alpha = 0.76f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(12.dp))
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EditorialCream.copy(alpha = 0.76f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(12.dp))
+            } else {
+                Spacer(Modifier.height(12.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     if (progress != null) {
@@ -227,11 +226,3 @@ private fun HeroBody(
 
 private val EditorialIndigo = Color(0xFF263A57)
 private val EditorialCream = Color(0xFFF6F2E8)
-
-private fun com.baimiao.reader.core.model.PublicationStatus.labelZh(): String = when (this) {
-    com.baimiao.reader.core.model.PublicationStatus.ONGOING -> "连载中"
-    com.baimiao.reader.core.model.PublicationStatus.COMPLETED -> "已完结"
-    com.baimiao.reader.core.model.PublicationStatus.HIATUS -> "休刊"
-    com.baimiao.reader.core.model.PublicationStatus.CANCELLED -> "已取消"
-    com.baimiao.reader.core.model.PublicationStatus.UNKNOWN -> ""
-}

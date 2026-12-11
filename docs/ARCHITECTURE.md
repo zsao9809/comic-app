@@ -50,7 +50,7 @@ ui/
 - 主界面是 Navigation Compose 单 NavHost：`home / explore / library / profile / manga/{sourceId}/{mangaId} / reader/{sourceId}/{mangaId}/{chapterId} / downloads / history / settings / settings/reader / settings/source / settings/about / settings/privacy`（`ui/navigation/Destinations.kt:5-31`）。底部导航只在四个 top-level route 显示。
 - **没有 deep link。** Manifest 只有 `MAIN/LAUNCHER` intent-filter，NavHost 没有 `navDeepLink`；所有作品/阅读跳转都是应用内 route 字符串，内容源网站用系统浏览器打开。
 - **手工 DI。** `BaimiaoApplication.onCreate()` 创建 `AppContainer`（`BaimiaoApplication.kt:10-14`、`AppContainer.kt:30-121`）；`BaimiaoViewModelFactory` 用 `SavedStateHandle` + 显式构造器创建 10 个 ViewModel：Home、Explore、Library、Profile、Details、Reader、Settings、Source、History、Downloads（`ui/navigation/BaimiaoViewModelFactory.kt:24-85`）。没有 Hilt、Koin 或运行时反射图；KSP 只用于 Room 编译器。
-- `AppContainer` 同时提供：OkHttp client、Room、NetworkMonitor、MangaDex +（Debug）Demo source、SourceRegistry、各 repository、`DownloadStore`、`Semaphore(2)` 和 Coil `ImageLoader`；`DownloadRepository` 内部使用默认 `WorkManager`。ViewModel 不直接碰 Retrofit 或 DAO。
+- `AppContainer` 同时提供：OkHttp client、Room、NetworkMonitor、MangaDex + 咚漫 +（Debug）Demo source、SourceRegistry、各 repository、`DownloadStore`、`Semaphore(2)` 和 Coil `ImageLoader`；`DownloadRepository` 内部使用默认 `WorkManager`。ViewModel 不直接碰 Retrofit 或 DAO。
 
 ## 3. 数据流
 
@@ -84,7 +84,8 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 
 ## 4. 内容源策略
 
-- 正式构建只注册 **MangaDex**；Debug 构建额外注册 `DemoSource`（`AppContainer.kt:64-75`）。Demo 仅用于 UI 测试/截图，release 不注册。没有用户导入源、JS/Java 插件、聚合站点或镜像源。
+- 正式构建注册 **MangaDex** 与 **咚漫** 两个内容源；Debug 构建额外注册 `DemoSource`。Demo 仅用于 UI 测试/截图，release 不注册。没有用户导入源、JS/Java 插件、聚合站点或镜像源。
+- 咚漫（`DongmanSource`）通过官网移动页与公开 JSON 接口读取简体中文条漫：榜单与更新页提供热门/最新，`searchResult` 提供搜索，作品页一次给出完整章节，阅读页给出公开图片地址。只读取免费公开章节，不处理登录、付费或地区限制。
 - MangaDex 请求只请求 **`contentRating[]=safe`**，语言 **`zh` + `zh-hk`**；作品列表要求 `hasAvailableChapters=true`，并带 `cover_art / author / artist`；章节 feed 不包含 external URL 与 empty pages，映射层还会用 `Chapter.isReadable` 二次过滤（`source/mangadex/MangaDexApi.kt:8-61`、`MangaDexSource.kt:79-96`）。
 - 不绕过登录、地区、付费或年龄限制；不内置第三方盗版站点。没有账号服务器，也没有远端同步。
 - 没有额外的来源/标签屏蔽功能。当前“源策略”只有：safe rating、中文语言、外链/空页过滤，以及用户在已注册源之间切换 active source。不要把它描述成“屏蔽了某些来源”。
@@ -117,7 +118,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 
 - **竞态处理**：每次切章 `chapterRequestId++` 并取消旧 `chapterJob`；旧请求返回时比对 requestId，过期结果丢弃。失败重试通过 `pendingChapterId` 保留目标章节，`retry()` 以 `openChapter(..., force=true)` 重新打开，不会 no-op（`ReaderViewModel.kt:101-178`、`:91-99`）。
 - **章节排序**：`ChapterOrdering` 不信任接口顺序。数字章节用 `BigDecimal` 比较；无编号短篇始终排在最后（倒序也排最后）；重复章节按“简体中文优先 → 页数多 → 发布时间新”去重；卷号只作 tie-breaker（`core/model/ChapterOrdering.kt`）。
-- **真实上限**：阅读器为了填充目录/上一话/下一话，最多请求 **5 个 chapter feed page × 100 条 = 500 话**（`ReaderViewModel.kt:436-453`）。这不是 MangaDex 全局限制，也不是详情页限制；详情页每页 100 条，可继续 load more。超出这 500 条列表的章节从详情仍可打开，但阅读器目录和上下话可能不包含它。
+- **全量章节**：阅读器为了填充目录/上一话/下一话，最多请求 **50 个 chapter feed page**（MangaDex 每页 100 条，咚漫直接切分完整目录）；详情页首屏后会在后台自动继续加载，直到取完或达到同一上限。
 - **进度**：`onPageChanged` 对同一页去重，`Mutex` 串行化写入，并在写事务前再次确认当前页未变；页末标记完成，回看不清除完成（`ReaderViewModel.kt:240-263`、`ReadingRepository.saveProgress`）。
 - **显示模式**：`VERTICAL` 是 `LazyColumn` 连续阅读，支持 `pageGap`（0/8/16dp）；`PAGED` 是 `HorizontalPager`，`reverseLayout=true` 实现 RTL。两种模式都在末尾加一页 `ChapterEndPage`。
 - **手势**：双指缩放 1×–5×，双击 2.5×/复位，>1× 时拖动平移且禁用 Pager 手势；分页模式点左/右 32% 区域翻页、中间切 chrome，并按阅读方向镜像；纵向模式点击任意位置切 chrome（`ReaderPage.kt:114-153`、`ReaderScreen.kt:424-470`、`:592-593`）。缩放/平移不保存到进度。
@@ -143,7 +144,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 
 - 没有 OkHttp 请求日志。`logging-interceptor` 在 version catalog 和 `app/build.gradle.kts` 中存在，但 `AppContainer` 没有安装 `HttpLoggingInterceptor`；debug 下只有 `ReaderViewModel` 的少量 `Log.w`。debug 网络问题需要靠错误对象/logcat 而不是拦截器日志。
 - 图片缓存：Coil 3 单例，磁盘缓存 `cacheDir/baimiao_images`，上限 256MB；`crossfade(150)`；没有自定义内存缓存比例/RGB_565。设置里“清除图片缓存”会清内存和磁盘缓存。
-- 没有 Retrofit/OkHttp HTTP cache；MangaDex tags 只在进程内缓存；章节页面每次阅读/刷新都会重新取 URL。
+- 没有 Retrofit/OkHttp HTTP cache；MangaDex tags、咚漫榜单与近期作品只在进程内缓存；章节页面每次阅读/刷新都会重新取 URL。
 - 清单：`usesCleartextTraffic=false`，network security config 只信任 system CA；`allowBackup=false`，`data_extraction_rules` 排除 database/sharedpref/file。`INTERNET` 与 `ACCESS_NETWORK_STATE` 之外没有存储、位置、相机、通知权限（`AndroidManifest.xml`、`res/xml/network_security_config.xml`、`res/xml/data_extraction_rules.xml`）。
 - 下载路径有 canonical 校验；本地数据库/偏好/下载不上传；无广告、分析、崩溃 SDK。
 - `NetworkMonitor` 用 `registerDefaultNetworkCallback` 同时检查 `NET_CAPABILITY_INTERNET` 和 `VALIDATED`。`LocalIsOnline` 在 Explore / Library / Details 中实际渲染 `OfflineBanner`；Home 也读取该状态但当前没有全局离线条。
@@ -153,7 +154,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - 正式可发布物目前是 **debug 签名的技术预览**：`release` 构建 `isMinifyEnabled=false`、`isShrinkResources=false`；CI 发布的是 `app-debug.apk`，不是 AAB/生产签名包。详见 [RELEASE.md](RELEASE.md)。
 - 没有跨设备同步、推送通知、CBZ/EPUB 导入、WebDAV、账号、评论或广告；没有自定义源导入、来源/标签屏蔽或 deep link。
 - 阅读器章节列表最多 500 话（5 × 100）；详情页客户端无固定上限但需手动 load more；搜索每页 20 条；首页热门/最新最多展示 6/9 条；历史页最多 60 条；搜索历史存 20 条、显示 8 条。
-- 单次 MangaDex 请求 `limit` 上限 100（`MAX_LIMIT/MAX_CHAPTER_LIMIT`）；超过 100 话只能靠分页，429 归一化为可重试错误。
+- 单次 MangaDex 请求 `limit` 上限 100（`MAX_LIMIT/MAX_CHAPTER_LIMIT`）；超过 100 话只能靠分页，429 归一化为可重试错误。MangaDex 章节 feed 使用 `zh / zh-hk / en`，按话号去重时优先中文；详情和阅读器最多加载 50 页章节。
 - 平板/折叠屏只有 760dp 内容上限和网格列数变化，没有双栏/支架模式；没有动态色。
 - 测试只在 API 30 x86_64 emulator 上跑；`minSdk 26` 与 `targetSdk 35` 没有真机矩阵。见 [TESTING.md](TESTING.md)。
 

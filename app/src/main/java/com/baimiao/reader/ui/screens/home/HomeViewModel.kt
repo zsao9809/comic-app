@@ -32,7 +32,6 @@ data class HomeUiState(
     val featured: Manga? = null,
     val error: SourceException? = null,
     val sourceId: String = "mangadex",
-    val isDemo: Boolean = false,
 )
 
 class HomeViewModel(
@@ -98,8 +97,7 @@ class HomeViewModel(
                             HomeSection(
                                 id = "latest",
                                 title = if (sourceId == "demo") "今夜上新" else "最近更新",
-                                subtitle = if (sourceId == "demo") "原创示例 · 随时可读" else "刚刚更新了这些故事",
-                                items = latest.items.take(6),
+                                items = latest.items.take(9),
                             ),
                         )
                     }
@@ -107,9 +105,8 @@ class HomeViewModel(
                         add(
                             HomeSection(
                                 id = "popular",
-                                title = if (sourceId == "demo") "值得再读" else "热门中文作品",
-                                subtitle = if (sourceId == "demo") "从封面开始挑一本" else "按 MangaDex 追读数排序",
-                                items = popular.items.take(9),
+                                title = if (sourceId == "demo") "值得再读" else "热门作品",
+                                items = popular.items.take(12),
                             ),
                         )
                     }
@@ -121,7 +118,6 @@ class HomeViewModel(
                         sections = sections,
                         featured = latest.items.firstOrNull() ?: popular.items.firstOrNull(),
                         sourceId = sourceId,
-                        isDemo = sourceId == "demo",
                         error = null,
                     )
                 }

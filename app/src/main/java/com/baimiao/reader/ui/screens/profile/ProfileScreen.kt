@@ -34,13 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.core.model.ReadingStats
 import com.baimiao.reader.ui.components.BrandHeader
-import com.baimiao.reader.ui.components.FoldLine
 import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.data.repository.DownloadRepository
 import com.baimiao.reader.ui.theme.BaimiaoSerif
@@ -75,21 +73,14 @@ fun ProfileScreen(
             style = MaterialTheme.typography.displaySmall,
             color = BaimiaoTheme.colors.ink,
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "读过的故事，都会留下折痕。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = BaimiaoTheme.colors.inkMuted,
-        )
         Spacer(Modifier.height(24.dp))
-        StatsStrip(stats = state.stats, activeDays = state.stats.activeDaysThisWeek)
+        StatsStrip(stats = state.stats)
         Spacer(Modifier.height(30.dp))
 
         SectionLabel("阅读")
         ProfileRow(
             icon = Icons.Outlined.History,
             label = "阅读记录",
-            value = "最近翻阅",
             tag = "profile_history",
             onClick = onHistory,
         )
@@ -100,7 +91,7 @@ fun ProfileScreen(
             value = if (state.completedDownloads > 0) {
                 "${state.completedDownloads} 话 · ${DownloadRepository.formatBytes(state.downloadedBytes)}"
             } else {
-                "离线阅读"
+                null
             },
             tag = "profile_downloads",
             onClick = onDownloads,
@@ -109,7 +100,6 @@ fun ProfileScreen(
         ProfileRow(
             icon = Icons.Outlined.Settings,
             label = "阅读与外观",
-            value = "翻页、主题与字号",
             tag = "profile_settings",
             onClick = onSettings,
         )
@@ -133,38 +123,11 @@ fun ProfileScreen(
         )
 
         Spacer(Modifier.height(32.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.6.dp)
-                .background(BaimiaoTheme.colors.rule),
-        )
-        Spacer(Modifier.height(20.dp))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            FoldLine(modifier = Modifier.width(64.dp))
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "白描 · 故事从一条线开始",
-                style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.inkFaint,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = "不收集账号，不上传阅读记录。",
-                style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.inkFaint,
-                textAlign = TextAlign.Center,
-            )
-        }
-        Spacer(Modifier.height(32.dp))
     }
 }
 
 @Composable
-private fun StatsStrip(stats: ReadingStats, activeDays: Int) {
+private fun StatsStrip(stats: ReadingStats) {
     Column {
         Box(
             Modifier
@@ -200,16 +163,6 @@ private fun StatsStrip(stats: ReadingStats, activeDays: Int) {
                 .fillMaxWidth()
                 .height(0.6.dp)
                 .background(BaimiaoTheme.colors.rule),
-        )
-        Spacer(Modifier.height(9.dp))
-        Text(
-            text = if (activeDays > 0) {
-                "本周有 $activeDays 天翻开过书页"
-            } else {
-                "本周还没有翻开一本书"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = BaimiaoTheme.colors.inkFaint,
         )
     }
 }

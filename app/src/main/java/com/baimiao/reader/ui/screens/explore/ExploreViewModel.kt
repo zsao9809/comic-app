@@ -39,6 +39,8 @@ data class ExploreUiState(
     val isLoadingMore: Boolean = false,
     val hasMore: Boolean = false,
     val totalResults: Int? = null,
+    val popularHasMore: Boolean = false,
+    val isLoadingMorePopular: Boolean = false,
     val error: SourceException? = null,
 ) {
     val activeFilterCount: Int
@@ -149,6 +151,44 @@ class ExploreViewModel(
         search(reset = false)
     }
 
+    fun loadMorePopular() {
+        val current = _state.value
+        if (
+            current.hasSearched ||
+            !current.popularHasMore ||
+            current.isInitialLoading ||
+            current.isLoadingMorePopular
+        ) {
+            return
+        }
+        _state.update { it.copy(isLoadingMorePopular = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val page = catalogRepository.popular(
+                    sourceId = current.sourceId,
+                    offset = current.popular.size,
+                )
+                _state.update { state ->
+                    state.copy(
+                        popular = (state.popular + page.items).distinctBy { it.key.value },
+                        popularHasMore = page.hasMore,
+                        isLoadingMorePopular = false,
+                        error = null,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        isLoadingMorePopular = false,
+                        error = error.asSourceException(),
+                    )
+                }
+            }
+        }
+    }
+
     fun selectHistory(query: String) {
         _state.update { it.copy(query = query) }
         submitQuery(query)
@@ -192,6 +232,7 @@ class ExploreViewModel(
                 _state.update {
                     it.copy(
                         popular = popular.items,
+                        popularHasMore = popular.hasMore,
                         tags = tags,
                         isInitialLoading = false,
                         error = null,

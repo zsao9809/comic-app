@@ -98,10 +98,7 @@ fun LibraryScreen(
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
                     LibraryHeader(
-                        count = state.allItems.size,
-                        readingCount = state.allItems.count { it.lastReadChapterId != null },
                         isRefreshing = state.isRefreshing,
-                        isLoading = state.isLoading,
                         onRefresh = viewModel::checkForUpdates,
                     )
                 }
@@ -251,10 +248,7 @@ fun LibraryScreen(
 
 @Composable
 private fun LibraryHeader(
-    count: Int,
-    readingCount: Int,
     isRefreshing: Boolean,
-    isLoading: Boolean,
     onRefresh: () -> Unit,
 ) {
     Column {
@@ -279,16 +273,6 @@ private fun LibraryHeader(
             text = "书架",
             style = MaterialTheme.typography.displaySmall,
             color = BaimiaoTheme.colors.ink,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = when {
-                isLoading -> "正在读取书架…"
-                count == 0 -> "收藏的作品会在这里排成一行"
-                else -> "$count 本书 · $readingCount 本在读"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = BaimiaoTheme.colors.inkMuted,
         )
         Spacer(Modifier.height(16.dp))
     }

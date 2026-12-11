@@ -23,7 +23,7 @@ class MangaDexSource internal constructor(
     override val id: String = "mangadex"
     override val name: String = "MangaDex"
     override val description: String =
-        "MangaDex 公共 API · 中文翻译章节 · 仅展示安全内容分级"
+        "MangaDex 公共 API · 中文优先，缺失时补入其他语言 · 仅展示安全内容分级"
     override val websiteUrl: String = "https://mangadex.org"
     override val supportsLatest: Boolean = true
 

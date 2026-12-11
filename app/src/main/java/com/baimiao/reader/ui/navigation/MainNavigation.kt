@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -73,15 +74,7 @@ fun MainNavigation(
             ) {
                 BaimiaoBottomBar(
                     currentRoute = route,
-                    onTabSelected = { tab ->
-                        navController.navigate(tab.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onTabSelected = { tab -> navController.switchTopLevel(tab.route) },
                 )
             }
         },
@@ -111,8 +104,8 @@ fun MainNavigation(
                             onContinueReading = { sourceId, mangaId, chapterId ->
                                 navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
                             },
-                            onOpenExplore = { navController.navigate(Destinations.EXPLORE) },
-                            onOpenLibrary = { navController.navigate(Destinations.LIBRARY) },
+                            onOpenExplore = { navController.switchTopLevel(Destinations.EXPLORE) },
+                            onOpenLibrary = { navController.switchTopLevel(Destinations.LIBRARY) },
                         )
                     }
                 }
@@ -138,7 +131,7 @@ fun MainNavigation(
                             onContinue = { sourceId, mangaId, chapterId ->
                                 navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
                             },
-                            onDiscover = { navController.navigate(Destinations.EXPLORE) },
+                            onDiscover = { navController.switchTopLevel(Destinations.EXPLORE) },
                         )
                     }
                 }
@@ -197,12 +190,7 @@ fun MainNavigation(
                         onOpenManga = { sourceId, mangaId ->
                             navController.navigate(Destinations.details(sourceId, mangaId))
                         },
-                        onDiscover = {
-                            navController.navigate(Destinations.EXPLORE) {
-                                popUpTo(Destinations.HOME)
-                                launchSingleTop = true
-                            }
-                        },
+                        onDiscover = { navController.switchTopLevel(Destinations.EXPLORE) },
                     )
                 }
                 composable(Destinations.HISTORY) {
@@ -216,12 +204,7 @@ fun MainNavigation(
                         onContinue = { sourceId, mangaId, chapterId ->
                             navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
                         },
-                        onDiscover = {
-                            navController.navigate(Destinations.EXPLORE) {
-                                popUpTo(Destinations.HOME)
-                                launchSingleTop = true
-                            }
-                        },
+                        onDiscover = { navController.switchTopLevel(Destinations.EXPLORE) },
                     )
                 }
                 composable(Destinations.SETTINGS) {
@@ -260,6 +243,16 @@ fun MainNavigation(
     }
 }
 
+
+private fun NavHostController.switchTopLevel(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
 
 @Composable
 private fun ResponsiveTopLevel(content: @Composable () -> Unit) {

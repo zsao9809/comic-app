@@ -20,6 +20,7 @@ import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.data.source.mangadex.ApiRateLimiter
 import com.baimiao.reader.data.source.mangadex.MangaDexApiFactory
 import com.baimiao.reader.data.source.mangadex.MangaDexSource
+import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.demo.DemoSeeder
 import com.baimiao.reader.demo.DemoSource
 import java.util.concurrent.TimeUnit
@@ -61,6 +62,8 @@ class AppContainer(context: Context) {
         api = MangaDexApiFactory.create(apiOkHttpClient),
     )
 
+    private val dongmanSource = DongmanSource(client = baseOkHttpClient)
+
     private val demoSource: DemoSource? = if (BuildConfig.DEBUG) {
         DemoSource(appContext) { time.nowMillis() }
     } else {
@@ -70,6 +73,7 @@ class AppContainer(context: Context) {
     val sourceRegistry: SourceRegistry = SourceRegistry(
         buildList {
             add(mangaDexSource)
+            add(dongmanSource)
             demoSource?.let(::add)
         },
     )

@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.ui.components.FoldLine
@@ -53,12 +52,6 @@ fun AboutScreen(onBack: () -> Unit, onPrivacy: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "故事，从一条线开始。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = BaimiaoTheme.colors.inkMuted,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
                 text = "版本 ${BuildConfig.VERSION_NAME.removeSuffix("-debug")} · 技术预览",
                 style = MaterialTheme.typography.labelSmall,
                 color = BaimiaoTheme.colors.inkFaint,
@@ -73,7 +66,7 @@ fun AboutScreen(onBack: () -> Unit, onPrivacy: () -> Unit) {
             )
             AboutSection(
                 title = "内容与版权",
-                body = "内置的远程内容来自 MangaDex 公共 API。白描不托管漫画、不提供盗版站点，也不绕过任何付费或登录限制。作品与汉化内容归原作者、出版方与汉化组所有，请在条件允许时支持正版。",
+                body = "远程内容来自 MangaDex 公共 API 与咚漫官网公开的免费章节。白描不托管漫画、不提供盗版站点，也不绕过任何付费或登录限制。作品与汉化内容归原作者、出版方与汉化组所有，请在条件允许时支持正版。",
             )
             AboutSection(
                 title = "隐私",
@@ -90,20 +83,6 @@ fun AboutScreen(onBack: () -> Unit, onPrivacy: () -> Unit) {
                     .padding(vertical = 12.dp),
                 style = MaterialTheme.typography.labelLarge,
                 color = BaimiaoTheme.colors.indigo,
-            )
-            Spacer(Modifier.height(12.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(0.6.dp)
-                    .background(BaimiaoTheme.colors.rule),
-            )
-            Spacer(Modifier.height(18.dp))
-            Text(
-                text = "克制，是一种阅读方式。\n白描 · 2026",
-                style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.inkFaint,
-                textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(32.dp))
             Spacer(Modifier.navigationBarsPadding())

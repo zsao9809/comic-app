@@ -13,7 +13,7 @@ internal interface MangaDexApi {
         @Query("includedTags[]") includedTags: List<String> = emptyList(),
         @Query("includedTagsMode") includedTagsMode: String = "AND",
         @Query("status[]") statuses: List<String> = emptyList(),
-        @Query("availableTranslatedLanguage[]") languages: List<String> = DEFAULT_LANGUAGES,
+        @Query("availableTranslatedLanguage[]") languages: List<String> = DEFAULT_LIST_LANGUAGES,
         @Query("contentRating[]") contentRatings: List<String> = CONTENT_RATINGS,
         @Query("includes[]") includes: List<String> = DEFAULT_INCLUDES,
         @Query("order[followedCount]") orderFollowedCount: String? = null,
@@ -35,7 +35,7 @@ internal interface MangaDexApi {
         @Path("mangaId") mangaId: String,
         @Query("limit") limit: Int,
         @Query("offset") offset: Int,
-        @Query("translatedLanguage[]") languages: List<String> = DEFAULT_LANGUAGES,
+        @Query("translatedLanguage[]") languages: List<String> = CHAPTER_LANGUAGES,
         @Query("contentRating[]") contentRatings: List<String> = CONTENT_RATINGS,
         @Query("includes[]") includes: List<String> = listOf("scanlation_group"),
         @Query("order[volume]") orderVolume: String = "desc",
@@ -55,7 +55,8 @@ internal interface MangaDexApi {
     suspend fun tags(): TagListResponseDto
 
     companion object {
-        val DEFAULT_LANGUAGES = listOf("zh", "zh-hk")
+        val DEFAULT_LIST_LANGUAGES = listOf("zh", "zh-hk")
+        val CHAPTER_LANGUAGES = listOf("zh", "zh-hk", "en")
         val CONTENT_RATINGS = listOf("safe")
         val DEFAULT_INCLUDES = listOf("cover_art", "author", "artist")
         const val BASE_URL = "https://api.mangadex.org/"

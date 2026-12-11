@@ -77,6 +77,7 @@ class DetailsViewModel(
 
     private var loadedRawChapterOffset = 0
     private var loadedRawChapters: List<Chapter> = emptyList()
+    private var autoLoadJob: kotlinx.coroutines.Job? = null
 
     init {
         libraryRepository.observeIsFollowed(sourceId, mangaId)
@@ -122,6 +123,7 @@ class DetailsViewModel(
     }
 
     private fun load(refresh: Boolean) {
+        autoLoadJob?.cancel()
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -167,6 +169,7 @@ class DetailsViewModel(
                         ),
                     )
                 }
+                if (chapterPage.hasMore) autoLoadAllChapters()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -184,6 +187,10 @@ class DetailsViewModel(
     }
 
     private fun loadChapters(reset: Boolean) {
+        if (reset) {
+            autoLoadJob?.cancel()
+            _state.update { it.copy(isLoadingMoreChapters = false) }
+        }
         if (_state.value.isLoadingMoreChapters) return
         _state.update {
             it.copy(
@@ -236,6 +243,50 @@ class DetailsViewModel(
     }
 
     fun loadMoreChapters() = loadChapters(reset = false)
+
+    private fun autoLoadAllChapters() {
+        autoLoadJob?.cancel()
+        autoLoadJob = viewModelScope.launch {
+            _state.update { it.copy(isLoadingMoreChapters = true) }
+            try {
+                var attempts = 0
+                while (_state.value.hasMoreChapters && attempts < MAX_AUTO_CHAPTER_PAGES) {
+                    val offset = loadedRawChapterOffset
+                    val page = catalogRepository.chapters(
+                        mangaId = mangaId,
+                        sourceId = sourceId,
+                        offset = offset,
+                        limit = 100,
+                    )
+                    if (page.items.isEmpty()) {
+                        _state.update { it.copy(hasMoreChapters = false) }
+                        break
+                    }
+                    loadedRawChapterOffset = offset + page.items.size
+                    loadedRawChapters = ChapterOrdering.dedupe(loadedRawChapters + page.items)
+                    _state.update { current ->
+                        current.copy(
+                            chapters = ChapterOrdering.sorted(
+                                loadedRawChapters,
+                                descending = current.chaptersDescending,
+                            ),
+                            hasMoreChapters = page.hasMore,
+                            totalChapters = page.total ?: current.totalChapters,
+                            chaptersError = null,
+                        )
+                    }
+                    if (!page.hasMore) break
+                    attempts++
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(chaptersError = error.asSourceException()) }
+            } finally {
+                _state.update { it.copy(isLoadingMoreChapters = false) }
+            }
+        }
+    }
 
     fun toggleSort() {
         _state.update { current ->
@@ -304,5 +355,9 @@ class DetailsViewModel(
         }
         val ascending = ChapterOrdering.sortedAscending(current.chapters)
         return ascending.firstOrNull { readStates[it.id]?.completed != true } ?: ascending.firstOrNull()
+    }
+
+    private companion object {
+        const val MAX_AUTO_CHAPTER_PAGES = 50
     }
 }

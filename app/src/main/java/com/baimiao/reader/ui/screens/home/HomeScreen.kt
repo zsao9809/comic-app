@@ -50,9 +50,6 @@ import com.baimiao.reader.ui.components.SectionHeader
 import com.baimiao.reader.ui.components.TodayPickCard
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -139,7 +136,6 @@ fun HomeScreen(
                 item(key = "updates-header") {
                     SectionHeader(
                         title = "书架",
-                        subtitle = "${state.updates.size} 本收藏，接着上次读",
                         actionLabel = "全部",
                         onAction = onOpenLibrary,
                         modifier = Modifier.padding(
@@ -165,13 +161,12 @@ fun HomeScreen(
                 }
             }
 
-            state.sections.forEachIndexed { index, section ->
+            state.sections.forEach { section ->
                 item(key = "section-header-${section.id}") {
                     SectionHeader(
                         title = section.title,
-                        subtitle = section.subtitle,
-                        actionLabel = if (index == state.sections.lastIndex) "更多" else null,
-                        onAction = if (index == state.sections.lastIndex) onOpenExplore else null,
+                        actionLabel = "全部",
+                        onAction = onOpenExplore,
                         modifier = Modifier.padding(
                             start = BaimiaoSpacing.page,
                             end = BaimiaoSpacing.page,
@@ -209,16 +204,6 @@ fun HomeScreen(
                 }
             }
 
-            item(key = "footer") {
-                HomeFooter(
-                    isDemo = state.isDemo,
-                    modifier = Modifier.padding(
-                        start = BaimiaoSpacing.page,
-                        end = BaimiaoSpacing.page,
-                        top = 36.dp,
-                    ),
-                )
-            }
         }
     }
 }
@@ -243,15 +228,7 @@ private fun HomeHeader(
                 }
             },
         )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = LocalDate.now().format(
-                DateTimeFormatter.ofPattern("M月d日 EEE", Locale.SIMPLIFIED_CHINESE),
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = BaimiaoTheme.colors.inkFaint,
-        )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(18.dp))
         Text(
             text = "今天，读点什么",
             style = MaterialTheme.typography.headlineMedium,
@@ -451,37 +428,6 @@ private fun InlineErrorBanner(
                 .padding(start = 12.dp)
                 .clickable(onClick = onRetry)
                 .padding(4.dp),
-        )
-    }
-}
-
-@Composable
-private fun HomeFooter(
-    isDemo: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(0.6.dp)
-                .background(BaimiaoTheme.colors.rule),
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = if (isDemo) {
-                "演示书库 · 原创示例内容"
-            } else {
-                "内容来自 MangaDex 公共 API · 支持创作者与正版平台"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = BaimiaoTheme.colors.inkFaint,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "白描不托管漫画，也不内置第三方盗版站点。",
-            style = MaterialTheme.typography.labelSmall,
-            color = BaimiaoTheme.colors.inkFaint,
         )
     }
 }

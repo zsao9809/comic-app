@@ -131,12 +131,6 @@ fun ExploreScreen(
                         style = MaterialTheme.typography.displaySmall,
                         color = BaimiaoTheme.colors.ink,
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "从一部作品开始，走进另一种生活。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = BaimiaoTheme.colors.inkMuted,
-                    )
                     Spacer(Modifier.height(18.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.weight(1f)) {
@@ -271,7 +265,6 @@ fun ExploreScreen(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-header") {
                     SectionHeader(
                         title = "热门作品",
-                        subtitle = "按作品热度排序",
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -292,7 +285,7 @@ fun ExploreScreen(
                     item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-empty") {
                         EmptyState(
                             title = "内容源正在休息",
-                            body = "暂时没有可以展示的中文作品。稍后回来，或换一个内容源。",
+                            body = "稍后回来，或换一个内容源。",
                         )
                     }
                 } else {
@@ -318,7 +311,6 @@ fun ExploreScreen(
                         item(span = { GridItemSpan(maxLineSpan) }, key = "more-header") {
                             SectionHeader(
                                 title = "继续发现",
-                                subtitle = "更多中文可读作品",
                                 modifier = Modifier.padding(top = 10.dp),
                             )
                         }
@@ -332,6 +324,21 @@ fun ExploreScreen(
                                 onClick = { onOpenManga(manga.sourceId, manga.id) },
                                 showChapter = true,
                             )
+                        }
+                    }
+
+                    if (state.popularHasMore) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "popular-load-more") {
+                            val loadMoreError = state.error
+                            if (loadMoreError != null) {
+                                LoadMoreError(
+                                    message = loadMoreError.toUserMessage(),
+                                    onRetry = viewModel::loadMorePopular,
+                                )
+                            } else {
+                                LaunchedEffect(state.popular.size) { viewModel.loadMorePopular() }
+                                InlineLoading(label = "继续发现")
+                            }
                         }
                     }
                 }
@@ -590,12 +597,6 @@ private fun QuickTagRow(
 ) {
     if (tags.isEmpty()) return
     Column {
-        Text(
-            text = "按题材逛逛",
-            style = MaterialTheme.typography.labelMedium,
-            color = BaimiaoTheme.colors.inkFaint,
-        )
-        Spacer(Modifier.height(10.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -111,7 +111,6 @@ fun SettingsScreen(
             SettingsSection(title = "下载") {
                 SettingsSwitchRow(
                     title = "仅 Wi-Fi 下载",
-                    subtitle = "避免消耗蜂窝流量；仅影响之后新加入的下载任务",
                     checked = state.settings.downloads.wifiOnly,
                     onCheckedChange = viewModel::setWifiOnly,
                 )
@@ -212,7 +211,6 @@ fun SettingsScreen(
 @Composable
 private fun SettingsSwitchRow(
     title: String,
-    subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -223,19 +221,12 @@ private fun SettingsSwitchRow(
             .padding(vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = BaimiaoTheme.colors.ink,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = BaimiaoTheme.colors.inkFaint,
-            )
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = BaimiaoTheme.colors.ink,
+            modifier = Modifier.weight(1f),
+        )
         Switch(
             checked = checked,
             onCheckedChange = null,

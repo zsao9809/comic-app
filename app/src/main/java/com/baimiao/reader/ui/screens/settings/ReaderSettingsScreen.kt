@@ -131,21 +131,18 @@ fun ReaderSettingsScreen(
             SettingsSection(title = "阅读时") {
                 ToggleRow(
                     title = "保持屏幕常亮",
-                    subtitle = "阅读时不自动锁屏",
                     checked = reader.keepScreenOn,
                     onCheckedChange = viewModel::setKeepScreenOn,
                 )
                 Hairline()
                 ToggleRow(
                     title = "使用省流图片",
-                    subtitle = "图片更小，加载更快；清晰度略低",
                     checked = reader.dataSaver,
                     onCheckedChange = viewModel::setDataSaver,
                 )
                 Hairline()
                 ToggleRow(
                     title = "显示页码",
-                    subtitle = "在底部显示当前页数",
                     checked = reader.showPageNumber,
                     onCheckedChange = viewModel::setShowPageNumber,
                 )
@@ -210,7 +207,6 @@ private fun OptionChip(
 @Composable
 private fun ToggleRow(
     title: String,
-    subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -225,19 +221,12 @@ private fun ToggleRow(
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = BaimiaoTheme.colors.ink,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = BaimiaoTheme.colors.inkFaint,
-            )
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = BaimiaoTheme.colors.ink,
+            modifier = Modifier.weight(1f),
+        )
         Switch(
             checked = checked,
             onCheckedChange = null,

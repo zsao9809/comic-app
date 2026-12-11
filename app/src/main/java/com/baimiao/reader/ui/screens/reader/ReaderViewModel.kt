@@ -453,7 +453,7 @@ class ReaderViewModel(
         var offset = 0
         var hasMore = true
         var pagesFetched = 0
-        while (hasMore && pagesFetched < 5) {
+        while (hasMore && pagesFetched < MAX_CHAPTER_PAGES) {
             val page = catalogRepository.chapters(
                 mangaId = mangaId,
                 sourceId = sourceId,
@@ -471,6 +471,7 @@ class ReaderViewModel(
     private companion object {
         const val TAG = "ReaderViewModel"
         const val KEY_CURRENT_CHAPTER = "reader_current_chapter"
+        const val MAX_CHAPTER_PAGES = 50
     }
 
     private fun dedupeChapters(chapters: List<Chapter>): List<Chapter> =

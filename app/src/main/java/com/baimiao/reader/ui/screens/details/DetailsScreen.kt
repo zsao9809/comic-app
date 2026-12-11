@@ -83,7 +83,6 @@ import coil3.compose.AsyncImage
 import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.DownloadItem
 import com.baimiao.reader.core.model.DownloadStatus
-import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.MangaCover
@@ -94,8 +93,6 @@ import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -219,7 +216,7 @@ fun DetailsScreen(
                 } else if (state.chapters.isEmpty()) {
                     item(key = "chapter-empty") {
                         Text(
-                            text = "这部作品暂时没有中文可读章节。",
+                            text = "这部作品暂时没有可读章节。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = BaimiaoTheme.colors.inkMuted,
                             modifier = Modifier
@@ -458,49 +455,6 @@ private fun MangaHero(
                 )
                 Spacer(Modifier.width(18.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .width(18.dp)
-                                .height(1.5.dp)
-                                .background(Color(0xFFC7422B)),
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            text = state.sourceName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFF4F1E8).copy(alpha = 0.72f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            text = "·",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFF4F1E8).copy(alpha = 0.38f),
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            text = statusLabel(manga.status),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFF4F1E8).copy(alpha = 0.72f),
-                        )
-                        manga.year?.let { year ->
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                text = "·",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFF4F1E8).copy(alpha = 0.38f),
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                text = "${year}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFF4F1E8).copy(alpha = 0.72f),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = manga.title,
                         style = MaterialTheme.typography.displaySmall,
@@ -508,16 +462,6 @@ private fun MangaHero(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (!manga.altTitle.isNullOrBlank() && manga.altTitle != manga.title) {
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = manga.altTitle.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFF4F1E8).copy(alpha = 0.58f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                     Spacer(Modifier.height(9.dp))
                     Text(
                         text = listOfNotNull(
@@ -705,10 +649,11 @@ private fun ChapterHeader(
             Text(
                 text = when {
                     state.chaptersError != null && state.chapters.isEmpty() -> "章节加载失败"
-                    state.chaptersLoading -> "正在加载章节…"
-                    state.chaptersCount == 0 -> "${state.sourceName} 上暂时没有可读的中文章节"
+                    state.chaptersLoading -> "正在加载章节"
+                    state.chaptersCount == 0 -> "暂无可读章节"
                     state.readCount > 0 -> "已读 ${state.readCount} / ${state.chaptersCount} 话"
-                    else -> "已加载 ${state.chaptersCount} / 共 ${state.totalChapters ?: state.chaptersCount} 话"
+                    state.hasMoreChapters -> "已加载 ${state.chaptersCount} 话"
+                    else -> "${state.chaptersCount} 话"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = BaimiaoTheme.colors.inkMuted,
@@ -872,22 +817,17 @@ private fun chapterMeta(chapter: Chapter, readState: com.baimiao.reader.core.mod
     if (chapter.volume != null) parts += "第 ${chapter.volume} 卷"
     if (readState?.completed == true) parts += "已读"
     if (chapter.pageCount > 0) parts += "${chapter.pageCount} 页"
-    if (!chapter.scanlationGroup.isNullOrBlank()) parts += chapter.scanlationGroup.orEmpty()
     if (readState != null && !readState.completed && readState.pageIndex > 0) {
         parts += "读到 ${readState.pageIndex + 1}/${readState.pageCount}"
     }
-    chapter.publishedAt?.let { timestamp ->
-        parts += SimpleDateFormat("yyyy.MM.dd", Locale.CHINA).format(Date(timestamp))
+    if (chapter.language.isNotBlank() && !chapter.language.startsWith("zh")) {
+        parts += when (chapter.language) {
+            "en" -> "英语"
+            "ja" -> "日语"
+            else -> chapter.language.uppercase(Locale.ROOT)
+        }
     }
     return parts.joinToString("  ")
-}
-
-private fun statusLabel(status: PublicationStatus): String = when (status) {
-    PublicationStatus.ONGOING -> "连载中"
-    PublicationStatus.COMPLETED -> "已完结"
-    PublicationStatus.HIATUS -> "休刊中"
-    PublicationStatus.CANCELLED -> "已取消"
-    PublicationStatus.UNKNOWN -> "连载"
 }
 
 private fun errorMessage(error: com.baimiao.reader.core.model.SourceException): String = when (error) {

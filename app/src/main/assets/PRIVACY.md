@@ -16,8 +16,8 @@ This data remains until you clear it in Settings, delete a download, or uninstal
 
 When you use discovery, search, details, online reading or download:
 
-- Direct HTTPS requests are made to MangaDex (`api.mangadex.org`) and its image CDN (`uploads.mangadex.org`, `*.mangadex.network`).
-- Requests include your IP address, the app User-Agent, the requested manga/chapter identifiers, and — when you search — the search text as the API title query. MangaDex processes these requests under its own terms and privacy policy.
+- Direct HTTPS requests are made to the selected source and its image CDN: MangaDex (`api.mangadex.org`, `uploads.mangadex.org`, `*.mangadex.network`) or Dongman (`m.dongmanmanhua.cn`, `cdn.dongmanmanhua.cn`, `cdn-sns.dongmanmanhua.cn`).
+- Requests include your IP address, the app User-Agent, the requested manga/chapter identifiers, and — when you search — the search text. Each source processes these requests under its own terms and privacy policy.
 - Baimiao has no proxy server and does not receive a copy of those requests.
 
 ## Permissions
@@ -26,7 +26,7 @@ When you use discovery, search, details, online reading or download:
 
 ## Children and content
 
-The app requests MangaDex's `safe` content rating only and is not directed at children under 13. No age verification, parental control or real-name system is included in this preview.
+MangaDex requests use its `safe` content rating only; Dongman only exposes free public chapters. The app is not directed at children under 13. No age verification, parental control or real-name system is included in this preview.
 
 ## Your choices
 
