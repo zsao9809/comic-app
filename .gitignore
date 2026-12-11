@@ -28,3 +28,6 @@ out/
 
 # Stable preview signing key (not for production)
 !keystore/baimiao-preview.p12
+
+# APKs pulled from the preview release
+builds/

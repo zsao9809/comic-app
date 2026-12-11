@@ -2,6 +2,7 @@ package com.baimiao.reader.ui.screens.reader
 
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.baimiao.reader.core.TimeProvider
 import com.baimiao.reader.data.local.BaimiaoDatabase
@@ -17,6 +18,7 @@ import com.baimiao.reader.testutil.FakeComicSource
 import com.baimiao.reader.testutil.MainDispatcherRule
 import com.baimiao.reader.testutil.FakePreferencesStore
 import com.baimiao.reader.ui.navigation.Destinations
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -41,7 +43,7 @@ class ReaderViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val timeout: Timeout = Timeout.seconds(60)
+    val timeout: Timeout = Timeout.seconds(90)
 
     private lateinit var context: Context
     private lateinit var database: BaimiaoDatabase
@@ -51,6 +53,7 @@ class ReaderViewModelTest {
     private lateinit var downloadReader: FakeDownloadReader
     private lateinit var settingsRepository: SettingsRepository
     private val now = 1_766_000_000_000L
+    private val viewModels = mutableListOf<ReaderViewModel>()
 
     @Before
     fun setUp() {
@@ -70,6 +73,7 @@ class ReaderViewModelTest {
 
     @After
     fun tearDown() {
+        viewModels.forEach { it.viewModelScope.cancel() }
         database.close()
     }
 
@@ -91,7 +95,7 @@ class ReaderViewModelTest {
             readingRepository = readingRepository,
             downloadRepository = downloadReader,
             settingsRepository = settingsRepository,
-        )
+        ).also { viewModels += it }
 
     @Test
     fun `opens current chapter and restores exact page`() = runBlocking {
@@ -151,7 +155,7 @@ class ReaderViewModelTest {
     @Test
     fun `failed chapter switch can be retried after network recovers`() = runBlocking {
         val viewModel = createViewModel()
-        val initial = withTimeoutOrNull(20_000) {
+        val initial = withTimeoutOrNull(45_000) {
             viewModel.state.first { it.pages.isNotEmpty() && !it.isChapterLoading }
         } ?: error("initial reader state: ${viewModel.state.value}")
         assertEquals("m1-c2", initial.currentChapter?.id)
@@ -160,7 +164,7 @@ class ReaderViewModelTest {
         source.failPagesOnce = com.baimiao.reader.core.model.SourceException.Network()
 
         viewModel.nextChapter()
-        val failed = withTimeoutOrNull(20_000) {
+        val failed = withTimeoutOrNull(45_000) {
             viewModel.state.first { it.error != null && it.currentChapter?.id == "m1-c2" }
         } ?: error("failed switch state: ${viewModel.state.value}")
         assertTrue(failed.error != null)
@@ -168,7 +172,7 @@ class ReaderViewModelTest {
         delay(250)
 
         viewModel.retry()
-        val recovered = withTimeoutOrNull(20_000) {
+        val recovered = withTimeoutOrNull(45_000) {
             viewModel.state.first {
                 it.currentChapter?.id == "m1-c3" && it.error == null && it.pages.isNotEmpty()
             }

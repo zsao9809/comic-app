@@ -13,6 +13,7 @@ fi
 
 api="https://api.github.com/repos/$repo/releases/tags/$tag"
 headers=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+asset_headers=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream")
 
 mkdir -p "$out_dir"
 release_json="$out_dir/.release.json"
@@ -34,7 +35,7 @@ PY
 
 version_id="$(asset_id VERSION.txt)"
 version_file="$out_dir/.version.txt"
-curl -fsSL "${headers[@]}" -H "Accept: application/octet-stream" \
+curl -fsSL "${asset_headers[@]}" \
   "https://api.github.com/repos/$repo/releases/assets/$version_id" -o "$version_file"
 version_name="$(sed -n 's/^versionName=//p' "$version_file" | head -1)"
 version_code="$(sed -n 's/^versionCode=//p' "$version_file" | head -1)"
@@ -46,7 +47,7 @@ fi
 apk_id="$(asset_id baimiao-1.0.0-preview.apk)"
 apk_name="baimiao-${version_name}-c${version_code}.apk"
 apk_path="$out_dir/$apk_name"
-curl -fsSL "${headers[@]}" -H "Accept: application/octet-stream" \
+curl -fsSL "${asset_headers[@]}" \
   "https://api.github.com/repos/$repo/releases/assets/$apk_id" -o "$apk_path"
 
 cp "$apk_path" "$out_dir/latest.apk"
