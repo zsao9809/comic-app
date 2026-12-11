@@ -139,7 +139,7 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 - **测试隔离**：6 个 Compose 测试共用一个 `BaimiaoApplication`/数据库，只在 instrumentation 启动前 `pm clear`；没有逐测试清库，失败顺序可能影响状态。
 - **长下载/后台**：没有前台服务，WorkManager 在 Doze/后台可能被推迟；长章节、锁屏续传、进程被杀没有测试。
 - **阅读器专项**：页内重试（`refreshPages`）已实现但没有自动化测试；5000 条以上目录、目录外章节从详情打开、RTL 翻页、缩放后手势冲突没有 UI 测试。
-- **发布**：没有 release signing、AAB、minify/shrink、安装升级或 store 检查；当前发布物是 debug 签名预览。
+- **发布**：预览使用仓库内固定的非生产 PKCS12 签名，没有生产 release signing、AAB、minify/shrink 或 store 检查；从旧随机 debug 签名升级需卸载一次。
 - **Lint/构建通过状态**：命令存在，但结果只存在于 1 天 artifact；本文不声称某次 Lint 已通过。
 
 ## 6. 独立复核

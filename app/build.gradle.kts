@@ -12,21 +12,39 @@ android {
     namespace = "com.baimiao.reader"
     compileSdk = 35
 
+    val previewBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+
+    signingConfigs {
+        create("preview") {
+            storeFile = rootProject.file("keystore/baimiao-preview.p12")
+            storePassword = "baimiao-preview"
+            keyAlias = "baimiao-preview"
+            keyPassword = "baimiao-preview"
+            storeType = "PKCS12"
+        }
+    }
+
     defaultConfig {
         applicationId = "com.baimiao.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0-preview"
+        versionCode = previewBuildNumber ?: 1
+        versionName = if (previewBuildNumber == null) {
+            "1.0.0-preview"
+        } else {
+            "1.0.0-preview.$previewBuildNumber"
+        }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
 
     buildTypes {
         debug {
+            signingConfig = signingConfigs.getByName("preview")
             versionNameSuffix = "-debug"
         }
         release {
+            signingConfig = signingConfigs.getByName("preview")
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(

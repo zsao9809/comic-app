@@ -10,7 +10,7 @@
 
 ## 状态
 
-**1.0.0 技术预览。** APK 通过 GitHub Actions 在云端构建，使用 debug 签名，适合安装体验与验收，不是应用商店发行包。生产签名、Google Play / 中国应用商店上架材料、备案与内容授权不在本仓库交付范围内；详见 [docs/RELEASE.md](docs/RELEASE.md)。
+**1.0.0 技术预览。** APK 通过 GitHub Actions 在云端构建，使用固定的非生产预览签名，适合安装体验与验收，不是应用商店发行包。生产签名、Google Play / 中国应用商店上架材料、备案与内容授权不在本仓库交付范围内；详见 [docs/RELEASE.md](docs/RELEASE.md)。
 
 ## 设计
 
@@ -44,7 +44,7 @@
 
 ## 安装
 
-从 [Releases](https://github.com/zsao9809/comic-app/releases/tag/v1.0.0-preview) 下载 `baimiao-1.0.0-preview.apk`，或从最新一次 `main` 构建的 Actions artifact 下载。Debug 签名意味着不同构建的签名可能不同；更新前若安装失败，需要先卸载旧预览版。
+从 [Releases](https://github.com/zsao9809/comic-app/releases/tag/v1.0.0-preview) 下载 `baimiao-1.0.0-preview.apk`，或从最新一次 `main` 构建的 Actions artifact 下载。云端构建号会写入 `versionCode`/`versionName`，且使用固定预览签名；从旧的随机 debug 签名预览升级需要卸载一次，之后可直接覆盖安装。
 
 - 最低系统：Android 8.0（API 26）
 - 目标：Android 15（API 35）

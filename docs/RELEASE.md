@@ -2,11 +2,11 @@
 
 ## Current status
 
-The repository produces a **debug-signed technical preview**, not a store-ready build.
+The repository produces a **technical preview signed with a committed, non-production PKCS12 key**, not a store-ready build.
 
-- `versionCode = 1`, `versionName = 1.0.0-preview` (`app/build.gradle.kts`)
+- `versionCode` = GitHub Actions run number, `versionName = 1.0.0-preview.<run>` (`app/build.gradle.kts`)
 - CI stages `app-debug.apk`, `app-debug-androidTest.apk`, test reports and the Room schema
-- A manual `workflow_dispatch` on `main` publishes `v1.0.0-preview` only after both `verify` and `android-qa` pass
+- A manual `workflow_dispatch` or `[release]` push on `main` rebuilds the APK and publishes `v1.0.0-preview` after `verify` passes; `android-qa` runs on `[shots]`/dispatch
 - The release asset is `baimiao-1.0.0-preview.apk` plus `SHA256SUMS.txt`
 
 ## What production would require

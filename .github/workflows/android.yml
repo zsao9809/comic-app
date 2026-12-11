@@ -211,7 +211,8 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk apk/app-debug.apk
           cp apk/app-debug.apk apk/baimiao-1.0.0-preview.apk
           (cd apk && sha256sum app-debug.apk > SHA256SUMS.txt)
-          sha256sum apk/baimiao-1.0.0-preview.apk > apk/SHA256SUMS-preview.txt
+          (cd apk && sha256sum baimiao-1.0.0-preview.apk > SHA256SUMS-preview.txt)
+          printf 'versionName=1.0.0-preview.%s\nversionCode=%s\n' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" > apk/VERSION.txt
 
       - name: Publish technical preview
         uses: softprops/action-gh-release@v2
@@ -226,3 +227,4 @@ jobs:
             apk/baimiao-1.0.0-preview.apk
             apk/SHA256SUMS-preview.txt
             apk/SHA256SUMS.txt
+            apk/VERSION.txt

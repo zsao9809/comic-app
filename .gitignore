@@ -25,3 +25,6 @@ out/
 # Committed evidence set lives under docs/
 !docs/screenshots/
 !docs/screenshots/**
+
+# Stable preview signing key (not for production)
+!keystore/baimiao-preview.p12

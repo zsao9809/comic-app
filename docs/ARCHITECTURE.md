@@ -31,7 +31,7 @@ ui/
 | 项 | 版本 |
 | --- | --- |
 | `applicationId` / namespace | `com.baimiao.reader` |
-| `versionCode` / `versionName` | `1` / `1.0.0`（debug 后缀 `-debug`） |
+| `versionCode` / `versionName` | GitHub run number / `1.0.0-preview.<run>`（本地默认 `1` / `1.0.0-preview`；debug 后缀 `-debug`） |
 | `minSdk` / `compileSdk` / `targetSdk` | 26 / 35 / 35 |
 | Java / Kotlin | 17 / 2.0.21 |
 | AGP / KSP | 8.7.3 / 2.0.21-1.0.28 |
@@ -151,7 +151,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 
 ## 8. 已知边界
 
-- 正式可发布物目前是 **debug 签名的技术预览**：`release` 构建 `isMinifyEnabled=false`、`isShrinkResources=false`；CI 发布的是 `app-debug.apk`，不是 AAB/生产签名包。详见 [RELEASE.md](RELEASE.md)。
+- 正式可发布物目前是 **固定非生产预览签名的技术预览**：`release` 构建 `isMinifyEnabled=false`、`isShrinkResources=false`；CI 发布的是 `app-debug.apk`，不是 AAB/生产签名包。详见 [RELEASE.md](RELEASE.md)。
 - 没有跨设备同步、推送通知、CBZ/EPUB 导入、WebDAV、账号、评论或广告；没有自定义源导入、来源/标签屏蔽或 deep link。
 - 阅读器与详情最多加载 50 页章节（MangaDex 每页 100 条原始记录；咚漫一次解析完整目录后在进程内切分）；搜索每页 20 条；首页热门/最新展示 9/12 条；历史页最多 60 条；搜索历史存 20 条、显示 8 条。
 - 单次 MangaDex 请求 `limit` 上限 100（`MAX_LIMIT/MAX_CHAPTER_LIMIT`）；超过 100 话只能靠分页，429 归一化为可重试错误。MangaDex 章节 feed 使用 `zh / zh-hk / en`，按话号去重时优先中文；详情和阅读器最多加载 50 页章节。

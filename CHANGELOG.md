@@ -17,6 +17,7 @@
 - 原创演示书库、种子数据、18 场景 Emulator 截图
 - 设置内的隐私与许可说明、第三方通知、OFL / Apache 许可文本
 - GitHub Actions 云构建、单元 / Room / ViewModel / Compose 测试、Lint、截图 QA 与存储清理
+- 云端 versionCode 随构建号自增，固定 PKCS12 预览签名替代每次新建的 debug 签名
 
 ### Fixed
 
@@ -39,7 +40,7 @@
 
 ### Known limitations
 
-- Debug 签名、debuggable 预览 APK；没有生产签名 / AAB / 商店上架材料
+- 固定非生产预览签名、debuggable APK；没有生产签名 / AAB / 商店上架材料
 - 无前台服务；极长或极慢的下载可能受 WorkManager 10 分钟窗口影响
 - Emulator 覆盖只有 API 30；未验证 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整矩阵
 - 离线下载不保存汉化组等完整在线元数据
