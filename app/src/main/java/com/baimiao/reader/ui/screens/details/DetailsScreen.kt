@@ -124,6 +124,13 @@ fun DetailsScreen(
     }
     val hasHero = state.manga != null
     val isOnline = LocalIsOnline.current
+    var lastChapterPage by remember { mutableStateOf(state.chapterPage) }
+    LaunchedEffect(state.chapterPage, state.chapters.size) {
+        if (state.chapters.isNotEmpty() && state.chapterPage != lastChapterPage) {
+            lastChapterPage = state.chapterPage
+            listState.animateScrollToItem(if (isOnline) 3 else 4)
+        }
+    }
 
     // Keep the status bar legible while the dark cover artwork scrolls under it.
     SideEffect {
