@@ -20,6 +20,7 @@ import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.data.source.mangadex.ApiRateLimiter
 import com.baimiao.reader.data.source.mangadex.MangaDexApiFactory
 import com.baimiao.reader.data.source.mangadex.MangaDexSource
+import com.baimiao.reader.data.source.copymanga.CopyMangaSource
 import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.data.source.manhuashe.ManhuasheSource
 import com.baimiao.reader.data.source.zaimanhua.ZaimanhuaSource
@@ -81,6 +82,11 @@ class AppContainer(context: Context) {
     } else {
         null
     }
+    private val copyMangaSource: CopyMangaSource? = if (BuildConfig.DEBUG) {
+        CopyMangaSource(client = baseOkHttpClient)
+    } else {
+        null
+    }
 
     private val demoSource: DemoSource? = if (BuildConfig.DEBUG) {
         DemoSource(appContext) { time.nowMillis() }
@@ -92,6 +98,7 @@ class AppContainer(context: Context) {
         buildList {
             manhuasheSource?.let(::add)
             zaimanhuaSource?.let(::add)
+            copyMangaSource?.let(::add)
             add(dongmanSource)
             add(mangaDexSource)
             demoSource?.let(::add)

@@ -84,9 +84,11 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 
 ## 4. 内容源策略
 
-- 正式构建注册 **咚漫（默认源）** 与 **MangaDex** 两个内容源；Debug 构建额外注册 `ManhuasheSource`、`ZaimanhuaSource`（非官方个人聚合源）与 `DemoSource`。Demo 仅用于 UI 测试/截图，release 不注册。正式构建没有用户导入源、JS/Java 插件、聚合站点或镜像源；Debug 个人预览的漫画社/再漫画例外。
+- 正式构建注册 **咚漫（默认源）** 与 **MangaDex** 两个内容源；Debug 构建额外注册 `ManhuasheSource`、`ZaimanhuaSource`、`CopyMangaSource`（非官方个人聚合源）与 `DemoSource`。Demo 仅用于 UI 测试/截图，release 不注册。正式构建没有用户导入源、JS/Java 插件、聚合站点或镜像源；Debug 个人预览的漫画社/再漫画/拷贝漫画例外。
 - 咚漫（`DongmanSource`）通过官网移动页与公开 JSON 接口读取简体中文条漫：榜单与更新页提供热门/最新，`searchResult` 提供搜索，作品页一次给出完整章节，阅读页给出公开图片地址。只读取免费公开章节，不处理登录、付费或地区限制。
 - 漫画社（`ManhuasheSource`，仅 Debug 个人预览）读取 `www.311s.com` 的公开分类/搜索/详情/阅读页：92k 级目录、服务端渲染章节列表、`comic.5um.net` / `manhua.5um.net` 图片直链。非官方聚合源，仅供作者个人使用，release 构建不注册。
+- 再漫画（`ZaimanhuaSource`，仅 Debug 个人预览）读取 `v4api.zaimanhua.com` 的公开 JSON：搜索、筛选列表、详情章节组、HD 阅读页。
+- 拷贝漫画（`CopyMangaSource`，仅 Debug 个人预览）使用 `api.copy4000.com` 公开 v3 接口与 `www.copy4000.com` 阅读页：搜索/榜单/详情/章节组，阅读页图片用页面内 AES 密钥解密。
 - MangaDex 请求只请求 **`contentRating[]=safe`**，语言 **`zh` + `zh-hk`**；作品列表要求 `hasAvailableChapters=true`，并带 `cover_art / author / artist`；章节 feed 不包含 external URL 与 empty pages，映射层还会用 `Chapter.isReadable` 二次过滤（`source/mangadex/MangaDexApi.kt:8-61`、`MangaDexSource.kt:79-96`）。
 - 不绕过登录、地区、付费或年龄限制；正式构建不内置第三方聚合站点（Debug 个人预览的漫画社除外）。没有账号服务器，也没有远端同步。
 - 没有额外的来源/标签屏蔽功能。当前“源策略”只有：safe rating、中文语言、外链/空页过滤，以及用户在已注册源之间切换 active source。不要把它描述成“屏蔽了某些来源”。
