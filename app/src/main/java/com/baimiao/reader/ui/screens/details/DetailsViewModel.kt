@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+const val DETAIL_CHAPTER_PAGE_SIZE = 30
+
 data class DetailsUiState(
     val sourceId: String = "",
     val mangaId: String = "",
@@ -45,7 +47,7 @@ data class DetailsUiState(
     val chaptersLoading: Boolean = true,
     val isLoadingMoreChapters: Boolean = false,
     val hasMoreChapters: Boolean = false,
-    val chaptersDescending: Boolean = true,
+    val chapterPage: Int = 0,
     val totalChapters: Int? = null,
     val sourceName: String = "MangaDex",
     val detailsError: SourceException? = null,
@@ -54,6 +56,14 @@ data class DetailsUiState(
 ) {
     val readCount: Int get() = readStates.values.count { it.completed }
     val chaptersCount: Int get() = chapters.size
+    val chapterPageCount: Int
+        get() = ((chapters.size + DETAIL_CHAPTER_PAGE_SIZE - 1) / DETAIL_CHAPTER_PAGE_SIZE)
+            .coerceAtLeast(1)
+    val pagedChapters: List<Chapter>
+        get() {
+            val page = chapterPage.coerceIn(0, chapterPageCount - 1)
+            return chapters.drop(page * DETAIL_CHAPTER_PAGE_SIZE).take(DETAIL_CHAPTER_PAGE_SIZE)
+        }
 }
 
 class DetailsViewModel(
@@ -152,12 +162,10 @@ class DetailsViewModel(
                 loadedRawChapterOffset = chapterPage.items.size
                 loadedRawChapters = ChapterOrdering.dedupe(chapterPage.items)
                 _state.update { current ->
-                    val shown = ChapterOrdering.sorted(
-                        loadedRawChapters,
-                        descending = current.chaptersDescending,
-                    )
+                    val shown = ChapterOrdering.sorted(loadedRawChapters, descending = true)
                     current.copy(
                         chapters = shown,
+                        chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown) - 1),
                         chaptersLoading = false,
                         hasMoreChapters = chapterPage.hasMore,
                         totalChapters = chapterPage.total,
@@ -215,12 +223,10 @@ class DetailsViewModel(
                 val raw = if (reset) page.items else loadedRawChapters + page.items
                 loadedRawChapters = ChapterOrdering.dedupe(raw)
                 _state.update { current ->
-                    val shown = ChapterOrdering.sorted(
-                        loadedRawChapters,
-                        descending = current.chaptersDescending,
-                    )
+                    val shown = ChapterOrdering.sorted(loadedRawChapters, descending = true)
                     current.copy(
                         chapters = shown,
+                        chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown) - 1),
                         chaptersLoading = false,
                         isLoadingMoreChapters = false,
                         hasMoreChapters = page.hasMore,
@@ -265,11 +271,10 @@ class DetailsViewModel(
                     loadedRawChapterOffset = offset + page.items.size
                     loadedRawChapters = ChapterOrdering.dedupe(loadedRawChapters + page.items)
                     _state.update { current ->
+                        val shown = ChapterOrdering.sorted(loadedRawChapters, descending = true)
                         current.copy(
-                            chapters = ChapterOrdering.sorted(
-                                loadedRawChapters,
-                                descending = current.chaptersDescending,
-                            ),
+                            chapters = shown,
+                            chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown) - 1),
                             hasMoreChapters = page.hasMore,
                             totalChapters = page.total ?: current.totalChapters,
                             chaptersError = null,
@@ -288,15 +293,19 @@ class DetailsViewModel(
         }
     }
 
-    fun toggleSort() {
-        _state.update { current ->
-            val descending = !current.chaptersDescending
-            current.copy(
-                chaptersDescending = descending,
-                chapters = ChapterOrdering.sorted(loadedRawChapters, descending),
-            )
+    fun setChapterPage(page: Int) {
+        _state.update {
+            it.copy(chapterPage = page.coerceIn(0, it.chapterPageCount - 1))
         }
     }
+
+    fun firstChapterPage() = setChapterPage(0)
+
+    fun lastChapterPage() = setChapterPage(_state.value.chapterPageCount - 1)
+
+    fun nextChapterPage() = setChapterPage(_state.value.chapterPage + 1)
+
+    fun previousChapterPage() = setChapterPage(_state.value.chapterPage - 1)
 
     fun toggleFollow() {
         val manga = _state.value.manga ?: return
@@ -356,6 +365,9 @@ class DetailsViewModel(
         val ascending = ChapterOrdering.sortedAscending(current.chapters)
         return ascending.firstOrNull { readStates[it.id]?.completed != true } ?: ascending.firstOrNull()
     }
+
+    private fun pageCountFor(chapters: List<Chapter>): Int =
+        ((chapters.size + DETAIL_CHAPTER_PAGE_SIZE - 1) / DETAIL_CHAPTER_PAGE_SIZE).coerceAtLeast(1)
 
     private companion object {
         const val MAX_AUTO_CHAPTER_PAGES = 50

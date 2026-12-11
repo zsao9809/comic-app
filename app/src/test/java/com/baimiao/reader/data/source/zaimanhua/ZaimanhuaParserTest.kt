@@ -1,6 +1,7 @@
 package com.baimiao.reader.data.source.zaimanhua
 
 import com.baimiao.reader.core.model.PublicationStatus
+import com.baimiao.reader.core.model.SourceException
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -144,5 +145,13 @@ class ZaimanhuaParserTest {
 
         assertEquals(emptyList<com.baimiao.reader.core.model.Chapter>(), page.chapters)
         assertEquals("星海", page.manga.title)
+    }
+
+    @Test(expected = SourceException.NotFound::class)
+    fun `removed comic detail maps to not found`() {
+        parser.parseDetail(
+            """{"errno": 2, "errmsg": "漫画不存在或已被删除", "data": {}}""",
+            mangaId = "42",
+        )
     }
 }

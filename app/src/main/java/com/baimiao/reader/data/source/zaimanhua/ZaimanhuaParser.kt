@@ -5,6 +5,7 @@ import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.ContentRating
 import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.PublicationStatus
+import com.baimiao.reader.core.model.SourceException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -40,6 +41,7 @@ internal data class ZaimanhuaListItem(
 @Serializable
 internal data class ZaimanhuaDetailResponse(
     val errno: Int = 0,
+    val errmsg: String? = null,
     val data: ZaimanhuaDetailWrapper? = null,
 )
 
@@ -118,6 +120,7 @@ internal class ZaimanhuaParser(
 
     fun parseDetail(body: String, mangaId: String): ZaimanhuaMangaPage {
         val response = json.decodeFromString<ZaimanhuaDetailResponse>(body)
+        if (response.errno == 2) throw SourceException.NotFound()
         val data = response.data?.data ?: throw IllegalArgumentException("Missing Zaimanhua detail")
         val chapters = data.chapters.orEmpty().flatMap { group ->
             group.data.orEmpty().mapNotNull { chapter ->

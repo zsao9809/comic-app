@@ -26,28 +26,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.FirstPage
+import androidx.compose.material.icons.outlined.LastPage
+import androidx.compose.material.icons.outlined.Numbers
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +77,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,6 +110,8 @@ fun DetailsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var jumpDialogVisible by rememberSaveable { mutableStateOf(false) }
+    var jumpPageText by rememberSaveable { mutableStateOf("") }
     val haptics = LocalHapticFeedback.current
     val view = LocalView.current
     val isDarkTheme = BaimiaoTheme.colors.isDark
@@ -196,10 +203,23 @@ fun DetailsScreen(
                     DescriptionSection(state = state)
                 }
                 item(key = "chapter-header") {
-                    ChapterHeader(
-                        state = state,
-                        onToggleSort = viewModel::toggleSort,
-                    )
+                    ChapterHeader(state = state)
+                }
+                if (state.chapters.isNotEmpty()) {
+                    item(key = "chapter-pager-top") {
+                        ChapterPager(
+                            page = state.chapterPage,
+                            pageCount = state.chapterPageCount,
+                            onFirst = viewModel::firstChapterPage,
+                            onPrevious = viewModel::previousChapterPage,
+                            onNext = viewModel::nextChapterPage,
+                            onLast = viewModel::lastChapterPage,
+                            onJump = {
+                                jumpPageText = (state.chapterPage + 1).toString()
+                                jumpDialogVisible = true
+                            },
+                        )
+                    }
                 }
                 if (state.chaptersLoading) {
                     item(key = "chapter-loading") {
@@ -225,7 +245,7 @@ fun DetailsScreen(
                     }
                 } else {
                     items(
-                        items = state.chapters,
+                        items = state.pagedChapters,
                         key = { it.id },
                         contentType = { "chapter" },
                     ) { chapter ->
@@ -237,23 +257,19 @@ fun DetailsScreen(
                             onDownload = { viewModel.downloadChapter(chapter) },
                         )
                     }
-                    if (state.hasMoreChapters) {
-                        item(key = "load-more-chapters") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (state.isLoadingMoreChapters) {
-                                    InlineLoading(label = "继续加载")
-                                } else {
-                                    TextButton(onClick = viewModel::loadMoreChapters) {
-                                        Text("加载更多章节", color = BaimiaoTheme.colors.indigo)
-                                    }
-                                }
-                            }
-                        }
+                    item(key = "chapter-pager-bottom") {
+                        ChapterPager(
+                            page = state.chapterPage,
+                            pageCount = state.chapterPageCount,
+                            onFirst = viewModel::firstChapterPage,
+                            onPrevious = viewModel::previousChapterPage,
+                            onNext = viewModel::nextChapterPage,
+                            onLast = viewModel::lastChapterPage,
+                            onJump = {
+                                jumpPageText = (state.chapterPage + 1).toString()
+                                jumpDialogVisible = true
+                            },
+                        )
                     }
                 }
                 item(key = "bottom-space") {
@@ -295,6 +311,48 @@ fun DetailsScreen(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(horizontal = BaimiaoSpacing.page, vertical = 16.dp),
+        )
+    }
+
+    if (jumpDialogVisible) {
+        AlertDialog(
+            onDismissRequest = { jumpDialogVisible = false },
+            containerColor = BaimiaoTheme.colors.paperRaised,
+            titleContentColor = BaimiaoTheme.colors.ink,
+            textContentColor = BaimiaoTheme.colors.inkMuted,
+            title = { Text("跳转章节页") },
+            text = {
+                Column {
+                    Text("共 ${state.chapterPageCount} 页，每页 $DETAIL_CHAPTER_PAGE_SIZE 话")
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = jumpPageText,
+                        onValueChange = { value ->
+                            jumpPageText = value.filter(Char::isDigit).take(4)
+                        },
+                        singleLine = true,
+                        label = { Text("页码") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        jumpPageText.toIntOrNull()?.let { page ->
+                            viewModel.setChapterPage(page - 1)
+                        }
+                        jumpDialogVisible = false
+                    },
+                ) {
+                    Text("跳转", color = BaimiaoTheme.colors.indigo)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { jumpDialogVisible = false }) {
+                    Text("取消", color = BaimiaoTheme.colors.inkMuted)
+                }
+            },
         )
     }
 }
@@ -627,10 +685,7 @@ private fun DescriptionSection(state: DetailsUiState) {
 }
 
 @Composable
-private fun ChapterHeader(
-    state: DetailsUiState,
-    onToggleSort: () -> Unit,
-) {
+private fun ChapterHeader(state: DetailsUiState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -658,26 +713,6 @@ private fun ChapterHeader(
                 color = BaimiaoTheme.colors.inkMuted,
             )
         }
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(3.dp))
-                .clickable(role = Role.Button, onClick = onToggleSort)
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = if (state.chaptersDescending) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward,
-                contentDescription = null,
-                tint = BaimiaoTheme.colors.inkMuted,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = if (state.chaptersDescending) "倒序" else "正序",
-                style = MaterialTheme.typography.labelMedium,
-                color = BaimiaoTheme.colors.inkMuted,
-            )
-        }
     }
     Box(
         Modifier
@@ -686,6 +721,90 @@ private fun ChapterHeader(
             .height(0.6.dp)
             .background(BaimiaoTheme.colors.rule),
     )
+}
+
+@Composable
+private fun ChapterPager(
+    page: Int,
+    pageCount: Int,
+    onFirst: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onLast: () -> Unit,
+    onJump: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BaimiaoSpacing.page, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        IconButton(
+            onClick = onFirst,
+            enabled = page > 0,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.FirstPage,
+                contentDescription = "首页",
+                tint = if (page > 0) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        IconButton(
+            onClick = onPrevious,
+            enabled = page > 0,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ChevronLeft,
+                contentDescription = "上一页",
+                tint = if (page > 0) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
+                modifier = Modifier.size(21.dp),
+            )
+        }
+        Text(
+            text = "${page + 1} / $pageCount",
+            style = MaterialTheme.typography.labelMedium,
+            color = BaimiaoTheme.colors.inkMuted,
+        )
+        IconButton(
+            onClick = onNext,
+            enabled = page < pageCount - 1,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = "下一页",
+                tint = if (page < pageCount - 1) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
+                modifier = Modifier.size(21.dp),
+            )
+        }
+        IconButton(
+            onClick = onLast,
+            enabled = page < pageCount - 1,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.LastPage,
+                contentDescription = "尾页",
+                tint = if (page < pageCount - 1) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        IconButton(
+            onClick = onJump,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Numbers,
+                contentDescription = "跳转页",
+                tint = BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
 }
 
 @Composable
