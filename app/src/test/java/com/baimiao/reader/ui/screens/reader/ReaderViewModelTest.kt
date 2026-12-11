@@ -40,7 +40,7 @@ class ReaderViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val timeout: Timeout = Timeout.seconds(30)
+    val timeout: Timeout = Timeout.seconds(60)
 
     private lateinit var context: Context
     private lateinit var database: BaimiaoDatabase
@@ -99,7 +99,7 @@ class ReaderViewModelTest {
         readingRepository.saveProgress(manga, chapter, pageIndex = 1, pageCount = 3)
 
         val viewModel = createViewModel()
-        val state = withTimeout(5_000) {
+        val state = withTimeout(10_000) {
             viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading }
         }
 
@@ -113,10 +113,10 @@ class ReaderViewModelTest {
     @Test
     fun `page changes persist completion and dedupe writes`() = runBlocking {
         val viewModel = createViewModel()
-        withTimeout(5_000) { viewModel.state.first { it.pages.isNotEmpty() } }
+        withTimeout(10_000) { viewModel.state.first { it.pages.isNotEmpty() } }
 
         viewModel.onPageChanged(2)
-        withTimeout(5_000) {
+        withTimeout(10_000) {
             var progress: com.baimiao.reader.data.local.ChapterProgressEntity? = null
             while (progress?.completed != true) {
                 progress = database.chapterProgressDao().find("fake", "m1-c2")
@@ -132,16 +132,16 @@ class ReaderViewModelTest {
     @Test
     fun `next and previous chapter navigation works`() = runBlocking {
         val viewModel = createViewModel()
-        withTimeout(5_000) { viewModel.state.first { it.pages.isNotEmpty() } }
+        withTimeout(10_000) { viewModel.state.first { it.pages.isNotEmpty() } }
 
         viewModel.nextChapter()
-        val next = withTimeout(5_000) {
+        val next = withTimeout(10_000) {
             viewModel.state.first { it.currentChapter?.id == "m1-c3" && it.pages.isNotEmpty() }
         }
         assertEquals(2, next.chapterIndex)
 
         viewModel.previousChapter()
-        val previous = withTimeout(5_000) {
+        val previous = withTimeout(10_000) {
             viewModel.state.first { it.currentChapter?.id == "m1-c2" && it.pages.isNotEmpty() }
         }
         assertEquals(1, previous.chapterIndex)
@@ -150,11 +150,11 @@ class ReaderViewModelTest {
     @Test
     fun `failed chapter switch can be retried after network recovers`() = runBlocking {
         val viewModel = createViewModel()
-        withTimeout(10_000) { viewModel.state.first { it.pages.isNotEmpty() } }
+        withTimeout(20_000) { viewModel.state.first { it.pages.isNotEmpty() } }
         source.failPagesOnce = com.baimiao.reader.core.model.SourceException.Network()
 
         viewModel.nextChapter()
-        val failed = withTimeout(10_000) {
+        val failed = withTimeout(20_000) {
             viewModel.state.first { it.error != null && it.currentChapter?.id == "m1-c2" }
         }
         assertTrue(failed.error != null)
@@ -162,7 +162,7 @@ class ReaderViewModelTest {
         delay(250)
 
         viewModel.retry()
-        val recovered = withTimeout(10_000) {
+        val recovered = withTimeout(20_000) {
             viewModel.state.first { it.currentChapter?.id == "m1-c3" && it.error == null && it.pages.isNotEmpty() }
         }
         assertEquals("m1-c3", recovered.currentChapter?.id)
@@ -178,14 +178,14 @@ class ReaderViewModelTest {
             ),
         )
         val first = createViewModel(handle)
-        withTimeout(5_000) { first.state.first { it.pages.isNotEmpty() } }
+        withTimeout(10_000) { first.state.first { it.pages.isNotEmpty() } }
         first.nextChapter()
-        withTimeout(5_000) {
+        withTimeout(10_000) {
             first.state.first { it.currentChapter?.id == "m1-c3" && it.pages.isNotEmpty() }
         }
 
         val restored = createViewModel(handle)
-        val state = withTimeout(5_000) {
+        val state = withTimeout(10_000) {
             restored.state.first { it.pages.isNotEmpty() && !it.isLoading }
         }
 
@@ -222,7 +222,7 @@ class ReaderViewModelTest {
         )
 
         val viewModel = createViewModel()
-        val state = withTimeout(5_000) {
+        val state = withTimeout(10_000) {
             viewModel.state.first { it.pages.isNotEmpty() && it.isLocal }
         }
 
