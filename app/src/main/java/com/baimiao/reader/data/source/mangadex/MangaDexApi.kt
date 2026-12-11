@@ -56,7 +56,7 @@ internal interface MangaDexApi {
 
     companion object {
         val DEFAULT_LIST_LANGUAGES = listOf("zh", "zh-hk")
-        val CHAPTER_LANGUAGES = listOf("zh", "zh-hk", "en")
+        val CHAPTER_LANGUAGES = listOf("zh", "zh-hk")
         val CONTENT_RATINGS = listOf("safe")
         val DEFAULT_INCLUDES = listOf("cover_art", "author", "artist")
         const val BASE_URL = "https://api.mangadex.org/"

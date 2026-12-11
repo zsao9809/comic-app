@@ -66,7 +66,7 @@ fun AboutScreen(onBack: () -> Unit, onPrivacy: () -> Unit) {
             )
             AboutSection(
                 title = "内容与版权",
-                body = "远程内容来自 MangaDex 公共 API 与咚漫官网公开的免费章节。白描不托管漫画、不提供盗版站点，也不绕过任何付费或登录限制。作品与汉化内容归原作者、出版方与汉化组所有，请在条件允许时支持正版。",
+                body = "默认内容源为咚漫官网公开的免费章节，另可选 MangaDex 公共 API。白描不托管漫画、不提供盗版站点，也不绕过任何付费或登录限制。作品与汉化内容归原作者、出版方与汉化组所有，请在条件允许时支持正版。",
             )
             AboutSection(
                 title = "隐私",

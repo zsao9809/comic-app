@@ -13,6 +13,6 @@ class SourceRegistry(sources: List<ComicSource>) {
     fun contains(id: String): Boolean = byId.containsKey(id)
 
     companion object {
-        const val DEFAULT_SOURCE_ID = "mangadex"
+        const val DEFAULT_SOURCE_ID = "dongman"
     }
 }

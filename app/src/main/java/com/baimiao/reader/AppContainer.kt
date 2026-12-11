@@ -72,8 +72,8 @@ class AppContainer(context: Context) {
 
     val sourceRegistry: SourceRegistry = SourceRegistry(
         buildList {
-            add(mangaDexSource)
             add(dongmanSource)
+            add(mangaDexSource)
             demoSource?.let(::add)
         },
     )

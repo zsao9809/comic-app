@@ -5,6 +5,6 @@ data class AppSettings(
     val reader: ReaderSettings = ReaderSettings(),
     val downloads: DownloadPreferences = DownloadPreferences(),
     val onboardingComplete: Boolean = false,
-    val activeSourceId: String = "mangadex",
+    val activeSourceId: String = "dongman",
     val lastUpdateCheck: Long = 0L,
 )

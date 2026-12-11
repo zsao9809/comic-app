@@ -93,7 +93,6 @@ import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 @Composable
@@ -819,13 +818,6 @@ private fun chapterMeta(chapter: Chapter, readState: com.baimiao.reader.core.mod
     if (chapter.pageCount > 0) parts += "${chapter.pageCount} 页"
     if (readState != null && !readState.completed && readState.pageIndex > 0) {
         parts += "读到 ${readState.pageIndex + 1}/${readState.pageCount}"
-    }
-    if (chapter.language.isNotBlank() && !chapter.language.startsWith("zh")) {
-        parts += when (chapter.language) {
-            "en" -> "英语"
-            "ja" -> "日语"
-            else -> chapter.language.uppercase(Locale.ROOT)
-        }
     }
     return parts.joinToString("  ")
 }

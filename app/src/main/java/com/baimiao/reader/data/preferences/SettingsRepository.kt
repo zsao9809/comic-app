@@ -132,7 +132,7 @@ class SettingsRepository(
                     .coerceIn(1, 4),
             ),
             onboardingComplete = preferences[Keys.ONBOARDING_COMPLETE] ?: false,
-            activeSourceId = preferences[Keys.ACTIVE_SOURCE] ?: "mangadex",
+            activeSourceId = preferences[Keys.ACTIVE_SOURCE] ?: "dongman",
             lastUpdateCheck = preferences[Keys.LAST_UPDATE_CHECK] ?: 0L,
         )
     }

@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class ExploreUiState(
-    val sourceId: String = "mangadex",
+    val sourceId: String = "dongman",
     val query: String = "",
     val activeQuery: String = "",
     val filters: SearchFilters = SearchFilters(),

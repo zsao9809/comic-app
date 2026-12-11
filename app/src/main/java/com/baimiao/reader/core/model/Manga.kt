@@ -72,10 +72,15 @@ data class Chapter(
     val isReadable: Boolean get() = externalUrl.isNullOrBlank() && pageCount > 0
 
     val displayTitle: String
-        get() = when {
-            title.isNotBlank() -> title
-            !number.isNullOrBlank() -> "第 $number 话"
-            else -> "无标题章节"
+        get() {
+            val chapterNumber = number?.trim()?.takeIf { it.isNotEmpty() } ?: return title.ifBlank { "无标题章节" }
+            val label = "第 $chapterNumber 话"
+            val clean = title.trim()
+            if (clean.isEmpty()) return label
+            val compact = clean.replace(" ", "")
+            val alreadyNumbered = compact.contains("第${chapterNumber}话") ||
+                compact.contains("第${chapterNumber}話")
+            return if (alreadyNumbered) clean else "$label · $clean"
         }
 }
 

@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 data class SourceUiState(
     val sources: List<ComicSource> = emptyList(),
-    val activeSourceId: String = "mangadex",
+    val activeSourceId: String = "dongman",
     val settings: AppSettings = AppSettings(),
 )
 
