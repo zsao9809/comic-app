@@ -79,7 +79,8 @@ data class Chapter(
             if (clean.isEmpty()) return label
             val compact = clean.replace(" ", "")
             val alreadyNumbered = compact.contains("第${chapterNumber}话") ||
-                compact.contains("第${chapterNumber}話")
+                compact.contains("第${chapterNumber}話") ||
+                CHAPTER_MARKER.containsMatchIn(compact)
             return if (alreadyNumbered) clean else "$label · $clean"
         }
 }
@@ -128,3 +129,5 @@ enum class MangaSort {
     TITLE,
     YEAR,
 }
+
+private val CHAPTER_MARKER = Regex("^第[0-9一二三四五六七八九十百千零〇两.]+[话話回]")

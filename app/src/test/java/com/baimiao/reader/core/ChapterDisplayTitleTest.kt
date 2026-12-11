@@ -22,6 +22,7 @@ class ChapterDisplayTitleTest {
     fun `existing Chinese chapter number is not duplicated`() {
         assertEquals("第 12 话 启程", chapter("第 12 话 启程", "12").displayTitle)
         assertEquals("第3话 夜航", chapter("第3话 夜航", "3").displayTitle)
+        assertEquals("第三话 夜航", chapter("第三话 夜航", "3").displayTitle)
     }
 
     @Test
