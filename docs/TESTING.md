@@ -4,7 +4,7 @@
 
 ## 0. 证据边界
 
-- 当前树有 **84 个 JVM/Robolectric `@Test`（18 个测试类）** 和 **6 个仪器化 `@Test`（1 个类）**，合计 90。
+- 当前树有 **90 个 JVM/Robolectric `@Test`（20 个测试类）** 和 **6 个仪器化 `@Test`（1 个类）**，合计 96。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
 - 因此本文不把任何一次历史运行写成“仓库内已验证通过”。最近一次云端运行据报告为绿（2026-12-11），但该证据不在 git 中，无法从仓库独立复核；需要时应在 artifact 过期前下载/归档。
 
@@ -12,14 +12,14 @@
 
 | 层 | 数量 | 位置 / 方式 | 覆盖 |
 | --- | --- | --- | --- |
-| 纯 JVM | 38 | JUnit 4 + `runTest`；MangaDex 与咚漫用 MockWebServer | API 查询参数、DTO/mapper、错误映射、章节排序/标题、设置读写/默认值/clamp、咚漫解析 |
+| 纯 JVM | 44 | JUnit 4 + `runTest`；MangaDex、咚漫、漫画社用 MockWebServer | API 查询参数、DTO/mapper、错误映射、章节排序/标题、设置读写/默认值/clamp、三个源解析 |
 | Robolectric + Room | 15 | 内存 Room；`@Config(sdk=[34])` | DAO、阅读事务/历史、书架组合、下载列表转换 |
 | Robolectric 文件/资源 | 9 | `DownloadStoreTest` 5、`DemoSourceTest` 4 | 下载路径消毒/扩展名/本地文件；演示源确定性与原创数据 |
 | ViewModel | 22 | Robolectric + fakes/内存 Room | Home、Explore、Library、History、Reader、Source |
 | Compose instrumentation | 6 | `BaimiaoUiTest`，AndroidJUnit4 | 演示源主链路、搜索与顶栏切换、搜索筛选、设置/隐私、Onboarding、书架滚动 |
 | Emulator 截图 | 18 场景 | `scripts/capture-screenshots.sh` + adb | 非像素断言的视觉证据 |
 
-说明：`app/src/test` 有 22 个 `.kt`，其中 4 个是 `testutil` 辅助类，不含 `@Test`；实际测试类是 18 个。
+说明：`app/src/test` 有 24 个 `.kt`，其中 4 个是 `testutil` 辅助类，不含 `@Test`；实际测试类是 20 个。
 
 ### 逐类数量（可核对）
 
@@ -42,8 +42,10 @@
 | `ChapterDisplayTitleTest` | 4 | 第 X 话前缀、已有中文章节号去重、英文标题、空标题 |
 | `DongmanParserTest` | 4 | 搜索 JSON、榜单卡片、详情/章节、阅读页图片清单 |
 | `DongmanSourceTest` | 3 | 榜单缓存、搜索 POST 分页、章节与阅读页 URL |
+| `ManhuasheParserTest` | 4 | 列表卡片、详情目录/去重、阅读页图片、题材标签 |
+| `ManhuasheSourceTest` | 2 | 搜索路径、章节/阅读页 URL |
 | `SourceViewModelTest` | 1 | 源列表与 active source 写入 |
-| **合计** | **84** | |
+| **合计** | **90** | |
 
 ### 仪器化 Compose（6）
 
