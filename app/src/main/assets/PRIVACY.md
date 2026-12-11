@@ -16,7 +16,7 @@ This data remains until you clear it in Settings, delete a download, or uninstal
 
 When you use discovery, search, details, online reading or download:
 
-- Direct HTTPS requests are made to the selected source and its image CDN: MangaDex (`api.mangadex.org`, `uploads.mangadex.org`, `*.mangadex.network`), Dongman (`m.dongmanmanhua.cn`, `cdn.dongmanmanhua.cn`, `cdn-sns.dongmanmanhua.cn`), or the debug-only personal aggregator Manhuashe (`www.311s.com`, `comic.5um.net`, `manhua.5um.net`).
+- Direct HTTPS requests are made to the selected source and its image CDN: MangaDex (`api.mangadex.org`, `uploads.mangadex.org`, `*.mangadex.network`), Dongman (`m.dongmanmanhua.cn`, `cdn.dongmanmanhua.cn`, `cdn-sns.dongmanmanhua.cn`), or the debug-only personal aggregators Manhuashe (`www.311s.com`, `comic.5um.net`, `manhua.5um.net`) and Zaimanhua (`v4api.zaimanhua.com`, `images.zaimanhua.com`, `i.zaimanhua.com`).
 - Requests include your IP address, the app User-Agent, the requested manga/chapter identifiers, and — when you search — the search text. Each source processes these requests under its own terms and privacy policy.
 - Baimiao has no proxy server and does not receive a copy of those requests.
 

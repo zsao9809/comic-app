@@ -22,6 +22,7 @@ import com.baimiao.reader.data.source.mangadex.MangaDexApiFactory
 import com.baimiao.reader.data.source.mangadex.MangaDexSource
 import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.data.source.manhuashe.ManhuasheSource
+import com.baimiao.reader.data.source.zaimanhua.ZaimanhuaSource
 import com.baimiao.reader.demo.DemoSeeder
 import com.baimiao.reader.demo.DemoSource
 import java.util.concurrent.TimeUnit
@@ -40,11 +41,17 @@ class AppContainer(context: Context) {
         .callTimeout(45, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .addInterceptor { chain ->
-            val request = chain.request().newBuilder()
+            val original = chain.request()
+            val request = original.newBuilder()
                 .header(
                     "User-Agent",
                     "Baimiao/${BuildConfig.VERSION_NAME} (Android; +https://github.com/zsao9809/comic-app)",
                 )
+                .apply {
+                    if (original.url.host.endsWith("5um.net")) {
+                        header("Referer", "https://www.311s.com/")
+                    }
+                }
                 .build()
             chain.proceed(request)
         }
@@ -69,6 +76,11 @@ class AppContainer(context: Context) {
     } else {
         null
     }
+    private val zaimanhuaSource: ZaimanhuaSource? = if (BuildConfig.DEBUG) {
+        ZaimanhuaSource(client = baseOkHttpClient)
+    } else {
+        null
+    }
 
     private val demoSource: DemoSource? = if (BuildConfig.DEBUG) {
         DemoSource(appContext) { time.nowMillis() }
@@ -79,6 +91,7 @@ class AppContainer(context: Context) {
     val sourceRegistry: SourceRegistry = SourceRegistry(
         buildList {
             manhuasheSource?.let(::add)
+            zaimanhuaSource?.let(::add)
             add(dongmanSource)
             add(mangaDexSource)
             demoSource?.let(::add)
