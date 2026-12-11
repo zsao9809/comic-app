@@ -60,12 +60,12 @@
 ```
 
 - `verify`：单元 / Room / ViewModel 测试、Lint、debug APK、androidTest APK；失败报告保留 1 天
-- `android-qa`：API 30 Emulator 上运行 5 个 Compose 旅程测试，并截图 18 个浅色 / 深色 / 阅读器 / 设置 / 隐私 / Onboarding 场景；测试失败也会继续截图以便定位
+- `android-qa`：API 30 Emulator 上运行 6 个 Compose 旅程测试，并截图 18 个浅色 / 深色 / 阅读器 / 设置 / 隐私 / Onboarding 场景；测试失败也会继续截图以便定位
 - 截图与测试报告：Actions artifact（1 天）与 [docs/screenshots](docs/screenshots)
-- Release：仅在 `main` 上的手动 dispatch，且 `verify` 与 `android-qa` 均通过后发布技术预览
-- Storage cleanup：每日清理过期 artifact / cache；单次构建 artifact 采用 1 天保留，避免接近 0.5 GB 上限
+- Release：仅在 `main` 上的手动 dispatch 或 `[release]` 提交，且 `verify` 通过后重新构建 debug APK 并更新技术预览 Release
+- Storage cleanup：每 6 小时清理过期 artifact / cache；artifact 采用 1 天保留。配额耗尽时 artifact 上传会跳过，QA 与 Release 各自构建 APK，不依赖 artifact 下载
 
-最近一次完整云端验证（2026-12-11）：run `48638066943` 的 `verify`、`android-qa` 与 `Publish technical preview` 均通过；73 个 JVM/Robolectric 测试、5 个 Compose 测试，18 张截图，Release 已发布。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
+最近一次完整云端验证（2026-12-11）：run `48732092364` 的 `verify`、`android-qa` 与 `Publish technical preview` 均通过；80 个 JVM/Robolectric 测试、6 个 Compose 测试，18 张截图，Release 已更新。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
 
 ## 截图
 

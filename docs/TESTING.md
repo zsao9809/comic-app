@@ -4,7 +4,7 @@
 
 ## 0. 证据边界
 
-- 当前树有 **73 个 JVM/Robolectric `@Test`（15 个测试类）** 和 **5 个仪器化 `@Test`（1 个类）**，合计 78。
+- 当前树有 **80 个 JVM/Robolectric `@Test`（17 个测试类）** 和 **6 个仪器化 `@Test`（1 个类）**，合计 86。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
 - 因此本文不把任何一次历史运行写成“仓库内已验证通过”。最近一次云端运行据报告为绿（2026-12-11），但该证据不在 git 中，无法从仓库独立复核；需要时应在 artifact 过期前下载/归档。
 
@@ -12,14 +12,14 @@
 
 | 层 | 数量 | 位置 / 方式 | 覆盖 |
 | --- | --- | --- | --- |
-| 纯 JVM | 27 | JUnit 4 + `runTest`；MangaDex 用 MockWebServer | API 查询参数、DTO/mapper、错误映射、章节排序、设置读写/默认值/clamp |
+| 纯 JVM | 34 | JUnit 4 + `runTest`；MangaDex 与咚漫用 MockWebServer | API 查询参数、DTO/mapper、错误映射、章节排序、设置读写/默认值/clamp、咚漫解析 |
 | Robolectric + Room | 15 | 内存 Room；`@Config(sdk=[34])` | DAO、阅读事务/历史、书架组合、下载列表转换 |
 | Robolectric 文件/资源 | 9 | `DownloadStoreTest` 5、`DemoSourceTest` 4 | 下载路径消毒/扩展名/本地文件；演示源确定性与原创数据 |
 | ViewModel | 22 | Robolectric + fakes/内存 Room | Home、Explore、Library、History、Reader、Source |
-| Compose instrumentation | 5 | `BaimiaoUiTest`，AndroidJUnit4 | 演示源主链路、搜索筛选、设置/隐私、Onboarding、书架滚动 |
+| Compose instrumentation | 6 | `BaimiaoUiTest`，AndroidJUnit4 | 演示源主链路、搜索与顶栏切换、搜索筛选、设置/隐私、Onboarding、书架滚动 |
 | Emulator 截图 | 18 场景 | `scripts/capture-screenshots.sh` + adb | 非像素断言的视觉证据 |
 
-说明：`app/src/test` 有 19 个 `.kt`，其中 4 个是 `testutil` 辅助类，不含 `@Test`；实际测试类是 15 个。
+说明：`app/src/test` 有 21 个 `.kt`，其中 4 个是 `testutil` 辅助类，不含 `@Test`；实际测试类是 17 个。
 
 ### 逐类数量（可核对）
 
@@ -39,18 +39,21 @@
 | `LibraryViewModelTest` | 3 | 过滤、排序、更新失败 |
 | `DatabaseDaoTest` | 3 | 下载列表转换/进度、搜索历史 trim、复合主键 |
 | `HistoryViewModelTest` | 2 | 历史清除、移除记录保留进度 |
+| `DongmanParserTest` | 4 | 搜索 JSON、榜单卡片、详情/章节、阅读页图片清单 |
+| `DongmanSourceTest` | 3 | 榜单缓存、搜索 POST 分页、章节与阅读页 URL |
 | `SourceViewModelTest` | 1 | 源列表与 active source 写入 |
-| **合计** | **73** | |
+| **合计** | **80** | |
 
-### 仪器化 Compose（5）
+### 仪器化 Compose（6）
 
 `app/src/androidTest/java/com/baimiao/reader/BaimiaoUiTest.kt`：
 
 1. `demoNavigation_reachesHomeExploreLibraryDetailsAndReader`
-2. `homeSearchLaunchesExploreAndShowsResultsForGenreFilter`
-3. `profileOpensSettingsAndReaderSettings`（实际还进入隐私页）
-4. `onboardingAdvancesAndShowsReadingSetup`
-5. `libraryCanScrollWithoutCrashing`
+2. `homeSearchSwitchesToExploreTabAndBottomBarKeepsWorking`
+3. `homeSearchLaunchesExploreAndShowsResultsForGenreFilter`
+4. `profileOpensSettingsAndReaderSettings`（实际还进入隐私页）
+5. `onboardingAdvancesAndShowsReadingSetup`
+6. `libraryCanScrollWithoutCrashing`
 
 这些测试使用 `createComposeRule` + 真实 `AppContainer`，由 `DemoSeeder` 预置演示源/书架；等待 `details_read` 从 disabled 变为 enabled 后才点击。不是 `createAndroidComposeRule<MainActivity>` 的全 Activity 旋转/进程重建测试。
 
@@ -95,11 +98,11 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 | Job | 触发 | 产物 | 保留 |
 | --- | --- | --- | --- |
 | `verify` | push/PR 到 `main`；push 忽略 `docs/**`、`design/**`、`**.md` | `baimiao-debug-apk`（debug + androidTest APK + schemas + SHA256SUMS）、`room-schema`、`verification-reports`、失败时 `failure-reports-<run_id>` | **1 天** |
-| `android-qa` | `workflow_dispatch` 或 head commit message 含 `[shots]`；依赖 `verify` | `baimiao-visual-qa-<run_id>`（`screenshots/`，含 `instrumented-tests.txt` 和失败 logcat） | **1 天** |
-| `release` | `main` 上的手动 `workflow_dispatch`，且 `verify` + `android-qa` 都通过 | `baimiao-1.0.0-preview.apk` + `SHA256SUMS.txt` 到 GitHub Release | Release 资产 |
+| `android-qa` | `workflow_dispatch` 或 head commit message 含 `[shots]`；依赖 `verify`；自行构建 APK，不依赖 artifact 下载 | `baimiao-visual-qa-<run_id>`（`screenshots/`，含 `instrumented-tests.txt` 和失败 logcat）；artifact 配额满时跳过上传 | **1 天** |
+| `release` | `main` 上的手动 `workflow_dispatch` 或 `[release]` 提交，且 `verify` 通过；自行构建 APK，不依赖 artifact 下载 | `baimiao-1.0.0-preview.apk` + `SHA256SUMS.txt` 到 GitHub Release | Release 资产 |
 
-- 所有 `upload-artifact` 都是 `retention-days: 1`，没有更长的测试产物保留。
-- `cleanup.yml` 每天 03:17 UTC 删除超过 24 小时的 artifact 和 cache；0.5GB 是运营目标，不是平台保证（见 [CI_STORAGE.md](CI_STORAGE.md)）。
+- 所有 `upload-artifact` 都是 `retention-days: 1`，没有更长的测试产物保留；配额耗尽时 `continue-on-error` 让 verify 仍然通过。
+- `cleanup.yml` 每 6 小时运行一次，删除超过 24 小时的 artifact 和 cache；0.5GB 是运营目标，不是平台保证（见 [CI_STORAGE.md](CI_STORAGE.md)）。
 - Gradle cache 显式关闭（`cache-disabled: true`）；不提交 `build/`、APK、AVD snapshot 或视频。
 
 ## 4. 截图清单（18）
@@ -133,7 +136,7 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 - **设备/API 矩阵**：emulator 只有 API 30 x86_64；Robolectric 固定 sdk 34；没有 API 26/35/36、真机、低内存、旋转、进程死亡测试。
 - **无障碍**：没有 TalkBack 手动记录；没有 font scale 200%、高对比度或 RTL UI 测试。Compose 测试只验证 tag 可见/可点，不验证朗读顺序。
 - **截图**：无 pixel diff、无基线、无失败阈值；只校验 PNG 头/大小/数量与 FATAL EXCEPTION。深色覆盖不完整。
-- **测试隔离**：5 个 Compose 测试共用一个 `BaimiaoApplication`/数据库，只在 instrumentation 启动前 `pm clear`；没有逐测试清库，失败顺序可能影响状态。
+- **测试隔离**：6 个 Compose 测试共用一个 `BaimiaoApplication`/数据库，只在 instrumentation 启动前 `pm clear`；没有逐测试清库，失败顺序可能影响状态。
 - **长下载/后台**：没有前台服务，WorkManager 在 Doze/后台可能被推迟；长章节、锁屏续传、进程被杀没有测试。
 - **阅读器专项**：页内重试（`refreshPages`）已实现但没有自动化测试；500 条以上目录、目录外章节从详情打开、RTL 翻页、缩放后手势冲突没有 UI 测试。
 - **发布**：没有 release signing、AAB、minify/shrink、安装升级或 store 检查；当前发布物是 debug 签名预览。

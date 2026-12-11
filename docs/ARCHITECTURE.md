@@ -153,7 +153,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 
 - 正式可发布物目前是 **debug 签名的技术预览**：`release` 构建 `isMinifyEnabled=false`、`isShrinkResources=false`；CI 发布的是 `app-debug.apk`，不是 AAB/生产签名包。详见 [RELEASE.md](RELEASE.md)。
 - 没有跨设备同步、推送通知、CBZ/EPUB 导入、WebDAV、账号、评论或广告；没有自定义源导入、来源/标签屏蔽或 deep link。
-- 阅读器章节列表最多 500 话（5 × 100）；详情页客户端无固定上限但需手动 load more；搜索每页 20 条；首页热门/最新最多展示 6/9 条；历史页最多 60 条；搜索历史存 20 条、显示 8 条。
+- 阅读器与详情最多加载 50 页章节（MangaDex 每页 100 条原始记录；咚漫一次解析完整目录后在进程内切分）；搜索每页 20 条；首页热门/最新展示 9/12 条；历史页最多 60 条；搜索历史存 20 条、显示 8 条。
 - 单次 MangaDex 请求 `limit` 上限 100（`MAX_LIMIT/MAX_CHAPTER_LIMIT`）；超过 100 话只能靠分页，429 归一化为可重试错误。MangaDex 章节 feed 使用 `zh / zh-hk / en`，按话号去重时优先中文；详情和阅读器最多加载 50 页章节。
 - 平板/折叠屏只有 760dp 内容上限和网格列数变化，没有双栏/支架模式；没有动态色。
 - 测试只在 API 30 x86_64 emulator 上跑；`minSdk 26` 与 `targetSdk 35` 没有真机矩阵。见 [TESTING.md](TESTING.md)。
