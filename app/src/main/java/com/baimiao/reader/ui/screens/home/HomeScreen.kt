@@ -161,7 +161,7 @@ fun HomeScreen(
                 }
             }
 
-            state.sections.forEach { section ->
+            state.sections.forEachIndexed { index, section ->
                 item(key = "section-header-${section.id}") {
                     SectionHeader(
                         title = section.title,
