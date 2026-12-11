@@ -381,6 +381,9 @@ class ReaderViewModel(
                 val resume = readingRepository.resumePage(sourceId, initialChapterId)
                     .coerceIn(0, pages.lastIndex)
                 lastRequestedPage = -1
+                // Clear before exposing the reader: a chapter change triggered after the first
+                // screen must own pendingChapterId, not lose it to the initial load.
+                pendingChapterId = null
                 _state.update {
                     it.copy(
                         manga = manga,
@@ -396,7 +399,6 @@ class ReaderViewModel(
                         error = null,
                     )
                 }
-                pendingChapterId = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
