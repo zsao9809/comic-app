@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -150,21 +151,28 @@ class ReaderViewModelTest {
     @Test
     fun `failed chapter switch can be retried after network recovers`() = runBlocking {
         val viewModel = createViewModel()
-        withTimeout(20_000) { viewModel.state.first { it.pages.isNotEmpty() } }
+        val initial = withTimeoutOrNull(20_000) {
+            viewModel.state.first { it.pages.isNotEmpty() && !it.isChapterLoading }
+        } ?: error("initial reader state: ${viewModel.state.value}")
+        assertEquals("m1-c2", initial.currentChapter?.id)
+        assertEquals("m1-c3", initial.nextChapter?.id)
+
         source.failPagesOnce = com.baimiao.reader.core.model.SourceException.Network()
 
         viewModel.nextChapter()
-        val failed = withTimeout(20_000) {
+        val failed = withTimeoutOrNull(20_000) {
             viewModel.state.first { it.error != null && it.currentChapter?.id == "m1-c2" }
-        }
+        } ?: error("failed switch state: ${viewModel.state.value}")
         assertTrue(failed.error != null)
         // Let the failed request finish unwinding before simulating the user's retry tap.
         delay(250)
 
         viewModel.retry()
-        val recovered = withTimeout(20_000) {
-            viewModel.state.first { it.currentChapter?.id == "m1-c3" && it.error == null && it.pages.isNotEmpty() }
-        }
+        val recovered = withTimeoutOrNull(20_000) {
+            viewModel.state.first {
+                it.currentChapter?.id == "m1-c3" && it.error == null && it.pages.isNotEmpty()
+            }
+        } ?: error("recovered reader state: ${viewModel.state.value}")
         assertEquals("m1-c3", recovered.currentChapter?.id)
     }
 
