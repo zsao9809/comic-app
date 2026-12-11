@@ -54,7 +54,7 @@ cp "$apk_path" "$out_dir/latest.apk"
 sha256sum "$apk_path" | tee "$apk_path.sha256"
 
 share_dir="${SHARE_DIR:-/var/www/baimiao-share}"
-base_url="${PUBLIC_BASE_URL:-https://47.115.207.69.sslip.io/dl}"
+base_url="${PUBLIC_BASE_URL:-https://files.47.115.207.69.sslip.io/s/cbd679d8d46133e2b4f4384c823563e7}"
 share_url=""
 if [[ -d "$share_dir" && -w "$share_dir" ]]; then
   cp -f "$apk_path" "$share_dir/latest.apk"

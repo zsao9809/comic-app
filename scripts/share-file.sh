@@ -9,7 +9,7 @@ fi
 source_file="$1"
 public_name="${2:-$(basename "$source_file")}"
 share_dir="${SHARE_DIR:-/var/www/baimiao-share}"
-base_url="${PUBLIC_BASE_URL:-https://47.115.207.69.sslip.io/dl}"
+base_url="${PUBLIC_BASE_URL:-https://files.47.115.207.69.sslip.io/s/cbd679d8d46133e2b4f4384c823563e7}"
 
 [[ -f "$source_file" ]] || { echo "not a file: $source_file" >&2; exit 1; }
 mkdir -p "$share_dir"
