@@ -109,6 +109,10 @@ class SettingsRepository(
         it[Keys.ACTIVE_SOURCE] = sourceId
     }
 
+    suspend fun setChapterPageSize(count: Int) = edit {
+        it[Keys.CHAPTER_PAGE_SIZE] = count.coerceIn(5, 20)
+    }
+
     suspend fun setLastUpdateCheck(millis: Long) = edit {
         it[Keys.LAST_UPDATE_CHECK] = millis
     }
@@ -139,6 +143,7 @@ class SettingsRepository(
             ),
             onboardingComplete = preferences[Keys.ONBOARDING_COMPLETE] ?: false,
             activeSourceId = preferences[Keys.ACTIVE_SOURCE] ?: "dongman",
+            chapterPageSize = (preferences[Keys.CHAPTER_PAGE_SIZE] ?: 7).coerceIn(5, 20),
             lastUpdateCheck = preferences[Keys.LAST_UPDATE_CHECK] ?: 0L,
         )
     }
@@ -161,6 +166,7 @@ class SettingsRepository(
         val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
         val ACTIVE_SOURCE = stringPreferencesKey("active_source")
+        val CHAPTER_PAGE_SIZE = intPreferencesKey("chapter_page_size")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
     }
 

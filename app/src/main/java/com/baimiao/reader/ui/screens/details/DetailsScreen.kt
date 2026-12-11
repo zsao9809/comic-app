@@ -114,6 +114,7 @@ fun DetailsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var jumpDialogVisible by rememberSaveable { mutableStateOf(false) }
     var jumpPageText by rememberSaveable { mutableStateOf("") }
+    var jumpPageSizeText by rememberSaveable { mutableStateOf("") }
     val haptics = LocalHapticFeedback.current
     val view = LocalView.current
     val isDarkTheme = BaimiaoTheme.colors.isDark
@@ -214,22 +215,6 @@ fun DetailsScreen(
                 item(key = "chapter-header") {
                     ChapterHeader(state = state)
                 }
-                if (state.chapters.isNotEmpty()) {
-                    item(key = "chapter-pager-top") {
-                        ChapterPager(
-                            page = state.chapterPage,
-                            pageCount = state.chapterPageCount,
-                            onFirst = viewModel::firstChapterPage,
-                            onPrevious = viewModel::previousChapterPage,
-                            onNext = viewModel::nextChapterPage,
-                            onLast = viewModel::lastChapterPage,
-                            onJump = {
-                                jumpPageText = (state.chapterPage + 1).toString()
-                                jumpDialogVisible = true
-                            },
-                        )
-                    }
-                }
                 if (state.chaptersLoading) {
                     item(key = "chapter-loading") {
                         InlineLoading(label = "正在排好章节")
@@ -276,6 +261,7 @@ fun DetailsScreen(
                             onLast = viewModel::lastChapterPage,
                             onJump = {
                                 jumpPageText = (state.chapterPage + 1).toString()
+                                jumpPageSizeText = state.chapterPageSize.toString()
                                 jumpDialogVisible = true
                             },
                         )
@@ -331,8 +317,12 @@ fun DetailsScreen(
             textContentColor = BaimiaoTheme.colors.inkMuted,
             title = { Text("跳转章节页") },
             text = {
+                val previewSize = jumpPageSizeText.toIntOrNull()?.coerceIn(5, 20)
+                    ?: state.chapterPageSize
+                val previewPages = ((state.chapters.size + previewSize - 1) / previewSize)
+                    .coerceAtLeast(1)
                 Column {
-                    Text("共 ${state.chapterPageCount} 页，每页 $DETAIL_CHAPTER_PAGE_SIZE 话")
+                    Text("当前 ${state.chapterPageCount} 页；每页 $previewSize 条时共 $previewPages 页")
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = jumpPageText,
@@ -343,11 +333,24 @@ fun DetailsScreen(
                         label = { Text("页码") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = jumpPageSizeText,
+                        onValueChange = { value ->
+                            jumpPageSizeText = value.filter(Char::isDigit).take(2)
+                        },
+                        singleLine = true,
+                        label = { Text("每页条数（5–20）") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
+                        val pageSize = jumpPageSizeText.toIntOrNull()?.coerceIn(5, 20)
+                            ?: state.chapterPageSize
+                        viewModel.setChapterPageSize(pageSize)
                         jumpPageText.toIntOrNull()?.let { page ->
                             viewModel.setChapterPage(page - 1)
                         }

@@ -15,6 +15,7 @@ import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.DownloadRepository
 import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
+import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
@@ -28,8 +29,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-
-const val DETAIL_CHAPTER_PAGE_SIZE = 30
 
 data class DetailsUiState(
     val sourceId: String = "",
@@ -48,6 +47,7 @@ data class DetailsUiState(
     val isLoadingMoreChapters: Boolean = false,
     val hasMoreChapters: Boolean = false,
     val chapterPage: Int = 0,
+    val chapterPageSize: Int = 7,
     val totalChapters: Int? = null,
     val sourceName: String = "MangaDex",
     val detailsError: SourceException? = null,
@@ -57,12 +57,11 @@ data class DetailsUiState(
     val readCount: Int get() = readStates.values.count { it.completed }
     val chaptersCount: Int get() = chapters.size
     val chapterPageCount: Int
-        get() = ((chapters.size + DETAIL_CHAPTER_PAGE_SIZE - 1) / DETAIL_CHAPTER_PAGE_SIZE)
-            .coerceAtLeast(1)
+        get() = ((chapters.size + chapterPageSize - 1) / chapterPageSize).coerceAtLeast(1)
     val pagedChapters: List<Chapter>
         get() {
             val page = chapterPage.coerceIn(0, chapterPageCount - 1)
-            return chapters.drop(page * DETAIL_CHAPTER_PAGE_SIZE).take(DETAIL_CHAPTER_PAGE_SIZE)
+            return chapters.drop(page * chapterPageSize).take(chapterPageSize)
         }
 }
 
@@ -72,6 +71,7 @@ class DetailsViewModel(
     private val libraryRepository: LibraryRepository,
     private val readingRepository: ReadingRepository,
     private val downloadRepository: DownloadRepository,
+    private val settingsRepository: SettingsRepository,
     sources: SourceRegistry,
 ) : ViewModel() {
     private val sourceId: String = savedStateHandle[Destinations.ARG_SOURCE_ID]
@@ -125,6 +125,19 @@ class DetailsViewModel(
             }
             .launchIn(viewModelScope)
 
+        settingsRepository.settings
+            .onEach { settings ->
+                _state.update { current ->
+                    val size = settings.chapterPageSize.coerceIn(5, 20)
+                    val pageCount = pageCountFor(current.chapters, size)
+                    current.copy(
+                        chapterPageSize = size,
+                        chapterPage = current.chapterPage.coerceIn(0, pageCount - 1),
+                    )
+                }
+            }
+            .launchIn(viewModelScope)
+
         load(refresh = false)
     }
 
@@ -165,7 +178,7 @@ class DetailsViewModel(
                     val shown = ChapterOrdering.sorted(loadedRawChapters, descending = true)
                     current.copy(
                         chapters = shown,
-                        chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown) - 1),
+                        chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown, current.chapterPageSize) - 1),
                         chaptersLoading = false,
                         hasMoreChapters = chapterPage.hasMore,
                         totalChapters = chapterPage.total,
@@ -226,7 +239,7 @@ class DetailsViewModel(
                     val shown = ChapterOrdering.sorted(loadedRawChapters, descending = true)
                     current.copy(
                         chapters = shown,
-                        chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown) - 1),
+                        chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown, current.chapterPageSize) - 1),
                         chaptersLoading = false,
                         isLoadingMoreChapters = false,
                         hasMoreChapters = page.hasMore,
@@ -274,7 +287,7 @@ class DetailsViewModel(
                         val shown = ChapterOrdering.sorted(loadedRawChapters, descending = true)
                         current.copy(
                             chapters = shown,
-                            chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown) - 1),
+                            chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown, current.chapterPageSize) - 1),
                             hasMoreChapters = page.hasMore,
                             totalChapters = page.total ?: current.totalChapters,
                             chaptersError = null,
@@ -296,6 +309,20 @@ class DetailsViewModel(
     fun setChapterPage(page: Int) {
         _state.update {
             it.copy(chapterPage = page.coerceIn(0, it.chapterPageCount - 1))
+        }
+    }
+
+    fun setChapterPageSize(count: Int) {
+        val size = count.coerceIn(5, 20)
+        _state.update { current ->
+            val pageCount = pageCountFor(current.chapters, size)
+            current.copy(
+                chapterPageSize = size,
+                chapterPage = current.chapterPage.coerceIn(0, pageCount - 1),
+            )
+        }
+        viewModelScope.launch {
+            settingsRepository.setChapterPageSize(size)
         }
     }
 
@@ -366,8 +393,8 @@ class DetailsViewModel(
         return ascending.firstOrNull { readStates[it.id]?.completed != true } ?: ascending.firstOrNull()
     }
 
-    private fun pageCountFor(chapters: List<Chapter>): Int =
-        ((chapters.size + DETAIL_CHAPTER_PAGE_SIZE - 1) / DETAIL_CHAPTER_PAGE_SIZE).coerceAtLeast(1)
+    private fun pageCountFor(chapters: List<Chapter>, pageSize: Int): Int =
+        ((chapters.size + pageSize - 1) / pageSize).coerceAtLeast(1)
 
     private companion object {
         const val MAX_AUTO_CHAPTER_PAGES = 50

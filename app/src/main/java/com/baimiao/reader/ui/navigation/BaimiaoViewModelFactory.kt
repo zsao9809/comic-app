@@ -51,6 +51,7 @@ class BaimiaoViewModelFactory(
                 libraryRepository = container.libraryRepository,
                 readingRepository = container.readingRepository,
                 downloadRepository = container.downloadRepository,
+                settingsRepository = container.settingsRepository,
                 sources = container.sourceRegistry,
             )
             modelClass.isAssignableFrom(ReaderViewModel::class.java) -> ReaderViewModel(

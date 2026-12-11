@@ -47,6 +47,7 @@ class SettingsRepositoryTest {
         assertTrue(settings.reader.keepScreenOn)
         assertFalse(settings.reader.dataSaver)
         assertEquals(2, settings.reader.preloadPages)
+        assertEquals(7, settings.chapterPageSize)
         assertTrue(settings.downloads.wifiOnly)
         assertFalse(settings.onboardingComplete)
     }
@@ -67,6 +68,7 @@ class SettingsRepositoryTest {
         repository.setMaxConcurrentDownloads(4)
         repository.setOnboardingComplete(true)
         repository.setActiveSource("demo")
+        repository.setChapterPageSize(12)
 
         val settings = repository.settings.first()
         assertEquals(ThemeMode.DARK, settings.themeMode)
@@ -83,6 +85,7 @@ class SettingsRepositoryTest {
         assertEquals(4, settings.downloads.maxConcurrentChapters)
         assertTrue(settings.onboardingComplete)
         assertEquals("demo", settings.activeSourceId)
+        assertEquals(12, settings.chapterPageSize)
     }
 
     @Test
@@ -90,11 +93,16 @@ class SettingsRepositoryTest {
         repository.setPageGap(99)
         repository.setMaxConcurrentDownloads(99)
         repository.setPreloadPages(99)
+        repository.setChapterPageSize(99)
 
         val settings = repository.settings.first()
         assertEquals(24, settings.reader.pageGap)
         assertEquals(4, settings.downloads.maxConcurrentChapters)
         assertEquals(4, settings.reader.preloadPages)
+        assertEquals(20, settings.chapterPageSize)
+
+        repository.setChapterPageSize(1)
+        assertEquals(5, repository.settings.first().chapterPageSize)
     }
 
     @Test
