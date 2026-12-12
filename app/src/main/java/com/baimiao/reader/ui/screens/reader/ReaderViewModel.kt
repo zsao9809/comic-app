@@ -424,10 +424,11 @@ class ReaderViewModel(
         val index = current.entries.indexOfFirst { it.key == entryKey }
         if (index < 0) return
         if (entryKey == lastReportedKey) return
-        lastReportedKey = entryKey
         val entry = current.entries[index]
+        if (entry !is ReaderEntry.Page) return
+        lastReportedKey = entryKey
         val chapter = entry.chapter
-        val pageIndex = (entry as? ReaderEntry.Page)?.pageIndex ?: 0
+        val pageIndex = entry.pageIndex
         val section = current.sections.firstOrNull { it.chapter.id == chapter.id }
         val chapterChanged = current.currentChapter?.id != chapter.id
         _state.update {
@@ -677,7 +678,7 @@ class ReaderViewModel(
         }
     }
 
-    private fun indexOfPage(
+    private fun findPageIndex(
         entries: List<ReaderEntry>,
         chapterId: String,
         pageIndex: Int,
@@ -685,7 +686,13 @@ class ReaderViewModel(
         entry is ReaderEntry.Page &&
             entry.chapter.id == chapterId &&
             entry.pageIndex == pageIndex
-    }.coerceAtLeast(0)
+    }
+
+    private fun indexOfPage(
+        entries: List<ReaderEntry>,
+        chapterId: String,
+        pageIndex: Int,
+    ): Int = findPageIndex(entries, chapterId, pageIndex).coerceAtLeast(0)
 
     private fun applySections(
         base: ReaderUiState,
@@ -695,18 +702,18 @@ class ReaderViewModel(
         if (entries.isEmpty()) {
             return base.copy(sections = sections, entries = entries)
         }
-        val anchor = base.entries.getOrNull(base.currentItemIndex)
-        var itemIndex = anchor?.let { current ->
-            entries.indexOfFirst { it.key == current.key }
-        } ?: -1
+        val chapterId = base.currentChapter?.id
+        var itemIndex = chapterId?.let { findPageIndex(entries, it, base.currentPage) } ?: -1
         var anchorLost = false
+        if (itemIndex < 0 && chapterId != null) {
+            itemIndex = nearestPageIndex(entries, chapterId, base.currentPage)
+            anchorLost = itemIndex >= 0
+        }
         if (itemIndex < 0) {
-            if (anchor != null) {
-                itemIndex = nearestEntryIndex(entries, anchor)
-                anchorLost = true
-            } else {
-                itemIndex = base.currentItemIndex.coerceIn(0, entries.lastIndex)
-            }
+            itemIndex = entries.indexOfFirst { it is ReaderEntry.Page }
+                .takeIf { it >= 0 }
+                ?: entries.lastIndex
+            anchorLost = true
         }
         val entry = entries[itemIndex]
         val chapter = entry.chapter
@@ -722,28 +729,21 @@ class ReaderViewModel(
             pages = section?.pages ?: base.pages,
             chapterIndex = base.chapters.indexOfFirst { it.id == chapter.id },
             isLocal = section?.isLocal ?: base.isLocal,
-            windowVersion = base.windowVersion +
-                if (anchorLost || itemIndex != base.currentItemIndex) 1 else 0,
+            windowVersion = base.windowVersion + if (anchorLost) 1 else 0,
         )
     }
 
-    private fun nearestEntryIndex(entries: List<ReaderEntry>, anchor: ReaderEntry): Int {
-        val sameChapter = entries.withIndex().filter { it.value.chapter.id == anchor.chapter.id }
-        if (sameChapter.isEmpty()) {
-            return entries.indexOfFirst { it.chapter.id == anchor.chapter.id }
-                .takeIf { it >= 0 }
-                ?: entries.lastIndex.coerceAtLeast(0)
-        }
-        if (anchor is ReaderEntry.Page) {
-            return sameChapter
-                .filter { it.value is ReaderEntry.Page }
-                .minByOrNull { item ->
-                    abs((item.value as ReaderEntry.Page).pageIndex - anchor.pageIndex)
-                }
-                ?.index
-                ?: sameChapter.first().index
-        }
-        return sameChapter.first().index
+    private fun nearestPageIndex(
+        entries: List<ReaderEntry>,
+        chapterId: String,
+        pageIndex: Int,
+    ): Int {
+        return entries.withIndex()
+            .filter { it.value is ReaderEntry.Page && it.value.chapter.id == chapterId }
+            .minByOrNull { item ->
+                abs((item.value as ReaderEntry.Page).pageIndex - pageIndex)
+            }
+            ?.index ?: -1
     }
 
     private fun persistCurrentProgress() {

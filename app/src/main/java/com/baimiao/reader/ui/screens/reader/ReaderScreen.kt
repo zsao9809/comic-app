@@ -138,7 +138,7 @@ fun ReaderScreen(
         onDispose { view.keepScreenOn = false }
     }
 
-    LaunchedEffect(chromeVisible, activeSheet, state.currentPage) {
+    LaunchedEffect(chromeVisible, activeSheet) {
         if (chromeVisible && activeSheet == null) {
             delay(3200)
             chromeVisible = false
@@ -382,7 +382,7 @@ private fun PagedReader(
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
-                state.entries.getOrNull(page)?.let { onEntryChanged(it.key) }
+                (state.entries.getOrNull(page) as? ReaderEntry.Page)?.let { onEntryChanged(it.key) }
             }
     }
 
@@ -586,7 +586,7 @@ private fun VerticalReader(
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { index ->
-                state.entries.getOrNull(index)?.let { onEntryChanged(it.key) }
+                (state.entries.getOrNull(index) as? ReaderEntry.Page)?.let { onEntryChanged(it.key) }
             }
     }
 
