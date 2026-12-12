@@ -180,7 +180,7 @@ fun ReaderScreen(
                             foreground = foreground,
                             controls = controls,
                             initialPage = state.currentItemIndex,
-                            onPageChanged = viewModel::onItemChanged,
+                            onEntryChanged = viewModel::onEntryChanged,
                             onPreloadNextChapter = viewModel::preloadNextChapter,
                             onPreloadPreviousChapter = viewModel::preloadPreviousChapter,
                             onToggleChrome = { chromeVisible = !chromeVisible },
@@ -198,7 +198,7 @@ fun ReaderScreen(
                             foreground = foreground,
                             controls = controls,
                             initialPage = state.currentItemIndex,
-                            onPageChanged = viewModel::onItemChanged,
+                            onEntryChanged = viewModel::onEntryChanged,
                             onPreloadNextChapter = viewModel::preloadNextChapter,
                             onPreloadPreviousChapter = viewModel::preloadPreviousChapter,
                             onToggleChrome = { chromeVisible = !chromeVisible },
@@ -339,7 +339,7 @@ private fun PagedReader(
     foreground: Color,
     controls: ReaderControls,
     initialPage: Int,
-    onPageChanged: (Int) -> Unit,
+    onEntryChanged: (String) -> Unit,
     onPreloadNextChapter: () -> Unit,
     onPreloadPreviousChapter: () -> Unit,
     onToggleChrome: () -> Unit,
@@ -378,13 +378,11 @@ private fun PagedReader(
         }
     }
 
-    LaunchedEffect(pagerState) {
+    LaunchedEffect(pagerState, state.entries) {
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
-                if (page < totalItems) {
-                    onPageChanged(page)
-                }
+                state.entries.getOrNull(page)?.let { onEntryChanged(it.key) }
             }
     }
 
@@ -411,6 +409,8 @@ private fun PagedReader(
         state.currentChapter?.id,
         state.currentPage,
         state.pages.size,
+        state.windowVersion,
+        state.entries,
         hasNext,
         state.hasPreviousChapter,
     ) {
@@ -435,9 +435,7 @@ private fun PagedReader(
 
     LaunchedEffect(state.windowVersion) {
         if (totalItems > 0) {
-            val target = state.currentItemIndex.coerceIn(0, totalItems - 1)
-            pagerState.scrollToPage(target)
-            onPageChanged(target)
+            pagerState.scrollToPage(state.currentItemIndex.coerceIn(0, totalItems - 1))
         }
     }
 
@@ -491,7 +489,7 @@ private fun PagedReader(
                 reverseLayout = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT,
                 beyondViewportPageCount = state.readerSettings.preloadPages,
                 key = { index ->
-                    if (index >= totalItems) "reader-tail" else state.entries[index].key
+                    if (index >= totalItems) "reader-tail:$totalItems" else state.entries[index].key
                 },
             ) { pageIndex ->
                 if (pageIndex >= totalItems) {
@@ -548,7 +546,7 @@ private fun VerticalReader(
     foreground: Color,
     controls: ReaderControls,
     initialPage: Int,
-    onPageChanged: (Int) -> Unit,
+    onEntryChanged: (String) -> Unit,
     onPreloadNextChapter: () -> Unit,
     onPreloadPreviousChapter: () -> Unit,
     onToggleChrome: () -> Unit,
@@ -584,13 +582,11 @@ private fun VerticalReader(
         }
     }
 
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, state.entries) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { index ->
-                if (index < totalItems) {
-                    onPageChanged(index)
-                }
+                state.entries.getOrNull(index)?.let { onEntryChanged(it.key) }
             }
     }
 
@@ -616,6 +612,8 @@ private fun VerticalReader(
         state.currentChapter?.id,
         state.currentPage,
         state.pages.size,
+        state.windowVersion,
+        state.entries,
         hasNext,
         state.hasPreviousChapter,
     ) {
@@ -640,9 +638,7 @@ private fun VerticalReader(
 
     LaunchedEffect(state.windowVersion) {
         if (totalItems > 0) {
-            val target = state.currentItemIndex.coerceIn(0, totalItems - 1)
-            listState.scrollToItem(target)
-            onPageChanged(target)
+            listState.scrollToItem(state.currentItemIndex.coerceIn(0, totalItems - 1))
         }
     }
 
@@ -700,7 +696,7 @@ private fun VerticalReader(
                     )
                 }
             }
-            item(key = "reader-tail") {
+            item(key = "reader-tail:$totalItems") {
                 if (hasNext) {
                     ChapterLoadingPage(
                         background = background,

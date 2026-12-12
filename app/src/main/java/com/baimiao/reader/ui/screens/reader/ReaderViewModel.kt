@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.math.abs
 
 data class ReaderUiState(
     val manga: Manga? = null,
@@ -86,7 +87,7 @@ class ReaderViewModel(
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
 
     private val saveMutex = Mutex()
-    private var lastRequestedItem: Int = -1
+    private var lastReportedKey: String? = null
     private var pendingChapterId: String? = null
     private var chapterJob: Job? = null
     private var nextPreloadJob: Job? = null
@@ -189,7 +190,7 @@ class ReaderViewModel(
                 val sections = listOf(section)
                 val entries = buildEntries(sections)
                 val itemIndex = indexOfPage(entries, chapter.id, resume)
-                lastRequestedItem = -1
+                lastReportedKey = null
                 _state.update {
                     it.copy(
                         currentChapter = chapter,
@@ -241,17 +242,25 @@ class ReaderViewModel(
         val next = current.chapters[currentIndex + 1]
         if (current.sections.any { it.chapter.id == next.id }) return
         nextPreloadJob?.cancel()
+        _state.update { it.copy(isPreloadingNext = true) }
         nextPreloadJob = viewModelScope.launch {
-            _state.update { it.copy(isPreloadingNext = true) }
             try {
                 val loaded = loadChapter(next)
                 preloadMutex.withLock {
                     val now = _state.value
-                    if (now.sections.any { it.chapter.id == next.id }) {
+                    val anchorIndex = now.chapters.indexOfFirst { it.id == now.currentChapter?.id }
+                    val loadedIndex = now.chapters.indexOfFirst { it.id == next.id }
+                    if (
+                        anchorIndex < 0 ||
+                        loadedIndex != anchorIndex + 1 ||
+                        now.sections.any { it.chapter.id == next.id }
+                    ) {
                         _state.update { it.copy(isPreloadingNext = false) }
                         return@withLock
                     }
-                    val merged = now.sections + loaded
+                    val merged = (now.sections + loaded).sortedBy { section ->
+                        now.chapters.indexOfFirst { it.id == section.chapter.id }
+                    }
                     val trimmed = trimSections(
                         merged,
                         now.currentChapter?.id ?: loaded.chapter.id,
@@ -284,17 +293,25 @@ class ReaderViewModel(
         val previous = current.chapters[currentIndex - 1]
         if (current.sections.any { it.chapter.id == previous.id }) return
         previousPreloadJob?.cancel()
+        _state.update { it.copy(isPreloadingPrevious = true) }
         previousPreloadJob = viewModelScope.launch {
-            _state.update { it.copy(isPreloadingPrevious = true) }
             try {
                 val loaded = loadChapter(previous)
                 preloadMutex.withLock {
                     val now = _state.value
-                    if (now.sections.any { it.chapter.id == previous.id }) {
+                    val anchorIndex = now.chapters.indexOfFirst { it.id == now.currentChapter?.id }
+                    val loadedIndex = now.chapters.indexOfFirst { it.id == previous.id }
+                    if (
+                        anchorIndex < 0 ||
+                        loadedIndex != anchorIndex - 1 ||
+                        now.sections.any { it.chapter.id == previous.id }
+                    ) {
                         _state.update { it.copy(isPreloadingPrevious = false) }
                         return@withLock
                     }
-                    val merged = listOf(loaded) + now.sections
+                    val merged = (listOf(loaded) + now.sections).sortedBy { section ->
+                        now.chapters.indexOfFirst { it.id == section.chapter.id }
+                    }
                     val trimmed = trimSections(
                         merged,
                         now.currentChapter?.id ?: loaded.chapter.id,
@@ -337,7 +354,14 @@ class ReaderViewModel(
         previousPreloadJob?.cancel()
         chapterJob?.cancel()
         val requestId = ++chapterRequestId
-        _state.update { it.copy(isRefreshingPages = true, error = null) }
+        _state.update {
+            it.copy(
+                isRefreshingPages = true,
+                isPreloadingNext = false,
+                isPreloadingPrevious = false,
+                error = null,
+            )
+        }
         chapterJob = viewModelScope.launch {
             try {
                 val local = downloadRepository.localPages(sourceId, chapter.id)
@@ -365,7 +389,7 @@ class ReaderViewModel(
                 }
                 val entries = buildEntries(sections)
                 val itemIndex = indexOfPage(entries, chapter.id, page)
-                lastRequestedItem = -1
+                lastReportedKey = null
                 _state.update {
                     it.copy(
                         pages = pages,
@@ -395,19 +419,20 @@ class ReaderViewModel(
         }
     }
 
-    fun onItemChanged(index: Int) {
+    fun onEntryChanged(entryKey: String) {
         val current = _state.value
-        if (current.entries.isEmpty()) return
-        val safe = index.coerceIn(0, current.entries.lastIndex)
-        if (safe == lastRequestedItem) return
-        lastRequestedItem = safe
-        val entry = current.entries[safe]
+        val index = current.entries.indexOfFirst { it.key == entryKey }
+        if (index < 0) return
+        if (entryKey == lastReportedKey) return
+        lastReportedKey = entryKey
+        val entry = current.entries[index]
         val chapter = entry.chapter
         val pageIndex = (entry as? ReaderEntry.Page)?.pageIndex ?: 0
         val section = current.sections.firstOrNull { it.chapter.id == chapter.id }
+        val chapterChanged = current.currentChapter?.id != chapter.id
         _state.update {
             it.copy(
-                currentItemIndex = safe,
+                currentItemIndex = index,
                 currentChapter = chapter,
                 currentPage = pageIndex,
                 pages = section?.pages ?: it.pages,
@@ -415,27 +440,28 @@ class ReaderViewModel(
                 isLocal = section?.isLocal ?: it.isLocal,
             )
         }
-        val manga = current.manga ?: return
-        val pageCount = section?.pages?.size ?: (pageIndex + 1)
-        viewModelScope.launch {
-            runCatching {
-                saveMutex.withLock {
-                    if (_state.value.currentItemIndex != safe) return@withLock
-                    readingRepository.saveProgress(
-                        manga = manga,
-                        chapter = chapter,
-                        pageIndex = pageIndex,
-                        pageCount = pageCount,
-                    )
-                }
-            }
+        if (chapterChanged) {
+            initialChapterId = chapter.id
+            savedStateHandle[KEY_CURRENT_CHAPTER] = chapter.id
         }
+        saveCurrentProgress(entryKey)
+    }
+
+    fun onItemChanged(index: Int) {
+        val current = _state.value
+        val entry = current.entries.getOrNull(index) ?: return
+        onEntryChanged(entry.key)
     }
 
     fun onPageChanged(index: Int) {
         val current = _state.value
         val chapter = current.currentChapter ?: return
-        onItemChanged(indexOfPage(current.entries, chapter.id, index))
+        val entry = current.entries.firstOrNull { candidate ->
+            candidate is ReaderEntry.Page &&
+                candidate.chapter.id == chapter.id &&
+                candidate.pageIndex == index
+        } ?: return
+        onEntryChanged(entry.key)
     }
 
     fun setMode(mode: ReaderMode) = updateReader { it.copy(mode = mode) }
@@ -493,7 +519,7 @@ class ReaderViewModel(
                     val sections = listOf(LoadedChapter(chapter, localPages, isLocal = true))
                     val entries = buildEntries(sections)
                     val itemIndex = indexOfPage(entries, chapter.id, resume)
-                    lastRequestedItem = -1
+                    lastReportedKey = null
                     _state.update {
                         it.copy(
                             manga = Manga(
@@ -553,7 +579,7 @@ class ReaderViewModel(
                 val sections = listOf(LoadedChapter(chapter, pages, isLocal = false))
                 val entries = buildEntries(sections)
                 val itemIndex = indexOfPage(entries, chapter.id, resume)
-                lastRequestedItem = -1
+                lastReportedKey = null
                 // Clear before exposing the reader: a chapter change triggered after the first
                 // screen must own pendingChapterId, not lose it to the initial load.
                 pendingChapterId = null
@@ -666,23 +692,26 @@ class ReaderViewModel(
         sections: List<LoadedChapter>,
     ): ReaderUiState {
         val entries = buildEntries(sections)
-        val oldEntry = base.entries.getOrNull(base.currentItemIndex)
-        val itemIndex = when (oldEntry) {
-            is ReaderEntry.Page -> indexOfPage(entries, oldEntry.chapter.id, oldEntry.pageIndex)
-            is ReaderEntry.Divider -> entries.indexOfFirst { entry ->
-                entry is ReaderEntry.Divider && entry.chapter.id == oldEntry.chapter.id
-            }.coerceAtLeast(0)
-            null -> base.currentItemIndex.coerceIn(0, entries.lastIndex.coerceAtLeast(0))
+        if (entries.isEmpty()) {
+            return base.copy(sections = sections, entries = entries)
         }
-        val entry = entries.getOrNull(itemIndex)
-        val chapter = entry?.chapter ?: base.currentChapter
+        val anchor = base.entries.getOrNull(base.currentItemIndex)
+        var itemIndex = anchor?.let { current ->
+            entries.indexOfFirst { it.key == current.key }
+        } ?: -1
+        var anchorLost = false
+        if (itemIndex < 0) {
+            if (anchor != null) {
+                itemIndex = nearestEntryIndex(entries, anchor)
+                anchorLost = true
+            } else {
+                itemIndex = base.currentItemIndex.coerceIn(0, entries.lastIndex)
+            }
+        }
+        val entry = entries[itemIndex]
+        val chapter = entry.chapter
         val pageIndex = (entry as? ReaderEntry.Page)?.pageIndex ?: 0
-        val section = chapter?.let { active ->
-            sections.firstOrNull { it.chapter.id == active.id }
-        }
-        val changed = itemIndex != base.currentItemIndex ||
-            chapter?.id != base.currentChapter?.id ||
-            sections.firstOrNull()?.chapter?.id != base.sections.firstOrNull()?.chapter?.id
+        val section = sections.firstOrNull { it.chapter.id == chapter.id }
         return base.copy(
             sections = sections,
             entries = entries,
@@ -691,32 +720,60 @@ class ReaderViewModel(
             currentChapter = chapter,
             currentPage = pageIndex,
             pages = section?.pages ?: base.pages,
-            chapterIndex = base.chapters.indexOfFirst { it.id == chapter?.id },
+            chapterIndex = base.chapters.indexOfFirst { it.id == chapter.id },
             isLocal = section?.isLocal ?: base.isLocal,
-            windowVersion = base.windowVersion + if (changed) 1 else 0,
+            windowVersion = base.windowVersion +
+                if (anchorLost || itemIndex != base.currentItemIndex) 1 else 0,
         )
+    }
+
+    private fun nearestEntryIndex(entries: List<ReaderEntry>, anchor: ReaderEntry): Int {
+        val sameChapter = entries.withIndex().filter { it.value.chapter.id == anchor.chapter.id }
+        if (sameChapter.isEmpty()) {
+            return entries.indexOfFirst { it.chapter.id == anchor.chapter.id }
+                .takeIf { it >= 0 }
+                ?: entries.lastIndex.coerceAtLeast(0)
+        }
+        if (anchor is ReaderEntry.Page) {
+            return sameChapter
+                .filter { it.value is ReaderEntry.Page }
+                .minByOrNull { item ->
+                    abs((item.value as ReaderEntry.Page).pageIndex - anchor.pageIndex)
+                }
+                ?.index
+                ?: sameChapter.first().index
+        }
+        return sameChapter.first().index
     }
 
     private fun persistCurrentProgress() {
         val current = _state.value
+        val entry = current.entries.getOrNull(current.currentItemIndex) ?: return
+        saveCurrentProgress(entry.key)
+    }
+
+    private fun saveCurrentProgress(entryKey: String) {
+        val current = _state.value
+        val entry = current.entries.firstOrNull { it.key == entryKey } ?: return
         val manga = current.manga ?: return
-        val chapter = current.currentChapter ?: return
-        val page = current.currentPage
-        val pageCount = current.pages.size.coerceAtLeast(1)
+        val chapter = entry.chapter
+        val page = (entry as? ReaderEntry.Page)?.pageIndex ?: 0
+        val section = current.sections.firstOrNull { it.chapter.id == chapter.id } ?: return
+        val pageCount = section.pages.size
+        if (pageCount <= 0) return
         viewModelScope.launch {
             runCatching {
                 saveMutex.withLock {
-                    if (
-                        _state.value.currentChapter?.id == chapter.id &&
-                        _state.value.currentPage == page
-                    ) {
-                        readingRepository.saveProgress(
-                            manga = manga,
-                            chapter = chapter,
-                            pageIndex = page,
-                            pageCount = pageCount,
-                        )
+                    val now = _state.value
+                    if (now.entries.getOrNull(now.currentItemIndex)?.key != entryKey) {
+                        return@withLock
                     }
+                    readingRepository.saveProgress(
+                        manga = manga,
+                        chapter = chapter,
+                        pageIndex = page,
+                        pageCount = pageCount,
+                    )
                 }
             }
         }
@@ -727,11 +784,31 @@ class ReaderViewModel(
         currentChapterId: String,
         towardEnd: Boolean,
     ): List<LoadedChapter> {
-        if (sections.isEmpty()) return sections
-        var result = if (towardEnd) {
-            sections.takeLast(MAX_LOADED_CHAPTERS)
+        if (sections.size <= 1) return sections
+        val current = sections.indexOfFirst { it.chapter.id == currentChapterId }
+        if (current < 0) return sections
+        var result = if (sections.size <= MAX_LOADED_CHAPTERS) {
+            sections
+        } else if (towardEnd) {
+            val tail = sections.takeLast(MAX_LOADED_CHAPTERS)
+            if (tail.any { it.chapter.id == currentChapterId }) {
+                tail
+            } else {
+                sections.subList(
+                    current,
+                    (current + MAX_LOADED_CHAPTERS).coerceAtMost(sections.size),
+                )
+            }
         } else {
-            sections.take(MAX_LOADED_CHAPTERS)
+            val head = sections.take(MAX_LOADED_CHAPTERS)
+            if (head.any { it.chapter.id == currentChapterId }) {
+                head
+            } else {
+                sections.subList(
+                    (current - MAX_LOADED_CHAPTERS + 1).coerceAtLeast(0),
+                    current + 1,
+                )
+            }
         }
         while (
             result.size > 1 &&

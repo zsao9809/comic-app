@@ -278,6 +278,26 @@ class ReaderViewModelTest {
     }
 
     @Test
+    fun `position events survive index shifts after prepending`() = runBlocking {
+        val viewModel = createViewModel(chapterId = "m1-c2")
+        withTimeout(10_000) {
+            viewModel.state.first { it.entries.isNotEmpty() && !it.isLoading }
+        }
+        viewModel.onItemChanged(0)
+        withTimeout(10_000) { viewModel.state.first { it.currentPage == 0 } }
+
+        viewModel.preloadPreviousChapter()
+        withTimeout(10_000) { viewModel.state.first { it.sections.size == 2 } }
+
+        viewModel.onItemChanged(0)
+        val state = withTimeout(10_000) {
+            viewModel.state.first { it.currentChapter?.id == "m1-c1" }
+        }
+        assertEquals("m1-c1", state.currentChapter?.id)
+        assertEquals(0, state.currentPage)
+    }
+
+    @Test
     fun `downloaded chapter is preferred and marked local`() = runBlocking {
         val chapter = source.chapterList.first { it.id == "m1-c2" }
         downloadReader.local = mutableMapOf(
