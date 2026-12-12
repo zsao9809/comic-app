@@ -435,7 +435,9 @@ private fun PagedReader(
 
     LaunchedEffect(state.windowVersion) {
         if (totalItems > 0) {
-            pagerState.scrollToPage(state.currentItemIndex.coerceIn(0, totalItems - 1))
+            val target = state.currentItemIndex.coerceIn(0, totalItems - 1)
+            pagerState.scrollToPage(target)
+            onPageChanged(target)
         }
     }
 
@@ -638,7 +640,9 @@ private fun VerticalReader(
 
     LaunchedEffect(state.windowVersion) {
         if (totalItems > 0) {
-            listState.scrollToItem(state.currentItemIndex.coerceIn(0, totalItems - 1))
+            val target = state.currentItemIndex.coerceIn(0, totalItems - 1)
+            listState.scrollToItem(target)
+            onPageChanged(target)
         }
     }
 
