@@ -186,6 +186,7 @@ fun ReaderScreen(
                             onPageChanged = viewModel::onItemChanged,
                             onAtEndPageChanged = { atEndPage = it },
                             onPreloadNextChapter = viewModel::preloadNextChapter,
+                            onPreloadPreviousChapter = viewModel::preloadPreviousChapter,
                             onToggleChrome = { chromeVisible = !chromeVisible },
                             onNextChapter = viewModel::nextChapter,
                             onPreviousChapter = { viewModel.previousChapter(startAtEnd = true) },
@@ -204,6 +205,7 @@ fun ReaderScreen(
                             onPageChanged = viewModel::onItemChanged,
                             onAtEndPageChanged = { atEndPage = it },
                             onPreloadNextChapter = viewModel::preloadNextChapter,
+                            onPreloadPreviousChapter = viewModel::preloadPreviousChapter,
                             onToggleChrome = { chromeVisible = !chromeVisible },
                             onNextChapter = viewModel::nextChapter,
                             onPreviousChapter = { viewModel.previousChapter(startAtEnd = true) },
@@ -345,6 +347,7 @@ private fun PagedReader(
     onPageChanged: (Int) -> Unit,
     onAtEndPageChanged: (Boolean) -> Unit,
     onPreloadNextChapter: () -> Unit,
+    onPreloadPreviousChapter: () -> Unit,
     onToggleChrome: () -> Unit,
     onNextChapter: () -> Unit,
     onPreviousChapter: () -> Unit,
@@ -375,7 +378,7 @@ private fun PagedReader(
 
     fun goBackward() {
         if (pagerState.currentPage == 0) {
-            if (state.hasPreviousChapter) onPreviousChapter()
+            if (state.hasPreviousChapter) onPreloadPreviousChapter()
         } else {
             scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
         }
@@ -402,6 +405,14 @@ private fun PagedReader(
                 val trigger = (totalItems - state.readerSettings.preloadPages - 1)
                     .coerceAtLeast(0)
                 if (page >= trigger) onPreloadNextChapter()
+            }
+    }
+
+    LaunchedEffect(pagerState, state.readerSettings.preloadPages, state.sections.firstOrNull()?.chapter?.id) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                if (page <= state.readerSettings.preloadPages) onPreloadPreviousChapter()
             }
     }
 
@@ -538,6 +549,7 @@ private fun VerticalReader(
     onPageChanged: (Int) -> Unit,
     onAtEndPageChanged: (Boolean) -> Unit,
     onPreloadNextChapter: () -> Unit,
+    onPreloadPreviousChapter: () -> Unit,
     onToggleChrome: () -> Unit,
     onNextChapter: () -> Unit,
     onPreviousChapter: () -> Unit,
@@ -565,7 +577,7 @@ private fun VerticalReader(
 
     fun goBackward() {
         if (listState.firstVisibleItemIndex == 0) {
-            if (state.hasPreviousChapter) onPreviousChapter()
+            if (state.hasPreviousChapter) onPreloadPreviousChapter()
         } else {
             scope.launch { listState.animateScrollToItem(listState.firstVisibleItemIndex - 1) }
         }
@@ -591,6 +603,14 @@ private fun VerticalReader(
             .collect { last ->
                 val trigger = (totalItems - 2).coerceAtLeast(0)
                 if (last >= trigger) onPreloadNextChapter()
+            }
+    }
+
+    LaunchedEffect(listState, state.sections.firstOrNull()?.chapter?.id) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { index ->
+                if (index <= 1) onPreloadPreviousChapter()
             }
     }
 
@@ -788,8 +808,8 @@ private fun ChapterDivider(
     modifier: Modifier = Modifier,
 ) {
     val label = chapter.number?.trim()?.takeIf { it.isNotEmpty() }
-        ?.let { "—第${it}话—" }
-        ?: "—${chapter.title}—"
+        ?.let { "第${it}话" }
+        ?: chapter.title
     Box(
         modifier = modifier
             .fillMaxWidth()

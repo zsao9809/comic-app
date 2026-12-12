@@ -224,6 +224,9 @@ class ReaderViewModelTest {
             viewModel.state.first { it.currentChapter?.id == "m1-c2" && it.currentPage == 0 }
         }
         assertEquals("m1-c2", inSecond.currentChapter?.id)
+        withTimeout(10_000) {
+            while (database.chapterProgressDao().find("fake", "m1-c2") == null) delay(20)
+        }
 
         viewModel.preloadNextChapter()
         withTimeout(10_000) { viewModel.state.first { it.sections.size == 3 } }
@@ -234,6 +237,29 @@ class ReaderViewModelTest {
         assertEquals("m1-c2", trimmed.currentChapter?.id)
         assertEquals(0, trimmed.currentItemIndex)
         assertEquals("m1-c2", trimmed.sections.first().chapter.id)
+    }
+
+    @Test
+    fun `preloads previous chapter and keeps reading position`() = runBlocking {
+        val viewModel = createViewModel(chapterId = "m1-c3")
+        withTimeout(10_000) {
+            viewModel.state.first { it.entries.isNotEmpty() && !it.isLoading }
+        }
+
+        viewModel.preloadPreviousChapter()
+        val withPrevious = withTimeout(10_000) {
+            viewModel.state.first { it.sections.size == 2 }
+        }
+        assertEquals("m1-c3", withPrevious.currentChapter?.id)
+        assertEquals(4, withPrevious.currentItemIndex)
+        assertTrue(withPrevious.entries[3] is ReaderEntry.Divider)
+        assertEquals("m1-c2", withPrevious.entries[3].chapter.id)
+
+        viewModel.onItemChanged(1)
+        val inPrevious = withTimeout(10_000) {
+            viewModel.state.first { it.currentChapter?.id == "m1-c2" && it.currentPage == 1 }
+        }
+        assertEquals("m1-c2", inPrevious.currentChapter?.id)
     }
 
     @Test

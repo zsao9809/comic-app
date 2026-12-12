@@ -46,6 +46,7 @@ data class ReaderUiState(
     val chapterIndex: Int = -1,
     val windowVersion: Int = 0,
     val isPreloadingNext: Boolean = false,
+    val isPreloadingPrevious: Boolean = false,
     val isLoading: Boolean = true,
     val isChapterLoading: Boolean = false,
     val isRefreshingPages: Boolean = false,
@@ -88,7 +89,9 @@ class ReaderViewModel(
     private var lastRequestedItem: Int = -1
     private var pendingChapterId: String? = null
     private var chapterJob: Job? = null
-    private var preloadJob: Job? = null
+    private var nextPreloadJob: Job? = null
+    private var previousPreloadJob: Job? = null
+    private val preloadMutex = Mutex()
     private var chapterRequestId = 0L
 
     init {
@@ -106,10 +109,18 @@ class ReaderViewModel(
         when {
             target != null -> openChapter(target, force = true)
             current.entries.isEmpty() -> loadInitial()
-            current.error != null &&
-                current.sections.isNotEmpty() &&
-                current.chapters.lastOrNull()?.id != current.sections.last().chapter.id ->
-                preloadNextChapter()
+            current.error != null && current.currentChapter != null -> {
+                val index = current.chapters.indexOfFirst { it.id == current.currentChapter?.id }
+                val missingPrevious = index > 0 &&
+                    current.sections.none { it.chapter.id == current.chapters[index - 1].id }
+                val missingNext = index in 0 until current.chapters.lastIndex &&
+                    current.sections.none { it.chapter.id == current.chapters[index + 1].id }
+                when {
+                    missingPrevious -> preloadPreviousChapter()
+                    missingNext -> preloadNextChapter()
+                    else -> openChapter(current.currentChapter?.id ?: initialChapterId, force = true)
+                }
+            }
             else -> openChapter(current.currentChapter?.id ?: initialChapterId, force = true)
         }
     }
@@ -120,13 +131,20 @@ class ReaderViewModel(
         force: Boolean = false,
     ) {
         if (!force && chapterId == _state.value.currentChapter?.id && _state.value.pages.isNotEmpty()) return
-        preloadJob?.cancel()
+        nextPreloadJob?.cancel()
+        previousPreloadJob?.cancel()
         chapterJob?.cancel()
         val requestId = ++chapterRequestId
         pendingChapterId = chapterId
         chapterJob = viewModelScope.launch {
             _state.update {
-                it.copy(isChapterLoading = true, isRefreshingPages = false, error = null)
+                it.copy(
+                    isChapterLoading = true,
+                    isRefreshingPages = false,
+                    isPreloadingNext = false,
+                    isPreloadingPrevious = false,
+                    error = null,
+                )
             }
             try {
                 val local = downloadRepository.localPages(sourceId, chapterId)
@@ -218,33 +236,34 @@ class ReaderViewModel(
     fun preloadNextChapter() {
         val current = _state.value
         if (current.isChapterLoading || current.isPreloadingNext) return
-        val lastSection = current.sections.lastOrNull() ?: return
-        val lastIndex = current.chapters.indexOfFirst { it.id == lastSection.chapter.id }
-        if (lastIndex < 0) return
-        val next = current.chapters.getOrNull(lastIndex + 1) ?: return
+        val currentIndex = current.chapters.indexOfFirst { it.id == current.currentChapter?.id }
+        if (currentIndex < 0 || currentIndex >= current.chapters.lastIndex) return
+        val next = current.chapters[currentIndex + 1]
         if (current.sections.any { it.chapter.id == next.id }) return
-        preloadJob?.cancel()
-        preloadJob = viewModelScope.launch {
+        nextPreloadJob?.cancel()
+        nextPreloadJob = viewModelScope.launch {
             _state.update { it.copy(isPreloadingNext = true) }
             try {
                 val loaded = loadChapter(next)
-                val now = _state.value
-                val merged = now.sections + loaded
-                val currentChapterId = now.currentChapter?.id ?: loaded.chapter.id
-                val trimmed = trimSections(merged, currentChapterId)
-                val entries = buildEntries(trimmed)
-                val itemIndex = indexOfPage(entries, currentChapterId, now.currentPage)
-                lastRequestedItem = -1
-                _state.update {
-                    it.copy(
-                        sections = trimmed,
-                        entries = entries,
-                        currentItemIndex = itemIndex,
-                        initialPage = itemIndex,
-                        isPreloadingNext = false,
-                        error = null,
-                        windowVersion = it.windowVersion + if (trimmed.size != merged.size) 1 else 0,
+                preloadMutex.withLock {
+                    val now = _state.value
+                    if (now.sections.any { it.chapter.id == next.id }) {
+                        _state.update { it.copy(isPreloadingNext = false) }
+                        return@withLock
+                    }
+                    val merged = now.sections + loaded
+                    val trimmed = trimSections(
+                        merged,
+                        now.currentChapter?.id ?: loaded.chapter.id,
+                        towardEnd = true,
                     )
+                    val beforeChapter = now.currentChapter?.id
+                    _state.update {
+                        applySections(it, trimmed).copy(isPreloadingNext = false, error = null)
+                    }
+                    if (beforeChapter != _state.value.currentChapter?.id) {
+                        persistCurrentProgress()
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -252,6 +271,49 @@ class ReaderViewModel(
                 if (BuildConfig.DEBUG) Log.w(TAG, "Could not preload next chapter", error)
                 _state.update {
                     it.copy(isPreloadingNext = false, error = error.asSourceException())
+                }
+            }
+        }
+    }
+
+    fun preloadPreviousChapter() {
+        val current = _state.value
+        if (current.isChapterLoading || current.isPreloadingPrevious) return
+        val currentIndex = current.chapters.indexOfFirst { it.id == current.currentChapter?.id }
+        if (currentIndex <= 0) return
+        val previous = current.chapters[currentIndex - 1]
+        if (current.sections.any { it.chapter.id == previous.id }) return
+        previousPreloadJob?.cancel()
+        previousPreloadJob = viewModelScope.launch {
+            _state.update { it.copy(isPreloadingPrevious = true) }
+            try {
+                val loaded = loadChapter(previous)
+                preloadMutex.withLock {
+                    val now = _state.value
+                    if (now.sections.any { it.chapter.id == previous.id }) {
+                        _state.update { it.copy(isPreloadingPrevious = false) }
+                        return@withLock
+                    }
+                    val merged = listOf(loaded) + now.sections
+                    val trimmed = trimSections(
+                        merged,
+                        now.currentChapter?.id ?: loaded.chapter.id,
+                        towardEnd = false,
+                    )
+                    val beforeChapter = now.currentChapter?.id
+                    _state.update {
+                        applySections(it, trimmed).copy(isPreloadingPrevious = false, error = null)
+                    }
+                    if (beforeChapter != _state.value.currentChapter?.id) {
+                        persistCurrentProgress()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (BuildConfig.DEBUG) Log.w(TAG, "Could not preload previous chapter", error)
+                _state.update {
+                    it.copy(isPreloadingPrevious = false, error = error.asSourceException())
                 }
             }
         }
@@ -271,7 +333,8 @@ class ReaderViewModel(
         if (current.isChapterLoading || current.isRefreshingPages) return
         // Use the same generation counter and job slot as a chapter switch so a late page refresh
         // can never overwrite a chapter the user has since opened.
-        preloadJob?.cancel()
+        nextPreloadJob?.cancel()
+        previousPreloadJob?.cancel()
         chapterJob?.cancel()
         val requestId = ++chapterRequestId
         _state.update { it.copy(isRefreshingPages = true, error = null) }
@@ -598,26 +661,89 @@ class ReaderViewModel(
             entry.pageIndex == pageIndex
     }.coerceAtLeast(0)
 
+    private fun applySections(
+        base: ReaderUiState,
+        sections: List<LoadedChapter>,
+    ): ReaderUiState {
+        val entries = buildEntries(sections)
+        val oldEntry = base.entries.getOrNull(base.currentItemIndex)
+        val itemIndex = when (oldEntry) {
+            is ReaderEntry.Page -> indexOfPage(entries, oldEntry.chapter.id, oldEntry.pageIndex)
+            is ReaderEntry.Divider -> entries.indexOfFirst { entry ->
+                entry is ReaderEntry.Divider && entry.chapter.id == oldEntry.chapter.id
+            }.coerceAtLeast(0)
+            null -> base.currentItemIndex.coerceIn(0, entries.lastIndex.coerceAtLeast(0))
+        }
+        val entry = entries.getOrNull(itemIndex)
+        val chapter = entry?.chapter ?: base.currentChapter
+        val pageIndex = (entry as? ReaderEntry.Page)?.pageIndex ?: 0
+        val section = chapter?.let { active ->
+            sections.firstOrNull { it.chapter.id == active.id }
+        }
+        val changed = itemIndex != base.currentItemIndex ||
+            chapter?.id != base.currentChapter?.id ||
+            sections.firstOrNull()?.chapter?.id != base.sections.firstOrNull()?.chapter?.id
+        return base.copy(
+            sections = sections,
+            entries = entries,
+            currentItemIndex = itemIndex,
+            initialPage = itemIndex,
+            currentChapter = chapter,
+            currentPage = pageIndex,
+            pages = section?.pages ?: base.pages,
+            chapterIndex = base.chapters.indexOfFirst { it.id == chapter?.id },
+            isLocal = section?.isLocal ?: base.isLocal,
+            windowVersion = base.windowVersion + if (changed) 1 else 0,
+        )
+    }
+
+    private fun persistCurrentProgress() {
+        val current = _state.value
+        val manga = current.manga ?: return
+        val chapter = current.currentChapter ?: return
+        val page = current.currentPage
+        val pageCount = current.pages.size.coerceAtLeast(1)
+        viewModelScope.launch {
+            runCatching {
+                saveMutex.withLock {
+                    if (
+                        _state.value.currentChapter?.id == chapter.id &&
+                        _state.value.currentPage == page
+                    ) {
+                        readingRepository.saveProgress(
+                            manga = manga,
+                            chapter = chapter,
+                            pageIndex = page,
+                            pageCount = pageCount,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun trimSections(
         sections: List<LoadedChapter>,
         currentChapterId: String,
+        towardEnd: Boolean,
     ): List<LoadedChapter> {
-        var result = sections
-        while (
-            result.size > MAX_LOADED_CHAPTERS &&
-            result.first().chapter.id != currentChapterId
-        ) {
-            result = result.drop(1)
+        if (sections.isEmpty()) return sections
+        var result = if (towardEnd) {
+            sections.takeLast(MAX_LOADED_CHAPTERS)
+        } else {
+            sections.take(MAX_LOADED_CHAPTERS)
         }
         while (
             result.size > 1 &&
-            result.sumOf { it.pages.size } > MAX_LOADED_PAGES &&
-            result.first().chapter.id != currentChapterId
+            result.sumOf { it.pages.size } > MAX_LOADED_PAGES
         ) {
-            result = result.drop(1)
-        }
-        if (result.size > MAX_LOADED_CHAPTERS && result.first().chapter.id == currentChapterId) {
-            result = result.take(MAX_LOADED_CHAPTERS)
+            val firstIsCurrent = result.first().chapter.id == currentChapterId
+            val lastIsCurrent = result.last().chapter.id == currentChapterId
+            result = when {
+                !firstIsCurrent -> result.drop(1)
+                !lastIsCurrent -> result.dropLast(1)
+                else -> break
+            }
         }
         return result
     }
