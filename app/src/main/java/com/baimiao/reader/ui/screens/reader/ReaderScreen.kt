@@ -82,7 +82,6 @@ import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoTheme
-import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -773,17 +772,17 @@ private fun ZoomableReader(
                         } else if (scale > 1.01f) {
                             val pan = event.calculatePan()
                             if (pan != Offset.Zero) {
-                                val horizontal = abs(pan.x) >= abs(pan.y)
-                                if (horizontal || verticalPanEnabled) {
-                                    val delta = if (horizontal) {
-                                        Offset(pan.x, 0f)
-                                    } else {
-                                        Offset(0f, pan.y)
-                                    }
-                                    offset = clampOffset(offset + delta, scale)
+                                if (verticalPanEnabled) {
+                                    // Paged mode: one finger pans the zoomed page in both
+                                    // directions and never turns the page.
+                                    offset = clampOffset(offset + pan, scale)
                                     event.changes.forEach { change ->
                                         if (change.pressed || change.positionChanged()) change.consume()
                                     }
+                                } else if (pan.x != 0f) {
+                                    // Vertical mode: pan horizontally, but leave the event
+                                    // unconsumed so LazyColumn keeps scrolling vertically.
+                                    offset = clampOffset(offset + Offset(pan.x, 0f), scale)
                                 }
                             }
                         }
