@@ -205,6 +205,38 @@ class ReaderViewModelTest {
     }
 
     @Test
+    fun `preloads following chapters and trims old sections`() = runBlocking {
+        val viewModel = createViewModel(chapterId = "m1-c1")
+        withTimeout(10_000) {
+            viewModel.state.first { it.entries.isNotEmpty() && !it.isLoading }
+        }
+
+        viewModel.preloadNextChapter()
+        val second = withTimeout(10_000) {
+            viewModel.state.first { it.sections.size == 2 }
+        }
+        assertEquals("m1-c1", second.currentChapter?.id)
+        assertTrue(second.entries[3] is ReaderEntry.Divider)
+        assertEquals("m1-c2", second.entries[3].chapter.id)
+
+        viewModel.onItemChanged(4)
+        val inSecond = withTimeout(10_000) {
+            viewModel.state.first { it.currentChapter?.id == "m1-c2" && it.currentPage == 0 }
+        }
+        assertEquals("m1-c2", inSecond.currentChapter?.id)
+
+        viewModel.preloadNextChapter()
+        withTimeout(10_000) { viewModel.state.first { it.sections.size == 3 } }
+        viewModel.preloadNextChapter()
+        val trimmed = withTimeout(10_000) {
+            viewModel.state.first { it.sections.size == 3 && it.sections.first().chapter.id == "m1-c2" }
+        }
+        assertEquals("m1-c2", trimmed.currentChapter?.id)
+        assertEquals(0, trimmed.currentItemIndex)
+        assertEquals("m1-c2", trimmed.sections.first().chapter.id)
+    }
+
+    @Test
     fun `downloaded chapter is preferred and marked local`() = runBlocking {
         val chapter = source.chapterList.first { it.id == "m1-c2" }
         downloadReader.local = mutableMapOf(

@@ -4,7 +4,7 @@
 
 ## 0. 证据边界
 
-- 当前树有 **105 个 JVM/Robolectric `@Test`（24 个测试类）** 和 **6 个仪器化 `@Test`（1 个类）**，合计 111。
+- 当前树有 **106 个 JVM/Robolectric `@Test`（25 个测试类）** 和 **6 个仪器化 `@Test`（1 个类）**，合计 112。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
 - 因此本文不把任何一次历史运行写成“仓库内已验证通过”。最近一次云端运行据报告为绿（2026-12-11），但该证据不在 git 中，无法从仓库独立复核；需要时应在 artifact 过期前下载/归档。
 
@@ -12,7 +12,7 @@
 
 | 层 | 数量 | 位置 / 方式 | 覆盖 |
 | --- | --- | --- | --- |
-| 纯 JVM | 59 | JUnit 4 + `runTest`；MangaDex、咚漫、漫画社、再漫画、拷贝漫画用 MockWebServer | API 查询参数、DTO/mapper、错误映射、章节排序/标题、设置读写/默认值/clamp、五个源解析 |
+| 纯 JVM | 60 | JUnit 4 + `runTest`；MangaDex、咚漫、漫画社、再漫画、拷贝漫画用 MockWebServer | API 查询参数、DTO/mapper、错误映射、章节排序/标题、设置读写/默认值/clamp、五个源解析 |
 | Robolectric + Room | 15 | 内存 Room；`@Config(sdk=[34])` | DAO、阅读事务/历史、书架组合、下载列表转换 |
 | Robolectric 文件/资源 | 9 | `DownloadStoreTest` 5、`DemoSourceTest` 4 | 下载路径消毒/扩展名/本地文件；演示源确定性与原创数据 |
 | ViewModel | 22 | Robolectric + fakes/内存 Room | Home、Explore、Library、History、Reader、Source |
@@ -29,7 +29,7 @@
 | `ReadingRepositoryTest` | 8 | 进度+历史事务、完成状态粘性、恢复、统计、批量完成、清除/移除历史 |
 | `MangaDexMapperTest` | 6 | 标题/简介/标签/封面/章节标题/成人标签过滤 |
 | `ChapterOrderingTest` | 6 | 小数、卷号、无编号、双语去重、外链末位 |
-| `ReaderViewModelTest` | 6 | 恢复页、进度去重、上下话、切章失败重试、进程重建、本地优先 |
+| `ReaderViewModelTest` | 7 | 恢复页、进度去重、上下话、切章失败重试、进程重建、本地优先、跨话预加载/裁剪 |
 | `HomeViewModelTest` | 5 | 最新/热门、网络错误、刷新恢复、继续阅读、书架 rail |
 | `ExploreViewModelTest` | 5 | 初次加载、搜索、空查询、快速标签、筛选 |
 | `DownloadStoreTest` | 5 | 路径越界、扩展名、存在文件、按章清除 |
@@ -49,7 +49,7 @@
 | `CopyMangaParserTest` | 5 | 列表/详情、章节、AES 阅读页、API 阅读页 |
 | `CopyMangaSourceTest` | 2 | 搜索头/参数、章节与加密阅读页 |
 | `SourceViewModelTest` | 1 | 源列表与 active source 写入 |
-| **合计** | **105** | |
+| **合计** | **106** | |
 
 ### 仪器化 Compose（6）
 

@@ -38,9 +38,14 @@ data class ReaderUiState(
     val chapters: List<Chapter> = emptyList(),
     val currentChapter: Chapter? = null,
     val pages: List<ComicPage> = emptyList(),
+    val sections: List<LoadedChapter> = emptyList(),
+    val entries: List<ReaderEntry> = emptyList(),
     val initialPage: Int = 0,
+    val currentItemIndex: Int = 0,
     val currentPage: Int = 0,
     val chapterIndex: Int = -1,
+    val windowVersion: Int = 0,
+    val isPreloadingNext: Boolean = false,
     val isLoading: Boolean = true,
     val isChapterLoading: Boolean = false,
     val isRefreshingPages: Boolean = false,
@@ -50,7 +55,10 @@ data class ReaderUiState(
 ) {
     val hasNextChapter: Boolean get() = chapterIndex in 0 until chapters.lastIndex
     val hasPreviousChapter: Boolean get() = chapterIndex > 0
-    val totalPages: Int get() = pages.size
+    val totalPages: Int get() = entries.size
+    val totalItems: Int get() = entries.size
+    fun chapterPageCount(chapterId: String): Int =
+        sections.firstOrNull { it.chapter.id == chapterId }?.pages?.size ?: 0
     val nextChapter: Chapter?
         get() = if (chapterIndex in 0 until chapters.lastIndex) chapters.getOrNull(chapterIndex + 1) else null
     val previousChapter: Chapter?
@@ -77,9 +85,10 @@ class ReaderViewModel(
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
 
     private val saveMutex = Mutex()
-    private var lastRequestedPage: Int = -1
+    private var lastRequestedItem: Int = -1
     private var pendingChapterId: String? = null
     private var chapterJob: Job? = null
+    private var preloadJob: Job? = null
     private var chapterRequestId = 0L
 
     init {
@@ -96,7 +105,11 @@ class ReaderViewModel(
         val target = pendingChapterId
         when {
             target != null -> openChapter(target, force = true)
-            current.pages.isEmpty() -> loadInitial()
+            current.entries.isEmpty() -> loadInitial()
+            current.error != null &&
+                current.sections.isNotEmpty() &&
+                current.chapters.lastOrNull()?.id != current.sections.last().chapter.id ->
+                preloadNextChapter()
             else -> openChapter(current.currentChapter?.id ?: initialChapterId, force = true)
         }
     }
@@ -107,6 +120,7 @@ class ReaderViewModel(
         force: Boolean = false,
     ) {
         if (!force && chapterId == _state.value.currentChapter?.id && _state.value.pages.isNotEmpty()) return
+        preloadJob?.cancel()
         chapterJob?.cancel()
         val requestId = ++chapterRequestId
         pendingChapterId = chapterId
@@ -153,17 +167,26 @@ class ReaderViewModel(
                         .coerceIn(0, pages.lastIndex)
                 }
                 if (requestId != chapterRequestId) return@launch
-                lastRequestedPage = -1
+                val section = LoadedChapter(chapter, pages, local.isNotEmpty())
+                val sections = listOf(section)
+                val entries = buildEntries(sections)
+                val itemIndex = indexOfPage(entries, chapter.id, resume)
+                lastRequestedItem = -1
                 _state.update {
                     it.copy(
                         currentChapter = chapter,
                         pages = pages,
-                        initialPage = resume,
+                        sections = sections,
+                        entries = entries,
+                        initialPage = itemIndex,
+                        currentItemIndex = itemIndex,
                         currentPage = resume,
                         chapterIndex = it.chapters.indexOfFirst { candidate -> candidate.id == chapterId },
                         isChapterLoading = false,
+                        isPreloadingNext = false,
                         isLocal = local.isNotEmpty(),
                         error = null,
+                        windowVersion = it.windowVersion + 1,
                     )
                 }
                 pendingChapterId = null
@@ -192,6 +215,48 @@ class ReaderViewModel(
         _state.value.previousChapter?.let { openChapter(it.id, startAtEnd = startAtEnd) }
     }
 
+    fun preloadNextChapter() {
+        val current = _state.value
+        if (current.isChapterLoading || current.isPreloadingNext) return
+        val lastSection = current.sections.lastOrNull() ?: return
+        val lastIndex = current.chapters.indexOfFirst { it.id == lastSection.chapter.id }
+        if (lastIndex < 0) return
+        val next = current.chapters.getOrNull(lastIndex + 1) ?: return
+        if (current.sections.any { it.chapter.id == next.id }) return
+        preloadJob?.cancel()
+        preloadJob = viewModelScope.launch {
+            _state.update { it.copy(isPreloadingNext = true) }
+            try {
+                val loaded = loadChapter(next)
+                val now = _state.value
+                val merged = now.sections + loaded
+                val currentChapterId = now.currentChapter?.id ?: loaded.chapter.id
+                val trimmed = trimSections(merged, currentChapterId)
+                val entries = buildEntries(trimmed)
+                val itemIndex = indexOfPage(entries, currentChapterId, now.currentPage)
+                lastRequestedItem = -1
+                _state.update {
+                    it.copy(
+                        sections = trimmed,
+                        entries = entries,
+                        currentItemIndex = itemIndex,
+                        initialPage = itemIndex,
+                        isPreloadingNext = false,
+                        error = null,
+                        windowVersion = it.windowVersion + if (trimmed.size != merged.size) 1 else 0,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (BuildConfig.DEBUG) Log.w(TAG, "Could not preload next chapter", error)
+                _state.update {
+                    it.copy(isPreloadingNext = false, error = error.asSourceException())
+                }
+            }
+        }
+    }
+
     fun dismissError() {
         _state.update { it.copy(error = null) }
     }
@@ -206,6 +271,7 @@ class ReaderViewModel(
         if (current.isChapterLoading || current.isRefreshingPages) return
         // Use the same generation counter and job slot as a chapter switch so a late page refresh
         // can never overwrite a chapter the user has since opened.
+        preloadJob?.cancel()
         chapterJob?.cancel()
         val requestId = ++chapterRequestId
         _state.update { it.copy(isRefreshingPages = true, error = null) }
@@ -225,16 +291,30 @@ class ReaderViewModel(
                 if (requestId != chapterRequestId || _state.value.currentChapter?.id != chapter.id) {
                     return@launch
                 }
-                val page = _state.value.currentPage.coerceIn(0, pages.lastIndex)
-                lastRequestedPage = -1
+                val current = _state.value
+                val page = current.currentPage.coerceIn(0, pages.lastIndex)
+                val sections = current.sections.map { section ->
+                    if (section.chapter.id == chapter.id) {
+                        section.copy(pages = pages, isLocal = local.isNotEmpty())
+                    } else {
+                        section
+                    }
+                }
+                val entries = buildEntries(sections)
+                val itemIndex = indexOfPage(entries, chapter.id, page)
+                lastRequestedItem = -1
                 _state.update {
                     it.copy(
                         pages = pages,
-                        initialPage = page,
+                        sections = sections,
+                        entries = entries,
+                        initialPage = itemIndex,
+                        currentItemIndex = itemIndex,
                         currentPage = page,
                         isRefreshingPages = false,
                         isLocal = local.isNotEmpty(),
                         error = null,
+                        windowVersion = it.windowVersion + 1,
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -252,29 +332,47 @@ class ReaderViewModel(
         }
     }
 
-    fun onPageChanged(index: Int) {
+    fun onItemChanged(index: Int) {
         val current = _state.value
-        if (current.pages.isEmpty()) return
-        val safe = index.coerceIn(0, current.pages.lastIndex)
-        if (safe == lastRequestedPage) return
-        lastRequestedPage = safe
-        _state.update { it.copy(currentPage = safe) }
+        if (current.entries.isEmpty()) return
+        val safe = index.coerceIn(0, current.entries.lastIndex)
+        if (safe == lastRequestedItem) return
+        lastRequestedItem = safe
+        val entry = current.entries[safe]
+        val chapter = entry.chapter
+        val pageIndex = (entry as? ReaderEntry.Page)?.pageIndex ?: 0
+        val section = current.sections.firstOrNull { it.chapter.id == chapter.id }
+        _state.update {
+            it.copy(
+                currentItemIndex = safe,
+                currentChapter = chapter,
+                currentPage = pageIndex,
+                pages = section?.pages ?: it.pages,
+                chapterIndex = it.chapters.indexOfFirst { candidate -> candidate.id == chapter.id },
+                isLocal = section?.isLocal ?: it.isLocal,
+            )
+        }
         val manga = current.manga ?: return
-        val chapter = current.currentChapter ?: return
+        val pageCount = section?.pages?.size ?: (pageIndex + 1)
         viewModelScope.launch {
             runCatching {
                 saveMutex.withLock {
-                    if (_state.value.currentPage != safe) return@withLock
+                    if (_state.value.currentItemIndex != safe) return@withLock
                     readingRepository.saveProgress(
                         manga = manga,
                         chapter = chapter,
-                        pageIndex = safe,
-                        pageCount = current.pages.size,
+                        pageIndex = pageIndex,
+                        pageCount = pageCount,
                     )
                 }
             }
-
         }
+    }
+
+    fun onPageChanged(index: Int) {
+        val current = _state.value
+        val chapter = current.currentChapter ?: return
+        onItemChanged(indexOfPage(current.entries, chapter.id, index))
     }
 
     fun setMode(mode: ReaderMode) = updateReader { it.copy(mode = mode) }
@@ -329,7 +427,10 @@ class ReaderViewModel(
                     val effectiveLocalChapters = localChapters.ifEmpty { listOf(chapter) }
                     val resume = readingRepository.resumePage(sourceId, initialChapterId)
                         .coerceIn(0, localPages.lastIndex)
-                    lastRequestedPage = -1
+                    val sections = listOf(LoadedChapter(chapter, localPages, isLocal = true))
+                    val entries = buildEntries(sections)
+                    val itemIndex = indexOfPage(entries, chapter.id, resume)
+                    lastRequestedItem = -1
                     _state.update {
                         it.copy(
                             manga = Manga(
@@ -341,12 +442,16 @@ class ReaderViewModel(
                             chapters = effectiveLocalChapters,
                             currentChapter = chapter,
                             pages = localPages,
-                            initialPage = resume,
+                            sections = sections,
+                            entries = entries,
+                            initialPage = itemIndex,
+                            currentItemIndex = itemIndex,
                             currentPage = resume,
                             chapterIndex = effectiveLocalChapters.indexOfFirst { it.id == initialChapterId },
                             isLoading = false,
                             isLocal = true,
                             error = null,
+                            windowVersion = it.windowVersion + 1,
                         )
                     }
                     enrichCatalogAfterLocalOpen(initialChapterId)
@@ -382,7 +487,10 @@ class ReaderViewModel(
                 val effectiveChapters = sorted.ifEmpty { listOf(chapter) }
                 val resume = readingRepository.resumePage(sourceId, initialChapterId)
                     .coerceIn(0, pages.lastIndex)
-                lastRequestedPage = -1
+                val sections = listOf(LoadedChapter(chapter, pages, isLocal = false))
+                val entries = buildEntries(sections)
+                val itemIndex = indexOfPage(entries, chapter.id, resume)
+                lastRequestedItem = -1
                 // Clear before exposing the reader: a chapter change triggered after the first
                 // screen must own pendingChapterId, not lose it to the initial load.
                 pendingChapterId = null
@@ -392,13 +500,17 @@ class ReaderViewModel(
                         chapters = effectiveChapters,
                         currentChapter = chapter,
                         pages = pages,
-                        initialPage = resume,
+                        sections = sections,
+                        entries = entries,
+                        initialPage = itemIndex,
+                        currentItemIndex = itemIndex,
                         currentPage = resume,
                         chapterIndex = effectiveChapters.indexOfFirst { c -> c.id == chapter.id },
                         isLoading = false,
                         isChapterLoading = false,
                         isLocal = false,
                         error = null,
+                        windowVersion = it.windowVersion + 1,
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -452,6 +564,64 @@ class ReaderViewModel(
         }
     }
 
+    private suspend fun loadChapter(chapter: Chapter): LoadedChapter {
+        val local = downloadRepository.localPages(sourceId, chapter.id)
+        val pages = if (local.isNotEmpty()) {
+            local
+        } else {
+            catalogRepository.pages(
+                chapterId = chapter.id,
+                sourceId = sourceId,
+                dataSaver = settingsRepository.current().reader.dataSaver,
+            )
+        }
+        if (pages.isEmpty()) throw SourceException.NotFound()
+        return LoadedChapter(chapter = chapter, pages = pages, isLocal = local.isNotEmpty())
+    }
+
+    private fun buildEntries(sections: List<LoadedChapter>): List<ReaderEntry> = buildList {
+        sections.forEachIndexed { index, section ->
+            if (index > 0) add(ReaderEntry.Divider(section.chapter))
+            section.pages.forEachIndexed { pageIndex, page ->
+                add(ReaderEntry.Page(section.chapter, page, pageIndex))
+            }
+        }
+    }
+
+    private fun indexOfPage(
+        entries: List<ReaderEntry>,
+        chapterId: String,
+        pageIndex: Int,
+    ): Int = entries.indexOfFirst { entry ->
+        entry is ReaderEntry.Page &&
+            entry.chapter.id == chapterId &&
+            entry.pageIndex == pageIndex
+    }.coerceAtLeast(0)
+
+    private fun trimSections(
+        sections: List<LoadedChapter>,
+        currentChapterId: String,
+    ): List<LoadedChapter> {
+        var result = sections
+        while (
+            result.size > MAX_LOADED_CHAPTERS &&
+            result.first().chapter.id != currentChapterId
+        ) {
+            result = result.drop(1)
+        }
+        while (
+            result.size > 1 &&
+            result.sumOf { it.pages.size } > MAX_LOADED_PAGES &&
+            result.first().chapter.id != currentChapterId
+        ) {
+            result = result.drop(1)
+        }
+        if (result.size > MAX_LOADED_CHAPTERS && result.first().chapter.id == currentChapterId) {
+            result = result.take(MAX_LOADED_CHAPTERS)
+        }
+        return result
+    }
+
     private suspend fun loadAllChapters(): List<Chapter> {
         val raw = mutableListOf<Chapter>()
         var offset = 0
@@ -476,6 +646,8 @@ class ReaderViewModel(
         const val TAG = "ReaderViewModel"
         const val KEY_CURRENT_CHAPTER = "reader_current_chapter"
         const val MAX_CHAPTER_PAGES = 50
+        const val MAX_LOADED_CHAPTERS = 3
+        const val MAX_LOADED_PAGES = 600
     }
 
     private fun dedupeChapters(chapters: List<Chapter>): List<Chapter> =

@@ -7,6 +7,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +45,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,20 +55,27 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.ReaderBackground
 import com.baimiao.reader.core.model.ReaderMode
 import com.baimiao.reader.core.model.ReadingDirection
@@ -146,21 +159,20 @@ fun ReaderScreen(
                 foreground = foreground,
                 onBack = onBack,
             )
-            state.pages.isEmpty() && state.error != null -> ReaderFailure(
+            state.entries.isEmpty() && state.error != null -> ReaderFailure(
                 message = readerErrorMessage(state.error!!),
                 background = background,
                 foreground = foreground,
                 onRetry = viewModel::retry,
                 onBack = onBack,
             )
-            state.pages.isEmpty() -> ReaderLoading(
+            state.entries.isEmpty() -> ReaderLoading(
                 background = background,
                 foreground = foreground,
                 onBack = onBack,
             )
             else -> {
                 key(
-                    state.currentChapter?.id,
                     state.readerSettings.mode,
                     state.readerSettings.direction,
                 ) {
@@ -170,9 +182,10 @@ fun ReaderScreen(
                             background = background,
                             foreground = foreground,
                             controls = controls,
-                            initialPage = state.currentPage.coerceIn(0, state.totalPages),
-                            onPageChanged = viewModel::onPageChanged,
+                            initialPage = state.currentItemIndex,
+                            onPageChanged = viewModel::onItemChanged,
                             onAtEndPageChanged = { atEndPage = it },
+                            onPreloadNextChapter = viewModel::preloadNextChapter,
                             onToggleChrome = { chromeVisible = !chromeVisible },
                             onNextChapter = viewModel::nextChapter,
                             onPreviousChapter = { viewModel.previousChapter(startAtEnd = true) },
@@ -187,9 +200,10 @@ fun ReaderScreen(
                             background = background,
                             foreground = foreground,
                             controls = controls,
-                            initialPage = state.currentPage,
-                            onPageChanged = viewModel::onPageChanged,
+                            initialPage = state.currentItemIndex,
+                            onPageChanged = viewModel::onItemChanged,
                             onAtEndPageChanged = { atEndPage = it },
+                            onPreloadNextChapter = viewModel::preloadNextChapter,
                             onToggleChrome = { chromeVisible = !chromeVisible },
                             onNextChapter = viewModel::nextChapter,
                             onPreviousChapter = { viewModel.previousChapter(startAtEnd = true) },
@@ -245,7 +259,7 @@ fun ReaderScreen(
                     }
                 }
 
-                if (state.error != null && state.pages.isNotEmpty() && !state.isChapterLoading) {
+                if (state.error != null && state.entries.isNotEmpty() && !state.isChapterLoading) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -330,6 +344,7 @@ private fun PagedReader(
     initialPage: Int,
     onPageChanged: (Int) -> Unit,
     onAtEndPageChanged: (Boolean) -> Unit,
+    onPreloadNextChapter: () -> Unit,
     onToggleChrome: () -> Unit,
     onNextChapter: () -> Unit,
     onPreviousChapter: () -> Unit,
@@ -338,18 +353,23 @@ private fun PagedReader(
     onOpenSettings: () -> Unit,
     onRetryPage: () -> Unit,
 ) {
+    val totalItems = state.totalItems
     val pagerState = rememberPagerState(
-        initialPage = initialPage.coerceIn(0, state.totalPages),
-        pageCount = { state.totalPages + 1 },
+        initialPage = initialPage.coerceIn(0, totalItems),
+        pageCount = { totalItems + 1 },
     )
     val scope = rememberCoroutineScope()
     var zoomed by remember { mutableStateOf(false) }
+    val hasNext = state.hasNextChapter || state.isPreloadingNext
 
     fun goForward() {
-        if (pagerState.currentPage < state.totalPages) {
+        if (pagerState.currentPage < totalItems - 1) {
             scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-        } else if (state.hasNextChapter) {
-            onNextChapter()
+        } else if (hasNext) {
+            onPreloadNextChapter()
+            if (totalItems > 0) {
+                scope.launch { pagerState.animateScrollToPage(totalItems) }
+            }
         }
     }
 
@@ -365,10 +385,9 @@ private fun PagedReader(
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
-                zoomed = false
-                if (page >= state.totalPages) {
+                if (page >= totalItems) {
                     onAtEndPageChanged(true)
-                    if (state.totalPages > 0) onPageChanged(state.totalPages - 1)
+                    if (totalItems > 0) onPageChanged(totalItems - 1)
                 } else {
                     onAtEndPageChanged(false)
                     onPageChanged(page)
@@ -376,25 +395,36 @@ private fun PagedReader(
             }
     }
 
-    LaunchedEffect(
-        pagerState,
-        state.totalPages,
-        state.hasNextChapter,
-        state.hasPreviousChapter,
-    ) {
-        controls.totalPages = state.totalPages
+    LaunchedEffect(pagerState, totalItems, state.readerSettings.preloadPages) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                val trigger = (totalItems - state.readerSettings.preloadPages - 1)
+                    .coerceAtLeast(0)
+                if (page >= trigger) onPreloadNextChapter()
+            }
+    }
+
+    LaunchedEffect(pagerState, totalItems, hasNext, state.hasPreviousChapter) {
+        controls.totalPages = totalItems
         controls.onPrevious = { goBackward() }
         controls.onNext = { goForward() }
         controls.onSeek = { page ->
-            scope.launch { pagerState.animateScrollToPage(page.coerceIn(0, state.totalPages)) }
+            scope.launch { pagerState.animateScrollToPage(page.coerceIn(0, totalItems)) }
         }
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
-                controls.currentPage = page.coerceAtMost((state.totalPages - 1).coerceAtLeast(0))
+                controls.currentPage = page.coerceAtMost((totalItems - 1).coerceAtLeast(0))
                 controls.canGoPrevious = page > 0 || state.hasPreviousChapter
-                controls.canGoNext = page < state.totalPages || state.hasNextChapter
+                controls.canGoNext = page < totalItems - 1 || hasNext
             }
+    }
+
+    LaunchedEffect(state.windowVersion) {
+        if (totalItems > 0) {
+            pagerState.scrollToPage(state.currentItemIndex.coerceIn(0, totalItems - 1))
+        }
     }
 
     val accessibilityActions = listOf(
@@ -422,56 +452,77 @@ private fun PagedReader(
             .testTag("reader_pages"),
     ) {
         val pageWidth = with(LocalDensity.current) { maxWidth.toPx() }
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            reverseLayout = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT,
-            userScrollEnabled = !zoomed,
-            beyondViewportPageCount = state.readerSettings.preloadPages,
-            key = { index -> if (index >= state.totalPages) "end" else "$index-${state.pages[index].imageUrl}" },
-        ) { pageIndex ->
-            if (pageIndex >= state.totalPages) {
-                ChapterEndPage(
-                    nextChapterTitle = state.nextChapter?.displayTitle,
-                    hasNext = state.hasNextChapter,
-                    background = background,
-                    foreground = foreground,
-                    onNextChapter = onNextChapter,
-                    onBack = onBack,
-                )
-            } else {
-                ReaderPage(
-                    page = state.pages[pageIndex],
-                    modifier = Modifier.testTag("reader_page_${pageIndex + 1}"),
-                    pageNumber = pageIndex + 1,
-                    totalPages = state.totalPages,
-                    showPageNumber = state.readerSettings.showPageNumber,
-                    fit = state.readerSettings.imageFit,
-                    background = background,
-                    foreground = foreground,
-                    fillScreen = true,
-                    customAccessibilityActions = accessibilityActions,
-                    onRetryPage = onRetryPage,
-                    onZoomChanged = { isZoomed ->
-                        if (pageIndex == pagerState.currentPage) zoomed = isZoomed
-                    },
-                    onTap = { tap ->
-                        if (zoomed) {
-                            onToggleChrome()
-                        } else {
-                            val nextOnLeft = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT
-                            when {
-                                tap.x < pageWidth * 0.32f -> {
-                                    if (nextOnLeft) goForward() else goBackward()
-                                }
-                                tap.x > pageWidth * 0.68f -> {
-                                    if (nextOnLeft) goBackward() else goForward()
-                                }
-                                else -> onToggleChrome()
-                            }
+        ZoomableReader(
+            onZoomChanged = { zoomed = it },
+            onTap = { tap ->
+                if (zoomed) {
+                    onToggleChrome()
+                } else {
+                    val nextOnLeft = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT
+                    when {
+                        tap.x < pageWidth * 0.32f -> {
+                            if (nextOnLeft) goForward() else goBackward()
                         }
-                    },
-                )
+                        tap.x > pageWidth * 0.68f -> {
+                            if (nextOnLeft) goBackward() else goForward()
+                        }
+                        else -> onToggleChrome()
+                    }
+                }
+            },
+        ) { scrollEnabled ->
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                reverseLayout = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT,
+                userScrollEnabled = scrollEnabled,
+                beyondViewportPageCount = state.readerSettings.preloadPages,
+                key = { index ->
+                    if (index >= totalItems) "reader-tail" else state.entries[index].key
+                },
+            ) { pageIndex ->
+                if (pageIndex >= totalItems) {
+                    if (hasNext) {
+                        ChapterLoadingPage(
+                            background = background,
+                            foreground = foreground,
+                        )
+                    } else {
+                        ChapterEndPage(
+                            background = background,
+                            foreground = foreground,
+                            onBack = onBack,
+                        )
+                    }
+                } else {
+                    when (val entry = state.entries[pageIndex]) {
+                        is ReaderEntry.Divider -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(background),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ChapterDivider(
+                                chapter = entry.chapter,
+                                background = background,
+                                foreground = foreground,
+                            )
+                        }
+                        is ReaderEntry.Page -> ReaderPage(
+                            page = entry.page,
+                            modifier = Modifier.testTag("reader_page_${pageIndex + 1}"),
+                            pageNumber = entry.pageIndex + 1,
+                            totalPages = state.chapterPageCount(entry.chapter.id),
+                            showPageNumber = state.readerSettings.showPageNumber,
+                            fit = state.readerSettings.imageFit,
+                            background = background,
+                            foreground = foreground,
+                            fillScreen = true,
+                            customAccessibilityActions = accessibilityActions,
+                            onRetryPage = onRetryPage,
+                        )
+                    }
+                }
             }
         }
     }
@@ -486,6 +537,7 @@ private fun VerticalReader(
     initialPage: Int,
     onPageChanged: (Int) -> Unit,
     onAtEndPageChanged: (Boolean) -> Unit,
+    onPreloadNextChapter: () -> Unit,
     onToggleChrome: () -> Unit,
     onNextChapter: () -> Unit,
     onPreviousChapter: () -> Unit,
@@ -494,16 +546,20 @@ private fun VerticalReader(
     onOpenSettings: () -> Unit,
     onRetryPage: () -> Unit,
 ) {
+    val totalItems = state.totalItems
     val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = initialPage.coerceIn(0, state.totalPages),
+        initialFirstVisibleItemIndex = initialPage.coerceIn(0, totalItems),
     )
     val scope = rememberCoroutineScope()
+    var zoomed by remember { mutableStateOf(false) }
+    val hasNext = state.hasNextChapter || state.isPreloadingNext
 
     fun goForward() {
-        if (listState.firstVisibleItemIndex < state.totalPages) {
+        if (listState.firstVisibleItemIndex < totalItems - 1) {
             scope.launch { listState.animateScrollToItem(listState.firstVisibleItemIndex + 1) }
-        } else if (state.hasNextChapter) {
-            onNextChapter()
+        } else if (hasNext) {
+            onPreloadNextChapter()
+            scope.launch { listState.animateScrollToItem(totalItems) }
         }
     }
 
@@ -519,9 +575,9 @@ private fun VerticalReader(
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { index ->
-                if (index >= state.totalPages) {
+                if (index >= totalItems) {
                     onAtEndPageChanged(true)
-                    if (state.totalPages > 0) onPageChanged(state.totalPages - 1)
+                    if (totalItems > 0) onPageChanged(totalItems - 1)
                 } else {
                     onAtEndPageChanged(false)
                     onPageChanged(index)
@@ -529,25 +585,35 @@ private fun VerticalReader(
             }
     }
 
-    LaunchedEffect(
-        listState,
-        state.totalPages,
-        state.hasNextChapter,
-        state.hasPreviousChapter,
-    ) {
-        controls.totalPages = state.totalPages
+    LaunchedEffect(listState, totalItems, state.readerSettings.preloadPages) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .distinctUntilChanged()
+            .collect { last ->
+                val trigger = (totalItems - 2).coerceAtLeast(0)
+                if (last >= trigger) onPreloadNextChapter()
+            }
+    }
+
+    LaunchedEffect(listState, totalItems, hasNext, state.hasPreviousChapter) {
+        controls.totalPages = totalItems
         controls.onPrevious = { goBackward() }
         controls.onNext = { goForward() }
         controls.onSeek = { page ->
-            scope.launch { listState.animateScrollToItem(page.coerceIn(0, state.totalPages)) }
+            scope.launch { listState.animateScrollToItem(page.coerceIn(0, totalItems)) }
         }
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { index ->
-                controls.currentPage = index.coerceAtMost((state.totalPages - 1).coerceAtLeast(0))
+                controls.currentPage = index.coerceAtMost((totalItems - 1).coerceAtLeast(0))
                 controls.canGoPrevious = index > 0 || state.hasPreviousChapter
-                controls.canGoNext = index < state.totalPages || state.hasNextChapter
+                controls.canGoNext = index < totalItems - 1 || hasNext
             }
+    }
+
+    LaunchedEffect(state.windowVersion) {
+        if (totalItems > 0) {
+            listState.scrollToItem(state.currentItemIndex.coerceIn(0, totalItems - 1))
+        }
     }
 
     val accessibilityActions = listOf(
@@ -565,47 +631,239 @@ private fun VerticalReader(
         },
     )
 
-    LazyColumn(
-        state = listState,
+    ZoomableReader(
+        onZoomChanged = { zoomed = it },
+        onTap = { onToggleChrome() },
+    ) { scrollEnabled ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("reader_pages"),
+            userScrollEnabled = scrollEnabled,
+            verticalArrangement = Arrangement.spacedBy(state.readerSettings.pageGap.dp),
+        ) {
+            itemsIndexed(
+                items = state.entries,
+                key = { _, entry -> entry.key },
+                contentType = { _, entry -> entry::class.java.name },
+            ) { index, entry ->
+                when (entry) {
+                    is ReaderEntry.Divider -> ChapterDivider(
+                        chapter = entry.chapter,
+                        background = background,
+                        foreground = foreground,
+                    )
+                    is ReaderEntry.Page -> ReaderPage(
+                        page = entry.page,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("reader_page_${index + 1}"),
+                        pageNumber = entry.pageIndex + 1,
+                        totalPages = state.chapterPageCount(entry.chapter.id),
+                        showPageNumber = state.readerSettings.showPageNumber,
+                        fit = state.readerSettings.imageFit,
+                        background = background,
+                        foreground = foreground,
+                        fillScreen = false,
+                        customAccessibilityActions = accessibilityActions,
+                        onRetryPage = onRetryPage,
+                    )
+                }
+            }
+            item(key = "reader-tail") {
+                if (hasNext) {
+                    ChapterLoadingPage(
+                        background = background,
+                        foreground = foreground,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp),
+                    )
+                } else {
+                    ChapterEndPage(
+                        background = background,
+                        foreground = foreground,
+                        onBack = onBack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoomableReader(
+    onZoomChanged: (Boolean) -> Unit,
+    onTap: (Offset) -> Unit,
+    content: @Composable (scrollEnabled: Boolean) -> Unit,
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    val zoomed = scale > 1.01f
+
+    fun clampOffset(candidate: Offset, newScale: Float): Offset {
+        if (newScale <= 1.01f) return Offset.Zero
+        val maxX = (containerSize.width * (newScale - 1f) / 2f).coerceAtLeast(0f)
+        val maxY = (containerSize.height * (newScale - 1f) / 2f).coerceAtLeast(0f)
+        return Offset(
+            x = candidate.x.coerceIn(-maxX, maxX),
+            y = candidate.y.coerceIn(-maxY, maxY),
+        )
+    }
+
+    LaunchedEffect(scale) { onZoomChanged(zoomed) }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .testTag("reader_pages"),
-        verticalArrangement = Arrangement.spacedBy(state.readerSettings.pageGap.dp),
+            .clipToBounds()
+            .onSizeChanged { containerSize = it }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressedCount = event.changes.count { it.pressed }
+                        val shouldHandleTransform = pressedCount > 1 || scale > 1.01f
+                        if (shouldHandleTransform) {
+                            val zoomChange = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            val newScale = (scale * zoomChange).coerceIn(1f, 5f)
+                            if (newScale != scale || (scale > 1.01f && pan != Offset.Zero)) {
+                                scale = newScale
+                                offset = clampOffset(offset + pan, newScale)
+                                event.changes.forEach { change ->
+                                    if (change.pressed || change.positionChanged()) change.consume()
+                                }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onTap(it) },
+                    onDoubleTap = { position ->
+                        if (scale > 1.01f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                            val focus = Offset(
+                                x = (containerSize.width / 2f - position.x) * (scale - 1f),
+                                y = (containerSize.height / 2f - position.y) * (scale - 1f),
+                            )
+                            offset = clampOffset(focus, scale)
+                        }
+                    },
+                )
+            },
     ) {
-        itemsIndexed(
-            items = state.pages,
-            key = { _, page -> "${page.index}-${page.imageUrl}" },
-            contentType = { _, _ -> "reader-page" },
-        ) { index, page ->
-            ReaderPage(
-                page = page,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("reader_page_${index + 1}"),
-                pageNumber = index + 1,
-                totalPages = state.totalPages,
-                showPageNumber = state.readerSettings.showPageNumber,
-                fit = state.readerSettings.imageFit,
-                background = background,
-                foreground = foreground,
-                fillScreen = false,
-                customAccessibilityActions = accessibilityActions,
-                onRetryPage = onRetryPage,
-                onTap = { onToggleChrome() },
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(
+                    scaleX = scale,
+                    scaleY = scale,
+                    translationX = offset.x,
+                    translationY = offset.y,
+                    transformOrigin = TransformOrigin.Center,
+                ),
+        ) {
+            content(!zoomed)
+        }
+    }
+}
+
+@Composable
+private fun ChapterDivider(
+    chapter: Chapter,
+    background: Color,
+    foreground: Color,
+    modifier: Modifier = Modifier,
+) {
+    val label = chapter.number?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { "—第${it}话—" }
+        ?: "—${chapter.title}—"
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = foreground.copy(alpha = 0.58f),
+            fontFamily = BaimiaoSerif,
+        )
+    }
+}
+
+@Composable
+private fun ChapterLoadingPage(
+    background: Color,
+    foreground: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                color = foreground.copy(alpha = 0.7f),
+                strokeWidth = 1.5.dp,
+            )
+            Spacer(Modifier.size(12.dp))
+            Text(
+                text = "正在加载下一话",
+                style = MaterialTheme.typography.bodySmall,
+                color = foreground.copy(alpha = 0.62f),
             )
         }
-        item(key = "chapter-end") {
-            ChapterEndPage(
-                nextChapterTitle = state.nextChapter?.displayTitle,
-                hasNext = state.hasNextChapter,
-                background = background,
-                foreground = foreground,
-                onNextChapter = onNextChapter,
-                onBack = onBack,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(520.dp),
+    }
+}
+
+@Composable
+private fun ChapterEndPage(
+    background: Color,
+    foreground: Color,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "已经追上最新一话",
+                color = foreground,
+                fontFamily = BaimiaoSerif,
+                fontSize = 28.sp,
             )
+            Spacer(Modifier.size(10.dp))
+            Text(
+                text = "后面有新章节时会出现在这里。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = foreground.copy(alpha = 0.58f),
+            )
+            Spacer(Modifier.size(18.dp))
+            TextButton(onClick = onBack) {
+                Text("返回", color = foreground.copy(alpha = 0.7f))
+            }
         }
     }
 }
