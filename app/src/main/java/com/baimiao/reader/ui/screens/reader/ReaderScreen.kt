@@ -87,6 +87,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
+// Reader position is reported by entry identity so preloading cannot shift the page.
 private enum class ReaderSheet {
     CHAPTERS,
     SETTINGS,
