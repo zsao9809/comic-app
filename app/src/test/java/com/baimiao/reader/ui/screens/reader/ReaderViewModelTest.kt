@@ -229,13 +229,26 @@ class ReaderViewModelTest {
         }
 
         viewModel.preloadNextChapter()
-        withTimeout(10_000) { viewModel.state.first { it.sections.size == 3 } }
+        val third = withTimeout(10_000) {
+            viewModel.state.first { it.sections.size == 3 }
+        }
+        viewModel.onItemChanged(third.entries.indexOfFirst { entry ->
+            entry is ReaderEntry.Page &&
+                entry.chapter.id == "m1-c3" &&
+                entry.pageIndex == 0
+        })
+        withTimeout(10_000) { viewModel.state.first { it.currentChapter?.id == "m1-c3" } }
+
         viewModel.preloadNextChapter()
         val trimmed = withTimeout(10_000) {
-            viewModel.state.first { it.sections.size == 3 && it.sections.first().chapter.id == "m1-c2" }
+            viewModel.state.first {
+                it.sections.size == 3 &&
+                    it.sections.first().chapter.id == "m1-c2" &&
+                    it.currentChapter?.id == "m1-c3"
+            }
         }
-        assertEquals("m1-c2", trimmed.currentChapter?.id)
-        assertEquals(0, trimmed.currentItemIndex)
+        assertEquals("m1-c3", trimmed.currentChapter?.id)
+        assertEquals(4, trimmed.currentItemIndex)
         assertEquals("m1-c2", trimmed.sections.first().chapter.id)
     }
 
@@ -252,8 +265,10 @@ class ReaderViewModelTest {
         }
         assertEquals("m1-c3", withPrevious.currentChapter?.id)
         assertEquals(4, withPrevious.currentItemIndex)
+        assertTrue(withPrevious.entries[0] is ReaderEntry.Page)
+        assertEquals("m1-c2", withPrevious.entries[0].chapter.id)
         assertTrue(withPrevious.entries[3] is ReaderEntry.Divider)
-        assertEquals("m1-c2", withPrevious.entries[3].chapter.id)
+        assertEquals("m1-c3", withPrevious.entries[3].chapter.id)
 
         viewModel.onItemChanged(1)
         val inPrevious = withTimeout(10_000) {
