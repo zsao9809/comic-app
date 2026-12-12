@@ -82,6 +82,7 @@ import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoTheme
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -466,6 +467,7 @@ private fun PagedReader(
         val pageWidth = with(LocalDensity.current) { maxWidth.toPx() }
         ZoomableReader(
             onZoomChanged = { zoomed = it },
+            verticalPanEnabled = true,
             onTap = { tap ->
                 if (zoomed) {
                     onToggleChrome()
@@ -659,6 +661,7 @@ private fun VerticalReader(
 
     ZoomableReader(
         onZoomChanged = { zoomed = it },
+        verticalPanEnabled = false,
         onTap = { onToggleChrome() },
     ) {
         LazyColumn(
@@ -723,6 +726,7 @@ private fun VerticalReader(
 @Composable
 private fun ZoomableReader(
     onZoomChanged: (Boolean) -> Unit,
+    verticalPanEnabled: Boolean,
     onTap: (Offset) -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -754,8 +758,7 @@ private fun ZoomableReader(
                     do {
                         val event = awaitPointerEvent()
                         val pressedCount = event.changes.count { it.pressed }
-                        val shouldHandleTransform = pressedCount > 1
-                        if (shouldHandleTransform) {
+                        if (pressedCount > 1) {
                             val zoomChange = event.calculateZoom()
                             val pan = event.calculatePan()
                             val newScale = (scale * zoomChange).coerceIn(1f, 5f)
@@ -764,6 +767,22 @@ private fun ZoomableReader(
                                 offset = clampOffset(offset + pan, newScale)
                                 event.changes.forEach { change ->
                                     if (change.pressed || change.positionChanged()) change.consume()
+                                }
+                            }
+                        } else if (scale > 1.01f) {
+                            val pan = event.calculatePan()
+                            if (pan != Offset.Zero) {
+                                val horizontal = abs(pan.x) >= abs(pan.y)
+                                if (horizontal || verticalPanEnabled) {
+                                    val delta = if (horizontal) {
+                                        Offset(pan.x, 0f)
+                                    } else {
+                                        Offset(0f, pan.y)
+                                    }
+                                    offset = clampOffset(offset + delta, scale)
+                                    event.changes.forEach { change ->
+                                        if (change.pressed || change.positionChanged()) change.consume()
+                                    }
                                 }
                             }
                         }
