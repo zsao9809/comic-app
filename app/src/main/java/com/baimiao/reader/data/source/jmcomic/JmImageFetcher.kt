@@ -74,7 +74,7 @@ internal class JmImageFetcher(
                     if (response.isSuccessful) response.body?.bytes() else null
                 }
             }.getOrNull()
-            if (!bytes.isNullOrEmpty()) return bytes
+            if (bytes != null && bytes.isNotEmpty()) return bytes
         }
         return null
     }
