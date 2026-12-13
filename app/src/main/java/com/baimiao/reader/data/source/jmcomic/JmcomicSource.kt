@@ -9,6 +9,7 @@ import com.baimiao.reader.core.model.SearchFilters
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.source.ComicSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
@@ -129,8 +130,38 @@ class JmcomicSource internal constructor(
         order: String,
         limit: Int,
         offset: Int,
-    ): MangaListPage = paged("search:$query:$order", limit, offset) { page ->
-        api.search(query = query, page = page, order = order)?.toListPage()
+    ): MangaListPage {
+        val linkedId = JmQuery.parseLinkedAlbumId(query)
+        if (linkedId != null) {
+            val linked = mangaOrNull(linkedId)
+            if (linked != null) {
+                return if (offset > 0) {
+                    MangaListPage(items = emptyList(), hasMore = false, total = 1)
+                } else {
+                    MangaListPage(items = listOf(linked), hasMore = false, total = 1)
+                }
+            }
+        }
+        return paged("search:$query:$order", limit, offset) { page ->
+            val data = api.search(query = query, page = page, order = order) ?: return@paged null
+            val redirectId = JmQuery.redirectAlbumId(data)
+            if (redirectId != null) {
+                // Searching by album/chapter id makes the API answer with a redirect instead of
+                // a result list; resolve it to a single-item page.
+                val redirected = mangaOrNull(redirectId)
+                if (redirected != null) listOf(redirected) to 1 else emptyList<Manga>() to 0
+            } else {
+                data.toListPage()
+            }
+        }
+    }
+
+    private suspend fun mangaOrNull(mangaId: String): Manga? = try {
+        manga(mangaId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: SourceException) {
+        null
     }
 
     private suspend fun paged(
