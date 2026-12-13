@@ -92,8 +92,9 @@ ksp {
 }
 
 tasks.withType<Test>().configureEach {
-    // A hung Robolectric/Compose test must fail the cloud job instead of consuming 45 minutes.
-    timeout.set(Duration.ofMinutes(10))
+    // A hung Robolectric/Compose test must fail the cloud job instead of consuming the whole
+    // 45-minute budget. Robolectric's first run on a cold runner can be slow, so leave headroom.
+    timeout.set(Duration.ofMinutes(15))
     testLogging {
         events("started", "failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
