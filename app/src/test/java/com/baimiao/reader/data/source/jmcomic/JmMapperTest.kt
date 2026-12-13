@@ -62,15 +62,13 @@ class JmMapperTest {
             imageDomain = "cdn.example.com",
         )
         assertEquals(2, pages.size)
-        val first = JmImageUrl.parse(pages[0].imageUrl)
-        assertNotNull(first)
-        assertEquals("https://cdn.example.com/media/photos/350234/00001.webp", first!!.realUrl)
+        val first = JmImageUrl.parse(pages[0].imageUrl) ?: error("missing first page")
+        assertEquals("https://cdn.example.com/media/photos/350234/00001.webp", first.realUrl)
         assertEquals(2, first.stripCount)
         assertEquals(350_234L, first.photoId)
 
-        val second = JmImageUrl.parse(pages[1].imageUrl)
-        assertNotNull(second)
-        assertTrue(second!!.isGif)
+        val second = JmImageUrl.parse(pages[1].imageUrl) ?: error("missing second page")
+        assertTrue(second.isGif)
     }
 
     @Test
