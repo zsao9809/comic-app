@@ -89,4 +89,35 @@ class JmMapperTest {
         assertEquals(listOf("同人", "汉化"), manga.tags)
         assertEquals(1_700_000_100_000L, manga.updatedAt)
     }
+
+    @Test
+    fun `single photo album becomes its own only chapter`() {
+        val chapters = JmMapper.chaptersFromAlbum(
+            obj("""{"id":"302569","series":[],"series_id":"0","total_photos":"199","images":[]}"""),
+            albumId = "302569",
+        )
+        assertEquals(1, chapters.size)
+        assertEquals("302569", chapters[0].id)
+        assertEquals("302569", chapters[0].mangaId)
+        assertEquals("1", chapters[0].number)
+        assertEquals(199, chapters[0].pageCount)
+    }
+
+    @Test
+    fun `album without pages has no chapters`() {
+        val chapters = JmMapper.chaptersFromAlbum(
+            obj("""{"id":"1497997","series":[],"series_id":"0","total_photos":"0","images":[]}"""),
+            albumId = "1497997",
+        )
+        assertTrue(chapters.isEmpty())
+    }
+
+    @Test
+    fun `single photo album labels its latest chapter`() {
+        val manga = JmMapper.mangaFromAlbum(
+            obj("""{"id":"302569","name":"单话作品","series":[],"total_photos":"199"}"""),
+            imageDomain = "cdn.example.com",
+        )
+        assertEquals("全一话", manga.latestChapter)
+    }
 }
