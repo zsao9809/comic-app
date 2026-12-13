@@ -13,6 +13,7 @@ core/
 data/
   source/           ComicSource、SourceRegistry
   source/mangadex/  Retrofit API、DTO、mapper、限流器、错误归一化
+  source/jmcomic/   Debug 专用：移动端签名 API、AES 解密、域名 / 图床容灾
   local/            Room（5 张表）、DAO、TypeConverter
   preferences/      DataStore 设置仓库
   repository/       Catalog / Library / Reading / Download / SearchHistory
@@ -84,11 +85,12 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 
 ## 4. 内容源策略
 
-- 正式构建注册 **咚漫（默认源）** 与 **MangaDex** 两个内容源；Debug 构建额外注册 `ManhuasheSource`、`ZaimanhuaSource`、`CopyMangaSource`（非官方个人聚合源）与 `DemoSource`。Demo 仅用于 UI 测试/截图，release 不注册。正式构建没有用户导入源、JS/Java 插件、聚合站点或镜像源；Debug 个人预览的漫画社/再漫画/拷贝漫画例外。
+- 正式构建注册 **咚漫（默认源）** 与 **MangaDex** 两个内容源；Debug 构建额外注册 `JmcomicSource`（非官方移动端接口）、`ManhuasheSource`、`ZaimanhuaSource`、`CopyMangaSource`（非官方个人聚合源）与 `DemoSource`。Demo 仅用于 UI 测试/截图，release 不注册。正式构建没有用户导入源、JS/Java 插件、聚合站点或镜像源；Debug 个人预览的漫画社/再漫画/拷贝漫画例外。
 - 咚漫（`DongmanSource`）通过官网移动页与公开 JSON 接口读取简体中文条漫：榜单与更新页提供热门/最新，`searchResult` 提供搜索，作品页一次给出完整章节，阅读页给出公开图片地址。只读取免费公开章节，不处理登录、付费或地区限制。
 - 漫画社（`ManhuasheSource`，仅 Debug 个人预览）读取 `www.311s.com` 的公开分类/搜索/详情/阅读页：92k 级目录、服务端渲染章节列表、`comic.5um.net` / `manhua.5um.net` 图片直链。非官方聚合源，仅供作者个人使用，release 构建不注册。
 - 再漫画（`ZaimanhuaSource`，仅 Debug 个人预览）读取 `v4api.zaimanhua.com` 的公开 JSON：搜索、筛选列表、详情章节组、HD 阅读页。
 - 拷贝漫画（`CopyMangaSource`，仅 Debug 个人预览）使用 `api.copy4000.com` 公开 v3 接口与 `www.copy4000.com` 阅读页：搜索/榜单/详情/章节组，阅读页图片用页面内 AES 密钥解密。
+- JMComic（`JmcomicSource`，仅 Debug 个人预览）使用禁漫官方 App 的移动端接口：请求带 `token` / `tokenparam` 签名，响应 `data` 为 base64 + AES 加密正文，客户端解密后再解析；不访问网页端、不做 Cloudflare 绕过、不登录。提供热门/最新、关键词搜索、9 类分类与热门/最新排序、详情、章节列表与在线阅读；列表与搜索按服务端 80 条/页翻页，服务端把 `total` 截断在约 10000 条。域名三层容灾：内置种子域名 → 官方“域名服务器”文本（约一天刷新一次并持久化）→ `/setting` 回填的 `base_url` / `img_host`；图床单独轮换，失败主机后移而不删除。图片是与官方 App 同源的原图，客户端用自定义 Coil fetcher（`jmimg://` 页面 URL）按章节 id 推导条带数做反混淆后再交给 Coil 显示，图片缓存与其它源共用同一个 256MB Coil 磁盘缓存。该源 `supportsDownload=false`、`supportsStatusFilter=false`：UI 隐藏下载入口与“连载状态”筛选，需要登录、购买或已下架的作品显示“暂时无法阅读”。接口内容按 `ContentRating.PORNOGRAPHIC` 标记，不弹年龄确认。
 - MangaDex 请求只请求 **`contentRating[]=safe`**，语言 **`zh` + `zh-hk`**；作品列表要求 `hasAvailableChapters=true`，并带 `cover_art / author / artist`；章节 feed 不包含 external URL 与 empty pages，映射层还会用 `Chapter.isReadable` 二次过滤（`source/mangadex/MangaDexApi.kt:8-61`、`MangaDexSource.kt:79-96`）。
 - 不绕过登录、地区、付费或年龄限制；正式构建不内置第三方聚合站点（Debug 个人预览的漫画社除外）。没有账号服务器，也没有远端同步。
 - 没有额外的来源/标签屏蔽功能。当前“源策略”只有：safe rating、中文语言、外链/空页过滤，以及用户在已注册源之间切换 active source。不要把它描述成“屏蔽了某些来源”。

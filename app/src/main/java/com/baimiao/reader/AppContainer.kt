@@ -22,6 +22,12 @@ import com.baimiao.reader.data.source.mangadex.MangaDexApiFactory
 import com.baimiao.reader.data.source.mangadex.MangaDexSource
 import com.baimiao.reader.data.source.copymanga.CopyMangaSource
 import com.baimiao.reader.data.source.dongman.DongmanSource
+import com.baimiao.reader.data.source.jmcomic.JmApi
+import com.baimiao.reader.data.source.jmcomic.JmConstants
+import com.baimiao.reader.data.source.jmcomic.JmCookieJar
+import com.baimiao.reader.data.source.jmcomic.JmDomainManager
+import com.baimiao.reader.data.source.jmcomic.JmImageFetcher
+import com.baimiao.reader.data.source.jmcomic.JmcomicSource
 import com.baimiao.reader.data.source.manhuashe.ManhuasheSource
 import com.baimiao.reader.data.source.zaimanhua.ZaimanhuaSource
 import com.baimiao.reader.demo.DemoSeeder
@@ -66,6 +72,45 @@ class AppContainer(context: Context) {
         .addInterceptor(ApiRateLimiter())
         .build()
 
+    private val jmCookieJar = JmCookieJar()
+
+    /**
+     * JMComic uses its own HTTP client so the cookies, image headers and the lower request rate do
+     * not leak into the other sources.
+     */
+    private val jmOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
+        .cookieJar(jmCookieJar)
+        .addInterceptor(ApiRateLimiter(maxRequestsPerWindow = 2))
+        .addInterceptor { chain ->
+            val original = chain.request()
+            val request = original.newBuilder()
+                .header("user-agent", JmConstants.USER_AGENT)
+                .apply {
+                    if (original.url.encodedPath.startsWith("/media/")) {
+                        header("x-requested-with", JmConstants.X_REQUESTED_WITH)
+                        header("referer", JmConstants.DEFAULT_REFERER)
+                    }
+                }
+                .build()
+            chain.proceed(request)
+        }
+        .build()
+
+    private val jmDomains: JmDomainManager by lazy {
+        JmDomainManager(
+            client = jmOkHttpClient,
+            prefs = appContext.getSharedPreferences(JmConstants.PREF_NAME, Context.MODE_PRIVATE),
+        )
+    }
+
+    private val jmApi: JmApi by lazy { JmApi(client = jmOkHttpClient, domains = jmDomains) }
+
+    private val jmcomicSource: JmcomicSource? = if (BuildConfig.DEBUG) {
+        JmcomicSource(api = jmApi, domains = jmDomains)
+    } else {
+        null
+    }
+
     val database: BaimiaoDatabase = BaimiaoDatabase.build(appContext)
     val networkMonitor: NetworkMonitor = NetworkMonitor(appContext)
 
@@ -98,6 +143,7 @@ class AppContainer(context: Context) {
 
     val sourceRegistry: SourceRegistry = SourceRegistry(
         buildList {
+            jmcomicSource?.let(::add)
             manhuasheSource?.let(::add)
             zaimanhuaSource?.let(::add)
             copyMangaSource?.let(::add)
@@ -140,6 +186,7 @@ class AppContainer(context: Context) {
     val imageLoader: ImageLoader by lazy {
         ImageLoader.Builder(appContext)
             .components {
+                add(JmImageFetcher(client = jmOkHttpClient, domains = jmDomains))
                 add(OkHttpNetworkFetcherFactory(callFactory = { okHttpClient }))
             }
             .diskCache {

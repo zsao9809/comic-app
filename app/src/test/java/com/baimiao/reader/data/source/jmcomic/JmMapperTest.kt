@@ -1,0 +1,94 @@
+package com.baimiao.reader.data.source.jmcomic
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class JmMapperTest {
+
+    private fun obj(text: String) = Json.parseToJsonElement(text).jsonObject
+
+    @Test
+    fun `album payload maps to manga`() {
+        val manga = JmMapper.mangaFromAlbum(
+            obj(
+                """
+                {"id":1493891,"name":"作品名","author":["作者A","作者B"],"tags":["韩漫","连载中"],
+                 "description":"简介","total_photos":"100","series_id":"1493891","addtime":"1700000000",
+                 "likes":"12","series":[{"id":"1493891","sort":"1","name":""},{"id":"1493933","sort":"2","name":"第二话"}]}
+                """.trimIndent(),
+            ),
+            imageDomain = "cdn.example.com",
+        )
+        assertEquals("jmcomic", manga.sourceId)
+        assertEquals("1493891", manga.id)
+        assertEquals("作品名", manga.title)
+        assertEquals("作者A / 作者B", manga.author)
+        assertEquals("https://cdn.example.com/media/albums/1493891_3x4.jpg", manga.coverUrl)
+        assertEquals(listOf("韩漫", "连载中"), manga.tags)
+        assertEquals("第二话", manga.latestChapter)
+        assertEquals(1_700_000_000_000L, manga.updatedAt)
+        assertEquals(2023, manga.year)
+    }
+
+    @Test
+    fun `album chapters keep photo ids and sort numbers`() {
+        val chapters = JmMapper.chaptersFromAlbum(
+            obj("""{"series":[{"id":"1493891","sort":"1","name":""},{"id":"1493933","sort":"2","name":"第二话"}]}"""),
+            albumId = "1493891",
+        )
+        assertEquals(2, chapters.size)
+        assertEquals("1493891", chapters[0].id)
+        assertEquals("1493891", chapters[0].mangaId)
+        assertEquals("1", chapters[0].number)
+        assertEquals(0, chapters[0].pageCount)
+        assertEquals("第二话", chapters[1].title)
+    }
+
+    @Test
+    fun `chapter payload becomes descramble aware pages`() {
+        val pages = JmMapper.pagesFromChapter(
+            chapter = obj("""{"images":["00001.webp","00002.gif"],"series_id":"1493891"}"""),
+            chapterId = "350234",
+            scrambleId = 220_980L,
+            imageDomain = "cdn.example.com",
+        )
+        assertEquals(2, pages.size)
+        val first = JmImageUrl.parse(pages[0].imageUrl)
+        assertNotNull(first)
+        assertEquals("https://cdn.example.com/media/photos/350234/00001.webp", first!!.realUrl)
+        assertEquals(2, first.stripCount)
+        assertEquals(350_234L, first.photoId)
+
+        val second = JmImageUrl.parse(pages[1].imageUrl)
+        assertNotNull(second)
+        assertTrue(second!!.isGif)
+    }
+
+    @Test
+    fun `list item maps cover tags and timestamps`() {
+        val manga = JmMapper.mangaFromListItem(
+            obj(
+                """
+                {"id":"1497997","name":"新作","author":"某人",
+                 "category":{"id":"doujin","title":"同人"},
+                 "category_sub":{"id":"chinese","title":"汉化"},
+                 "adddate":"1700000000","update_at":"1700000100"}
+                """.trimIndent(),
+            ),
+            imageDomain = "cdn.example.com",
+        )
+        assertEquals("1497997", manga.id)
+        assertEquals("某人", manga.author)
+        assertEquals(listOf("同人", "汉化"), manga.tags)
+        assertEquals(1_700_000_100_000L, manga.updatedAt)
+    }
+}

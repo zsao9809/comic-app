@@ -22,6 +22,23 @@ interface ComicSource {
     val websiteUrl: String
     val supportsLatest: Boolean
 
+    /**
+     * Whether chapters from this source can be archived for offline reading.
+     *
+     * Defaults to `true` so every existing source keeps its behaviour. A source whose page URLs are
+     * not stable (login-gated or time-limited tokens) can opt out; the UI then hides the download
+     * entry points.
+     */
+    val supportsDownload: Boolean get() = true
+
+    /**
+     * Whether [SearchFilters.statuses] is honoured by this source.
+     *
+     * Defaults to `true` so every existing source keeps its behaviour. A source without a
+     * publication-status filter can opt out; the UI then hides the "连载状态" section.
+     */
+    val supportsStatusFilter: Boolean get() = true
+
     suspend fun popular(limit: Int, offset: Int): MangaListPage
 
     suspend fun latest(limit: Int, offset: Int): MangaListPage

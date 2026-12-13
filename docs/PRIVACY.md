@@ -1,6 +1,6 @@
 # Privacy policy · 隐私政策
 
-_Last updated: 2026-12-11._
+_Last updated: 2026-12-13._
 
 Baimiao is local-first. It does not create an account, does not include advertising, analytics, crash-reporting or social SDKs, and does not upload your library, reading history or search history.
 
@@ -16,7 +16,7 @@ This data remains until you clear it in Settings, delete a download, or uninstal
 
 When you use discovery, search, details, online reading or download:
 
-- Direct HTTPS requests are made to the selected source and its image CDN: MangaDex (`api.mangadex.org`, `uploads.mangadex.org`, `*.mangadex.network`), Dongman (`m.dongmanmanhua.cn`, `cdn.dongmanmanhua.cn`, `cdn-sns.dongmanmanhua.cn`), or the debug-only personal aggregators Manhuashe (`www.311s.com`, `comic.5um.net`, `manhua.5um.net`) Zaimanhua (`v4api.zaimanhua.com`, `images.zaimanhua.com`, `i.zaimanhua.com`), and CopyManga (`api.copy4000.com`, `www.copy4000.com`, `*.mangafunb.fun`).
+- Direct HTTPS requests are made to the selected source and its image CDN: MangaDex (`api.mangadex.org`, `uploads.mangadex.org`, `*.mangadex.network`), Dongman (`m.dongmanmanhua.cn`, `cdn.dongmanmanhua.cn`, `cdn-sns.dongmanmanhua.cn`), or the debug-only personal aggregators Manhuashe (`www.311s.com`, `comic.5um.net`, `manhua.5um.net`) Zaimanhua (`v4api.zaimanhua.com`, `images.zaimanhua.com`, `i.zaimanhua.com`), CopyManga (`api.copy4000.com`, `www.copy4000.com`, `*.mangafunb.fun`), and JMComic (the official JMComic app's mobile API and rotating image CDNs, including its domain-server text files that publish the current API / image hosts).
 - Requests include your IP address, the app User-Agent, the requested manga/chapter identifiers, and — when you search — the search text. Each source processes these requests under its own terms and privacy policy.
 - Baimiao has no proxy server and does not receive a copy of those requests.
 
@@ -26,7 +26,7 @@ When you use discovery, search, details, online reading or download:
 
 ## Children and content
 
-MangaDex requests use its `safe` content rating only; Dongman only exposes free public chapters. The app is not directed at children under 13. No age verification, parental control or real-name system is included in this preview.
+MangaDex requests use its `safe` content rating only; Dongman only exposes free public chapters. Debug preview builds additionally register the unofficial JMComic source: its responses are marked as pornographic, no age confirmation is shown, and the source is never registered in release builds. The app is not directed at children under 13. No age verification, parental control or real-name system is included in this preview.
 
 ## Your choices
 

@@ -247,6 +247,7 @@ fun DetailsScreen(
                             chapter = chapter,
                             readState = state.readStates[chapter.id],
                             download = state.downloads[chapter.id],
+                            supportsDownload = state.supportsDownload,
                             onClick = { onReadChapter(state.sourceId, state.mangaId, chapter.id) },
                             onDownload = { viewModel.downloadChapter(chapter) },
                         )
@@ -295,6 +296,7 @@ fun DetailsScreen(
                 scrolled = scrolled,
                 title = if (scrolled) state.manga?.title else null,
                 showDownload = state.manga != null,
+                supportsDownload = state.supportsDownload,
                 onBack = onBack,
                 onDownloads = onDownloads,
             )
@@ -376,6 +378,7 @@ private fun DetailTopBar(
     showDownload: Boolean,
     onBack: () -> Unit,
     onDownloads: () -> Unit,
+    supportsDownload: Boolean = true,
 ) {
     val background by animateColorAsState(
         targetValue = if (scrolled) BaimiaoTheme.colors.paper else Color.Transparent,
@@ -428,7 +431,7 @@ private fun DetailTopBar(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
-            if (showDownload) {
+            if (showDownload && supportsDownload) {
                 DetailIconButton(
                     icon = Icons.Outlined.DownloadDone,
                     description = "下载管理",
@@ -826,6 +829,7 @@ private fun ChapterRow(
     download: DownloadItem?,
     onClick: () -> Unit,
     onDownload: () -> Unit,
+    supportsDownload: Boolean = true,
 ) {
     val completed = readState?.completed == true
     Row(
@@ -882,8 +886,10 @@ private fun ChapterRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        DownloadAction(download = download, onClick = onDownload)
+        if (supportsDownload) {
+            Spacer(Modifier.width(8.dp))
+            DownloadAction(download = download, onClick = onDownload)
+        }
     }
 }
 

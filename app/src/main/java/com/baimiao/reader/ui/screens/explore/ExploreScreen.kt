@@ -350,6 +350,7 @@ fun ExploreScreen(
         FilterSheet(
             initialFilters = state.filters,
             tags = state.tags,
+            showStatus = state.supportsStatusFilter,
             onDismiss = { showFilters = false },
             onApply = {
                 showFilters = false
@@ -746,6 +747,7 @@ private fun FilterSheet(
     tags: List<SourceTag>,
     onDismiss: () -> Unit,
     onApply: (SearchFilters) -> Unit,
+    showStatus: Boolean = true,
 ) {
     var draft by remember(initialFilters) { mutableStateOf(initialFilters) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -809,26 +811,28 @@ private fun FilterSheet(
                         }
                     }
                 }
-                item(key = "status") {
-                    Spacer(Modifier.height(22.dp))
-                    FilterSectionTitle("连载状态")
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        statusOptions.forEach { (status, label) ->
-                            ChoicePill(
-                                label = label,
-                                selected = status in draft.statuses,
-                                onClick = {
-                                    val next = if (status in draft.statuses) {
-                                        draft.statuses - status
-                                    } else {
-                                        draft.statuses + status
-                                    }
-                                    draft = draft.copy(statuses = next)
-                                },
-                            )
+                if (showStatus) {
+                    item(key = "status") {
+                        Spacer(Modifier.height(22.dp))
+                        FilterSectionTitle("连载状态")
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            statusOptions.forEach { (status, label) ->
+                                ChoicePill(
+                                    label = label,
+                                    selected = status in draft.statuses,
+                                    onClick = {
+                                        val next = if (status in draft.statuses) {
+                                            draft.statuses - status
+                                        } else {
+                                            draft.statuses + status
+                                        }
+                                        draft = draft.copy(statuses = next)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
