@@ -42,6 +42,7 @@ data class ExploreUiState(
     val popularHasMore: Boolean = false,
     val isLoadingMorePopular: Boolean = false,
     val error: SourceException? = null,
+    val supportsStatusFilter: Boolean = true,
 ) {
     val activeFilterCount: Int
         get() = filters.tagIds.size + filters.statuses.size
@@ -72,7 +73,12 @@ class ExploreViewModel(
                     searchJob?.cancel()
                     initialJob?.cancel()
                     popularJob?.cancel()
-                    _state.value = ExploreUiState(sourceId = settings.activeSourceId)
+                    _state.value = ExploreUiState(
+                        sourceId = settings.activeSourceId,
+                        supportsStatusFilter = catalogRepository.availableSources
+                            .firstOrNull { it.id == settings.activeSourceId }
+                            ?.supportsStatusFilter ?: true,
+                    )
                     loadInitial(settings.activeSourceId)
                 }
             }
@@ -104,7 +110,10 @@ class ExploreViewModel(
 
     fun applyFilters(filters: SearchFilters) {
         val cleanQuery = _state.value.query.trim()
-        val normalized = filters.copy(query = cleanQuery)
+        val normalized = filters.copy(
+            query = cleanQuery,
+            statuses = if (_state.value.supportsStatusFilter) filters.statuses else emptySet<PublicationStatus>(),
+        )
         val hasConstraints = normalized.tagIds.isNotEmpty() || normalized.statuses.isNotEmpty()
         _state.update {
             it.copy(

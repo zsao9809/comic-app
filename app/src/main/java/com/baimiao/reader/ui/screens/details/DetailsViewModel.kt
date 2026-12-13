@@ -50,6 +50,7 @@ data class DetailsUiState(
     val chapterPageSize: Int = 7,
     val totalChapters: Int? = null,
     val sourceName: String = "MangaDex",
+    val supportsDownload: Boolean = true,
     val detailsError: SourceException? = null,
     val chaptersError: SourceException? = null,
     val message: String? = null,
@@ -79,9 +80,16 @@ class DetailsViewModel(
     private val mangaId: String = savedStateHandle[Destinations.ARG_MANGA_ID]
         ?: error("Missing mangaId")
     private val sourceName = runCatching { sources.get(sourceId).name }.getOrDefault("内容源")
+    private val supportsDownload =
+        runCatching { sources.get(sourceId).supportsDownload }.getOrDefault(true)
 
     private val _state = MutableStateFlow(
-        DetailsUiState(sourceId = sourceId, mangaId = mangaId, sourceName = sourceName),
+        DetailsUiState(
+            sourceId = sourceId,
+            mangaId = mangaId,
+            sourceName = sourceName,
+            supportsDownload = supportsDownload,
+        ),
     )
     val state: StateFlow<DetailsUiState> = _state.asStateFlow()
 
@@ -345,6 +353,10 @@ class DetailsViewModel(
     }
 
     fun downloadChapter(chapter: Chapter) {
+        if (!_state.value.supportsDownload) {
+            _state.update { it.copy(message = "该内容源暂不支持下载") }
+            return
+        }
         val manga = _state.value.manga ?: return
         viewModelScope.launch {
             val existing = _state.value.downloads[chapter.id]
