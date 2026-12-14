@@ -18,6 +18,7 @@ data class SourceUiState(
     val sources: List<ComicSource> = emptyList(),
     val activeSourceId: String = "dongman",
     val settings: AppSettings = AppSettings(),
+    val message: String? = null,
 )
 
 class SourceViewModel(
@@ -37,5 +38,14 @@ class SourceViewModel(
 
     fun selectSource(sourceId: String) {
         viewModelScope.launch { settingsRepository.setActiveSource(sourceId) }
+    }
+
+    fun resetNetworkState() {
+        val current = _state.value
+        val source = current.sources.firstOrNull { it.id == current.activeSourceId } ?: return
+        viewModelScope.launch {
+            runCatching { source.resetNetworkState() }
+            _state.update { it.copy(message = "已重置「${source.name}」的图床候选与健康度") }
+        }
     }
 }

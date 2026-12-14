@@ -39,6 +39,16 @@ interface ComicSource {
      */
     val supportsStatusFilter: Boolean get() = true
 
+    /**
+     * Whether the source exposes a manual network-state reset in the source info screen.
+     *
+     * Defaults to `false`; sources that cache discovered hosts or health counters can opt in.
+     */
+    val supportsNetworkReset: Boolean get() = false
+
+    /** Clears transient network state (cached hosts, health counters). No-op by default. */
+    suspend fun resetNetworkState() {}
+
     suspend fun popular(limit: Int, offset: Int): MangaListPage
 
     suspend fun latest(limit: Int, offset: Int): MangaListPage

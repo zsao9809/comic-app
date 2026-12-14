@@ -98,4 +98,13 @@ internal object JmConstants {
 
     /** How many image hosts one page download may try before giving up. */
     const val MAX_IMAGE_ATTEMPTS = 4
+
+    /** Failures older than this window are ignored when ranking hosts. */
+    const val FAILURE_WINDOW_MS = 60L * 1000L
+
+    /** Latency samples older than this are treated as unknown so hosts get re-measured. */
+    const val LATENCY_TTL_MS = 10L * 60L * 1000L
+
+    /** Weight of the newest latency sample in the exponential moving average. */
+    const val LATENCY_EWMA_ALPHA = 0.3
 }

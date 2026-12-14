@@ -33,6 +33,11 @@ class JmcomicSource internal constructor(
     override val supportsLatest: Boolean = true
     override val supportsDownload: Boolean = false
     override val supportsStatusFilter: Boolean = false
+    override val supportsNetworkReset: Boolean = true
+
+    override suspend fun resetNetworkState() {
+        domains.resetImageHealth()
+    }
 
     private val listCache = object : LinkedHashMap<String, ListPage>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ListPage>?): Boolean =

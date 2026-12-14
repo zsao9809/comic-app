@@ -41,6 +41,7 @@ data class ExploreUiState(
     val totalResults: Int? = null,
     val popularHasMore: Boolean = false,
     val isLoadingMorePopular: Boolean = false,
+    val isRefreshing: Boolean = false,
     val error: SourceException? = null,
     val supportsStatusFilter: Boolean = true,
 ) {
@@ -156,6 +157,14 @@ class ExploreViewModel(
         if (_state.value.hasSearched) search(reset = true) else loadInitial(_state.value.sourceId)
     }
 
+    /** Pull-to-refresh: reloads the ranking or repeats the current search. */
+    fun refresh() {
+        val current = _state.value
+        if (current.isRefreshing) return
+        _state.update { it.copy(isRefreshing = true) }
+        if (current.hasSearched) search(reset = true) else loadInitial(current.sourceId)
+    }
+
     fun loadMore() {
         val current = _state.value
         if (!current.hasSearched || !current.hasMore || current.isSearching || current.isLoadingMore) return
@@ -229,6 +238,7 @@ class ExploreViewModel(
                 totalResults = null,
                 isSearching = false,
                 isLoadingMore = false,
+                isRefreshing = false,
                 error = null,
                 filters = SearchFilters(sort = MangaSort.POPULAR),
             )
@@ -239,7 +249,7 @@ class ExploreViewModel(
         initialJob?.cancel()
         popularJob?.cancel()
         initialJob = viewModelScope.launch {
-            _state.update { it.copy(isInitialLoading = true, isLoadingMorePopular = false, error = null) }
+            _state.update { it.copy(isInitialLoading = it.popular.isEmpty(), isLoadingMorePopular = false, error = null) }
             try {
                 val (popular, tags) = coroutineScope {
                     val popularDeferred = async { catalogRepository.popular(sourceId = sourceId, offset = 0) }
@@ -252,6 +262,7 @@ class ExploreViewModel(
                         popularHasMore = popular.hasMore,
                         tags = tags,
                         isInitialLoading = false,
+                        isRefreshing = false,
                         error = null,
                     )
                 }
@@ -259,7 +270,7 @@ class ExploreViewModel(
                 throw cancelled
             } catch (error: Exception) {
                 _state.update {
-                    it.copy(isInitialLoading = false, error = error.asSourceException())
+                    it.copy(isInitialLoading = false, isRefreshing = false, error = error.asSourceException())
                 }
             }
         }
@@ -296,6 +307,7 @@ class ExploreViewModel(
                         totalResults = if (reset) page.total else state.totalResults,
                         isSearching = false,
                         isLoadingMore = false,
+                        isRefreshing = false,
                         error = null,
                     )
                 }
@@ -309,6 +321,7 @@ class ExploreViewModel(
                     it.copy(
                         isSearching = false,
                         isLoadingMore = false,
+                        isRefreshing = false,
                         error = error.asSourceException(),
                     )
                 }

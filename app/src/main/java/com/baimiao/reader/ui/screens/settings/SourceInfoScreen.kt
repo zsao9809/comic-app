@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,6 +68,14 @@ fun SourceInfoScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = BaimiaoTheme.colors.inkMuted,
             )
+            state.message?.let { message ->
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BaimiaoTheme.colors.indigo,
+                )
+            }
             Spacer(Modifier.height(20.dp))
 
             state.sources.forEach { source ->
@@ -77,6 +86,11 @@ fun SourceInfoScreen(
                     onOpenWebsite = source.websiteUrl
                         .takeIf { it.isNotBlank() }
                         ?.let { { runCatching { uriHandler.openUri(it) } } },
+                    onResetNetwork = if (source.supportsNetworkReset) {
+                        { viewModel.resetNetworkState() }
+                    } else {
+                        null
+                    },
                 )
                 Spacer(Modifier.height(12.dp))
             }
@@ -109,6 +123,7 @@ private fun SourceCard(
     selected: Boolean,
     onSelect: () -> Unit,
     onOpenWebsite: (() -> Unit)?,
+    onResetNetwork: (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier
@@ -171,6 +186,28 @@ private fun SourceCard(
                     contentDescription = null,
                     tint = BaimiaoTheme.colors.indigo,
                     modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        if (onResetNetwork != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .clickable(role = Role.Button, onClick = onResetNetwork)
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = null,
+                    tint = BaimiaoTheme.colors.indigo,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    text = "重置图床候选与健康度",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = BaimiaoTheme.colors.indigo,
                 )
             }
         }

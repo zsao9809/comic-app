@@ -20,8 +20,11 @@ import okhttp3.Request
  * 2. the official "domain server" text files (refreshed roughly once a day, persisted);
  * 3. hosts discovered from `/setting` (`base_url` / `img_host`) at request time.
  *
- * Failed hosts are counted and pushed behind healthy ones instead of being removed, so a temporary
- * network blip does not permanently drop a host.
+ * Ranking is "fewest recent failures, then lowest measured latency, then stored order". Failures
+ * older than [JmConstants.FAILURE_WINDOW_MS] are ignored so a recovered host comes back; latency
+ * samples older than [JmConstants.LATENCY_TTL_MS] are treated as unknown so slow-but-working hosts
+ * are re-measured instead of being stuck at the front forever. Unmeasured hosts count as zero
+ * latency, which gives every new host one exploration attempt.
  */
 internal class JmDomainManager(
     private val client: OkHttpClient,
@@ -29,8 +32,8 @@ internal class JmDomainManager(
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val failureLock = Any()
-    private val failures = HashMap<String, Int>()
+    private val healthLock = Any()
+    private val health = HashMap<String, HostHealth>()
     private val discoveryMutex = Mutex()
 
     @Volatile
@@ -52,16 +55,49 @@ internal class JmDomainManager(
     fun nextImageDomain(): String = pick(imageDomains, JmConstants.IMAGE_DOMAINS)
 
     fun markFailure(domain: String) {
-        synchronized(failureLock) { failures[domain] = (failures[domain] ?: 0) + 1 }
+        synchronized(healthLock) {
+            val entry = health.getOrPut(domain) { HostHealth() }
+            val now = clock()
+            entry.failureAt.removeAll { now - it > JmConstants.FAILURE_WINDOW_MS }
+            entry.failureAt.add(now)
+            // A failure invalidates the latency sample: after recovery it should be re-measured.
+            entry.latencyAt = 0L
+        }
     }
 
     fun markSuccess(domain: String) {
-        synchronized(failureLock) { failures.remove(domain) }
+        synchronized(healthLock) { health[domain]?.failureAt?.clear() }
+    }
+
+    /** Records a successful request duration for latency-aware host ranking. */
+    fun recordLatency(domain: String, millis: Long) {
+        if (millis <= 0L) return
+        synchronized(healthLock) {
+            val entry = health.getOrPut(domain) { HostHealth() }
+            val now = clock()
+            val sample = millis.toDouble()
+            entry.latencyEwmaMs = if (entry.latencyAt == 0L || now - entry.latencyAt > JmConstants.LATENCY_TTL_MS) {
+                sample
+            } else {
+                val alpha = JmConstants.LATENCY_EWMA_ALPHA
+                alpha * sample + (1 - alpha) * entry.latencyEwmaMs
+            }
+            entry.latencyAt = now
+        }
+    }
+
+    /** Drops discovered image hosts and all image health counters, restoring the built-in seeds. */
+    fun resetImageHealth() {
+        synchronized(healthLock) {
+            health.keys.removeAll(imageDomains.toSet())
+            imageDomains = JmConstants.IMAGE_DOMAINS
+        }
+        persist(JmConstants.KEY_IMAGE_DOMAINS, imageDomains)
     }
 
     fun registerApiDomain(raw: String?) {
         val host = hostOf(raw) ?: return
-        synchronized(failureLock) {
+        synchronized(healthLock) {
             if (apiDomains.contains(host)) return
             apiDomains = (listOf(host) + apiDomains).distinct()
         }
@@ -70,7 +106,7 @@ internal class JmDomainManager(
 
     fun registerImageDomain(raw: String?) {
         val host = hostOf(raw) ?: return
-        synchronized(failureLock) {
+        synchronized(healthLock) {
             if (imageDomains.contains(host)) return
             imageDomains = (listOf(host) + imageDomains).distinct()
         }
@@ -88,7 +124,7 @@ internal class JmDomainManager(
                 editor.apply()
             }
             if (discovered.isNotEmpty()) {
-                synchronized(failureLock) { apiDomains = (discovered + apiDomains).distinct() }
+                synchronized(healthLock) { apiDomains = (discovered + apiDomains).distinct() }
                 persist(JmConstants.KEY_API_DOMAINS, apiDomains)
             }
         }
@@ -124,7 +160,7 @@ internal class JmDomainManager(
         return ordered.firstOrNull() ?: fallback.first()
     }
 
-    /** Image hosts ordered by ascending failure count; equal counts keep the stored order. */
+    /** Image hosts ordered by ascending failure count, then latency, then stored order. */
     fun imageCandidatesByHealth(): List<String> = orderedByHealth(imageDomains, JmConstants.IMAGE_DOMAINS)
 
     /**
@@ -139,9 +175,25 @@ internal class JmDomainManager(
     }
 
     private fun orderedByHealth(candidates: List<String>, fallback: List<String>): List<String> =
-        synchronized(failureLock) {
+        synchronized(healthLock) {
             val pool = candidates.ifEmpty { fallback }
-            pool.sortedBy { failures[it] ?: 0 }
+            val now = clock()
+            pool.withIndex()
+                .map { (index, host) ->
+                    val entry = health[host]
+                    val failures = entry?.failureAt?.count { now - it <= JmConstants.FAILURE_WINDOW_MS } ?: 0
+                    val latency = if (entry == null ||
+                        entry.latencyAt == 0L ||
+                        now - entry.latencyAt > JmConstants.LATENCY_TTL_MS
+                    ) {
+                        0.0
+                    } else {
+                        entry.latencyEwmaMs
+                    }
+                    HostScore(host = host, failures = failures, latencyMs = latency, index = index)
+                }
+                .sortedWith(compareBy({ it.failures }, { it.latencyMs }, { it.index }))
+                .map { it.host }
         }
 
     private fun persist(key: String, domains: List<String>) {
@@ -164,4 +216,17 @@ internal class JmDomainManager(
         val host = withoutScheme.substringBefore('/').substringBefore('?').substringBefore('#')
         return host.takeIf { it.isNotBlank() && it.contains('.') }
     }
+
+    private data class HostHealth(
+        val failureAt: MutableList<Long> = mutableListOf(),
+        var latencyEwmaMs: Double = 0.0,
+        var latencyAt: Long = 0L,
+    )
+
+    private data class HostScore(
+        val host: String,
+        val failures: Int,
+        val latencyMs: Double,
+        val index: Int,
+    )
 }

@@ -3,14 +3,25 @@ package com.baimiao.reader.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,10 +30,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import kotlin.math.absoluteValue
@@ -80,12 +92,42 @@ fun MangaCover(
             lineHeight = 42.sp,
         )
         if (!coverUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = coverUrl,
-                contentDescription = "《$title》封面",
-                contentScale = contentScale,
-                modifier = Modifier.fillMaxSize(),
-            )
+            var failed by remember(coverUrl) { mutableStateOf(false) }
+            var retryNonce by remember(coverUrl) { mutableIntStateOf(0) }
+            key(retryNonce) {
+                AsyncImage(
+                    model = coverUrl,
+                    contentDescription = "《$title》封面",
+                    contentScale = contentScale,
+                    modifier = Modifier.fillMaxSize(),
+                    onState = { state ->
+                        failed = state is AsyncImagePainter.State.Error
+                    },
+                )
+            }
+            if (failed) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(BaimiaoTheme.colors.ink.copy(alpha = 0.6f))
+                        .clickable {
+                            failed = false
+                            retryNonce++
+                        }
+                        .semantics { contentDescription = "重新加载封面" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        tint = BaimiaoTheme.colors.paperRaised,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
         } else {
             Box(
                 Modifier

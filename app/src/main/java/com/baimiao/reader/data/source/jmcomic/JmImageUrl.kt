@@ -25,6 +25,20 @@ internal object JmImageUrl {
     fun build(photoId: Long, stripCount: Int, fileName: String, realUrl: String): String =
         "$SCHEME://img/$photoId/$stripCount/${Uri.encode(fileName)}?url=${Uri.encode(realUrl)}"
 
+    /**
+     * Covers use the same scheme so they share host failover and the disk cache, but they are
+     * plain images and need no strip descrambling (`stripCount = 0`).
+     */
+    fun buildCover(albumId: String, imageDomain: String): String {
+        val fileName = "${albumId}_3x4.jpg"
+        return build(
+            photoId = albumId.toLongOrNull() ?: 0L,
+            stripCount = 0,
+            fileName = fileName,
+            realUrl = "https://$imageDomain/media/albums/$fileName",
+        )
+    }
+
     fun parse(raw: String): JmImageRequest? {
         val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
         if (!SCHEME.equals(uri.scheme, ignoreCase = true)) return null

@@ -120,7 +120,7 @@ internal object JmMapper {
     }
 
     fun coverUrl(albumId: String, imageDomain: String): String =
-        "https://$imageDomain/media/albums/${albumId}_3x4.jpg"
+        JmImageUrl.buildCover(albumId, imageDomain)
 
     /** Page count of a single-photo album (no `series` entries), or 0 when it has no pages. */
     private fun standalonePageCount(album: JsonObject): Int {

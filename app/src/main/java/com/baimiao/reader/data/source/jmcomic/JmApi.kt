@@ -119,12 +119,14 @@ internal class JmApi(
                 .header("accept", "*/*")
                 .build()
             try {
+                val startedAt = System.currentTimeMillis()
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         throw httpError(response.code, response.body?.string())
                     }
                     val body = response.body?.string().orEmpty()
                     if (body.isBlank()) throw SourceException.Parse()
+                    domains.recordLatency(domain, System.currentTimeMillis() - startedAt)
                     domains.markSuccess(domain)
                     return@withContext RawText(body, ts)
                 }
