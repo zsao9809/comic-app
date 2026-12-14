@@ -26,6 +26,7 @@ class MangaDexSource internal constructor(
         "MangaDex 公共 API · 仅中文与繁体中文章节 · 仅展示安全内容分级"
     override val websiteUrl: String = "https://mangadex.org"
     override val supportsLatest: Boolean = true
+    override val supportsAuthorSearch: Boolean = false
 
     @Volatile
     private var cachedTags: List<SourceTag>? = null

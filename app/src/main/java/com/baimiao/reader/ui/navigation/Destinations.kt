@@ -21,6 +21,7 @@ object Destinations {
     const val ARG_SOURCE_ID = "sourceId"
     const val ARG_MANGA_ID = "mangaId"
     const val ARG_CHAPTER_ID = "chapterId"
+    const val ARG_AUTHOR_QUERY = "author_query"
 
     val topLevel = setOf(HOME, EXPLORE, LIBRARY, PROFILE)
 

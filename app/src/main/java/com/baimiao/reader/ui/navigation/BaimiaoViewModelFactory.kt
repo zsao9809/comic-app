@@ -1,9 +1,11 @@
 package com.baimiao.reader.ui.navigation
 
+import androidx.lifecycle.SAVED_STATE_REGISTRY_OWNER_KEY
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.navigation.NavBackStackEntry
 import com.baimiao.reader.AppContainer
 import com.baimiao.reader.ui.screens.details.DetailsViewModel
 import com.baimiao.reader.ui.screens.downloads.DownloadsViewModel
@@ -30,11 +32,22 @@ class BaimiaoViewModelFactory(
                 readingRepository = container.readingRepository,
                 settingsRepository = container.settingsRepository,
             )
-            modelClass.isAssignableFrom(ExploreViewModel::class.java) -> ExploreViewModel(
-                catalogRepository = container.catalogRepository,
-                settingsRepository = container.settingsRepository,
-                searchHistoryRepository = container.searchHistoryRepository,
-            )
+            modelClass.isAssignableFrom(ExploreViewModel::class.java) -> {
+                // MainNavigation writes the one-shot author query to the destination entry's
+                // savedStateHandle. That handle is a different instance from the one created for
+                // this ViewModel via Extras, so move the value across before the ViewModel reads
+                // (and removes) it in its constructor.
+                (extras[SAVED_STATE_REGISTRY_OWNER_KEY] as? NavBackStackEntry)
+                    ?.savedStateHandle
+                    ?.remove<String>(Destinations.ARG_AUTHOR_QUERY)
+                    ?.let { query -> savedStateHandle[Destinations.ARG_AUTHOR_QUERY] = query }
+                ExploreViewModel(
+                    catalogRepository = container.catalogRepository,
+                    settingsRepository = container.settingsRepository,
+                    searchHistoryRepository = container.searchHistoryRepository,
+                    savedStateHandle = savedStateHandle,
+                )
+            }
             modelClass.isAssignableFrom(LibraryViewModel::class.java) -> LibraryViewModel(
                 libraryRepository = container.libraryRepository,
                 catalogRepository = container.catalogRepository,

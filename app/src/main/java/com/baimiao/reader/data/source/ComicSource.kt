@@ -40,6 +40,15 @@ interface ComicSource {
     val supportsStatusFilter: Boolean get() = true
 
     /**
+     * Whether the current search API can look up works by author name.
+     *
+     * Defaults to `true` so every existing source keeps its behaviour. A source that only supports
+     * title queries can opt out; the details screen then explains that author search is
+     * unavailable instead of navigating to an empty result page.
+     */
+    val supportsAuthorSearch: Boolean get() = true
+
+    /**
      * Whether the source exposes a manual network-state reset in the source info screen.
      *
      * Defaults to `false`; sources that cache discovered hosts or health counters can opt in.

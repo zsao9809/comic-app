@@ -20,14 +20,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -61,46 +59,51 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.baimiao.reader.core.AuthorSearch
 import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.DownloadItem
 import com.baimiao.reader.core.model.DownloadStatus
 import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.ErrorState
+import com.baimiao.reader.ui.components.ExpandableTitleText
 import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.OfflineBanner
 import com.baimiao.reader.ui.LocalIsOnline
-import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun DetailsScreen(
@@ -108,10 +111,12 @@ fun DetailsScreen(
     onBack: () -> Unit,
     onReadChapter: (String, String, String) -> Unit,
     onDownloads: () -> Unit,
+    onSearchAuthor: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var jumpDialogVisible by rememberSaveable { mutableStateOf(false) }
     var jumpPageText by rememberSaveable { mutableStateOf("") }
     var jumpPageSizeText by rememberSaveable { mutableStateOf("") }
@@ -119,9 +124,12 @@ fun DetailsScreen(
     val view = LocalView.current
     val isDarkTheme = BaimiaoTheme.colors.isDark
     val scrolled by remember {
-        androidx.compose.runtime.derivedStateOf {
+        derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 170
         }
+    }
+    val isListScrolling by remember {
+        derivedStateOf { listState.isScrollInProgress }
     }
     val hasHero = state.manga != null
     val isOnline = LocalIsOnline.current
@@ -182,7 +190,19 @@ fun DetailsScreen(
                 contentPadding = PaddingValues(bottom = 0.dp),
             ) {
                 item(key = "hero") {
-                    MangaHero(state = state)
+                    MangaHero(
+                        state = state,
+                        collapseTitleExpansion = isListScrolling,
+                        onSearchAuthor = { author ->
+                            if (state.supportsAuthorSearch) {
+                                onSearchAuthor(author)
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("该内容源暂不支持按作者搜索")
+                                }
+                            }
+                        },
+                    )
                 }
                 item(key = "actions") {
                     DetailsActions(
@@ -481,6 +501,8 @@ private fun DetailIconButton(
 @Composable
 private fun MangaHero(
     state: DetailsUiState,
+    collapseTitleExpansion: Boolean,
+    onSearchAuthor: (String) -> Unit,
 ) {
     val manga = state.manga
     Box(
@@ -527,21 +549,52 @@ private fun MangaHero(
                 )
                 Spacer(Modifier.width(18.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    ExpandableTitleText(
                         text = manga.title,
                         style = MaterialTheme.typography.displaySmall,
                         color = Color(0xFFF7F3E9),
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        collapseSignal = collapseTitleExpansion,
                     )
                     Spacer(Modifier.height(9.dp))
+                    val author = AuthorSearch.query(manga.author)
+                    val latestLabel = manga.latestChapter
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { "更新至$it" }
+                    val metaColor = Color(0xFFF4F1E8).copy(alpha = 0.76f)
+                    val metaText = if (author == null) {
+                        AnnotatedString(latestLabel.orEmpty())
+                    } else {
+                        val authorStyle = SpanStyle(
+                            color = Color(0xFFF4F1E8).copy(alpha = 0.95f),
+                            textDecoration = TextDecoration.None,
+                        )
+                        buildAnnotatedString {
+                            withStyle(authorStyle) {
+                                val authorStart = length
+                                append(author)
+                                addLink(
+                                    LinkAnnotation.Clickable(
+                                        tag = "details_author",
+                                        styles = TextLinkStyles(style = authorStyle),
+                                        linkInteractionListener = { onSearchAuthor(author) },
+                                    ),
+                                    start = authorStart,
+                                    end = length,
+                                )
+                            }
+                            if (latestLabel != null) {
+                                withStyle(SpanStyle(color = metaColor)) {
+                                    append("  ·  ")
+                                    append(latestLabel)
+                                }
+                            }
+                        }
+                    }
                     Text(
-                        text = listOfNotNull(
-                            manga.author?.takeIf { it.isNotBlank() },
-                            manga.latestChapter?.let { "更新至$it" },
-                        ).joinToString("  ·  "),
+                        text = metaText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFF4F1E8).copy(alpha = 0.76f),
+                        color = metaColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

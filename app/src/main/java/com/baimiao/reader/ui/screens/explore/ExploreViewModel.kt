@@ -1,5 +1,6 @@
 package com.baimiao.reader.ui.screens.explore
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.baimiao.reader.core.model.Manga
@@ -11,6 +12,7 @@ import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
+import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -53,6 +55,7 @@ class ExploreViewModel(
     private val catalogRepository: CatalogRepository,
     settingsRepository: SettingsRepository,
     private val searchHistoryRepository: SearchHistoryRepository,
+    savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ExploreUiState())
     val state: StateFlow<ExploreUiState> = _state.asStateFlow()
@@ -61,6 +64,15 @@ class ExploreViewModel(
     private var initialJob: Job? = null
     private var popularJob: Job? = null
     private var lastSourceId: String? = null
+
+    /**
+     * One-shot author query handed over by the details screen. Removing it from the handle as soon
+     * as the ViewModel is created keeps rotation / process recreation from searching twice.
+     */
+    private var pendingAuthorQuery = savedStateHandle
+        .remove<String>(Destinations.ARG_AUTHOR_QUERY)
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
 
     init {
         searchHistoryRepository.observeRecent(8)
@@ -81,6 +93,15 @@ class ExploreViewModel(
                             ?.supportsStatusFilter ?: true,
                     )
                     loadInitial(settings.activeSourceId)
+                    pendingAuthorQuery?.let { query ->
+                        pendingAuthorQuery = null
+                        viewModelScope.launch {
+                            // Let discovery settle first so its state updates cannot clobber the
+                            // author search results, and consume the hand-off only once.
+                            initialJob?.join()
+                            searchAuthor(query)
+                        }
+                    }
                 }
             }
             .launchIn(viewModelScope)
@@ -107,6 +128,24 @@ class ExploreViewModel(
     fun clearQuery() {
         _state.update { it.copy(query = "") }
         resetToDiscover()
+    }
+
+    /**
+     * Searches the active source for a full author credit, clearing any tag/status filters from
+     * the previous search. The complete string is kept (e.g. "A / B"); it is never split.
+     */
+    fun searchAuthor(author: String) {
+        val clean = author.trim()
+        if (clean.isBlank()) return
+        // Update synchronously: search(reset = true) reads the latest state value.
+        _state.update {
+            it.copy(
+                query = clean,
+                activeQuery = clean,
+                filters = SearchFilters(query = clean, sort = MangaSort.RELEVANCE),
+            )
+        }
+        search(reset = true)
     }
 
     fun applyFilters(filters: SearchFilters) {

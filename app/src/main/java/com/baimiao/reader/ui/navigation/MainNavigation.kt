@@ -163,6 +163,15 @@ fun MainNavigation(
                             navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
                         },
                         onDownloads = { navController.navigate(Destinations.DOWNLOADS) },
+                        onSearchAuthor = { query ->
+                            navController.navigate(Destinations.EXPLORE) {
+                                // Drop the details page and anything above home, so back returns home.
+                                popUpTo(Destinations.HOME) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                            navController.getBackStackEntry(Destinations.EXPLORE)
+                                .savedStateHandle[Destinations.ARG_AUTHOR_QUERY] = query
+                        },
                     )
                 }
                 composable(
