@@ -36,4 +36,28 @@ class JmDomainManagerTest {
         assertEquals("img.example.com", manager.nextImageDomain())
         assertTrue(manager.imageCandidates().contains("img.example.com"))
     }
+
+    @Test
+    fun `image candidates are ordered by failure count`() {
+        val manager = manager()
+        val first = manager.imageCandidatesByHealth().first()
+        manager.markFailure(first)
+        val ordered = manager.imageCandidatesByHealth()
+        assertEquals(JmConstants.IMAGE_DOMAINS.size, ordered.size)
+        assertEquals(JmConstants.IMAGE_DOMAINS[1], ordered.first())
+        assertEquals(first, ordered.last())
+
+        manager.markSuccess(first)
+        assertEquals(first, manager.imageCandidatesByHealth().first())
+    }
+
+    @Test
+    fun `image attempts start with the url host and stay unique`() {
+        val manager = manager()
+        val original = JmConstants.IMAGE_DOMAINS.last()
+        val hosts = manager.imageHostsFor("https://$original/media/photos/350234/00001.webp")
+        assertEquals(original, hosts.first())
+        assertEquals(JmConstants.MAX_IMAGE_ATTEMPTS, hosts.size)
+        assertEquals(hosts.distinct().size, hosts.size)
+    }
 }

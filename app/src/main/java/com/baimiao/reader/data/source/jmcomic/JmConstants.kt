@@ -95,4 +95,7 @@ internal object JmConstants {
     const val KEY_DISCOVERED_AT = "discovered_at"
     const val DISCOVERY_TTL_MS = 24L * 60L * 60L * 1000L
     const val MAX_DOMAIN_ATTEMPTS = 3
+
+    /** How many image hosts one page download may try before giving up. */
+    const val MAX_IMAGE_ATTEMPTS = 4
 }

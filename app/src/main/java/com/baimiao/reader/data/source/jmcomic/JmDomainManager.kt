@@ -119,10 +119,30 @@ internal class JmDomainManager(
         emptyList()
     }
 
-    private fun pick(candidates: List<String>, fallback: List<String>): String = synchronized(failureLock) {
-        val pool = candidates.ifEmpty { fallback }
-        pool.minByOrNull { failures[it] ?: 0 } ?: fallback.first()
+    private fun pick(candidates: List<String>, fallback: List<String>): String {
+        val ordered = orderedByHealth(candidates, fallback)
+        return ordered.firstOrNull() ?: fallback.first()
     }
+
+    /** Image hosts ordered by ascending failure count; equal counts keep the stored order. */
+    fun imageCandidatesByHealth(): List<String> = orderedByHealth(imageDomains, JmConstants.IMAGE_DOMAINS)
+
+    /**
+     * Hosts to try for one image: the URL's own host first, then the healthiest hosts,
+     * de-duplicated and capped at [JmConstants.MAX_IMAGE_ATTEMPTS].
+     */
+    fun imageHostsFor(url: String): List<String> {
+        val original = hostOf(url)
+        return (listOfNotNull(original) + imageCandidatesByHealth())
+            .distinct()
+            .take(JmConstants.MAX_IMAGE_ATTEMPTS)
+    }
+
+    private fun orderedByHealth(candidates: List<String>, fallback: List<String>): List<String> =
+        synchronized(failureLock) {
+            val pool = candidates.ifEmpty { fallback }
+            pool.sortedBy { failures[it] ?: 0 }
+        }
 
     private fun persist(key: String, domains: List<String>) {
         val editor = prefs?.edit() ?: return

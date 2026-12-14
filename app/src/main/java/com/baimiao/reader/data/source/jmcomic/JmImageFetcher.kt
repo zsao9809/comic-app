@@ -60,8 +60,10 @@ internal class JmImageFetcher(
     }
 
     private fun fetchNetwork(target: JmImageRequest): ByteArray? {
-        repeat(MAX_ATTEMPTS) { attempt ->
-            val url = if (attempt == 0) target.realUrl else rewriteHost(target.realUrl, domains.nextImageDomain())
+        // Try the host baked into the URL first, then rotate through the healthiest hosts. Both
+        // success and failure are reported back so a blocked host gets demoted for later pages.
+        for (host in domains.imageHostsFor(target.realUrl)) {
+            val url = rewriteHost(target.realUrl, host)
             val request = Request.Builder()
                 .url(url)
                 .header("user-agent", JmConstants.USER_AGENT)
@@ -74,7 +76,11 @@ internal class JmImageFetcher(
                     if (response.isSuccessful) response.body?.bytes() else null
                 }
             }.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) return bytes
+            if (bytes != null && bytes.isNotEmpty()) {
+                domains.markSuccess(host)
+                return bytes
+            }
+            domains.markFailure(host)
         }
         return null
     }
@@ -110,9 +116,5 @@ internal class JmImageFetcher(
         val pathStart = url.indexOf('/', hostStart)
         if (pathStart < 0) return url
         return url.substring(0, hostStart) + host + url.substring(pathStart)
-    }
-
-    private companion object {
-        const val MAX_ATTEMPTS = 2
     }
 }
