@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -93,11 +92,13 @@ private fun HeroSurface(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val surfaceColor = BaimiaoTheme.colors.indigo
+    val contentColor = BaimiaoTheme.colors.onIndigo
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(5.dp))
-            .background(EditorialIndigo)
+            .background(surfaceColor)
             .semantics(mergeDescendants = true) {}
             .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick),
     ) {
@@ -109,7 +110,7 @@ private fun HeroSurface(
                 var y = 18.dp.toPx()
                 while (y < size.height) {
                     drawCircle(
-                        color = Color(0xFFF3EFE3).copy(alpha = 0.08f),
+                        color = contentColor.copy(alpha = 0.06f),
                         radius = dot,
                         center = Offset(x, y),
                     )
@@ -118,7 +119,7 @@ private fun HeroSurface(
                 x += gap
             }
             drawCircle(
-                color = Color(0xFFF3EFE3).copy(alpha = 0.06f),
+                color = contentColor.copy(alpha = 0.05f),
                 radius = size.minDimension * 0.52f,
                 center = Offset(size.width * 0.94f, -size.height * 0.1f),
             )
@@ -139,33 +140,33 @@ private fun HeroBody(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MangaCover(
             coverUrl = coverUrl,
             title = title,
             modifier = Modifier
-                .width(94.dp)
+                .width(84.dp)
                 .aspectRatio(2f / 3f),
             cornerDp = 2,
             contentDescription = null,
             retryClickable = false,
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(14.dp))
         Column(
             modifier = Modifier.weight(1f),
         ) {
             Text(
                 text = kicker,
                 style = MaterialTheme.typography.labelSmall,
-                color = EditorialCream.copy(alpha = 0.76f),
+                color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.78f),
             )
             Spacer(Modifier.height(7.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                color = EditorialCream,
+                color = BaimiaoTheme.colors.onIndigo,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -174,7 +175,7 @@ private fun HeroBody(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = EditorialCream.copy(alpha = 0.76f),
+                    color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.78f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -190,13 +191,13 @@ private fun HeroBody(
                                 .fillMaxWidth()
                                 .height(2.dp)
                                 .clip(CircleShape)
-                                .background(EditorialCream.copy(alpha = 0.26f)),
+                                .background(BaimiaoTheme.colors.onIndigo.copy(alpha = 0.26f)),
                         ) {
                             Box(
                                 Modifier
                                     .fillMaxWidth(progress.coerceIn(0f, 1f))
                                     .height(2.dp)
-                                    .background(EditorialCream),
+                                    .background(BaimiaoTheme.colors.onIndigo),
                             )
                         }
                         Spacer(Modifier.height(6.dp))
@@ -205,7 +206,7 @@ private fun HeroBody(
                         Text(
                             text = detail,
                             style = MaterialTheme.typography.labelSmall,
-                            color = EditorialCream.copy(alpha = 0.66f),
+                            color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.72f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -214,22 +215,19 @@ private fun HeroBody(
                 Spacer(Modifier.width(10.dp))
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(EditorialCream),
+                        .background(BaimiaoTheme.colors.onIndigo),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
-                        tint = EditorialIndigo,
-                        modifier = Modifier.size(18.dp),
+                        tint = BaimiaoTheme.colors.indigo,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
         }
     }
 }
-
-private val EditorialIndigo = Color(0xFF263A57)
-private val EditorialCream = Color(0xFFF6F2E8)

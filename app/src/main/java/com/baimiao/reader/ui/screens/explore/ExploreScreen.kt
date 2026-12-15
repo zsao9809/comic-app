@@ -97,6 +97,7 @@ import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.core.model.SearchFilters
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.core.model.toUserMessage
+import com.baimiao.reader.ui.components.BaimiaoTextButton
 import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.ErrorState
@@ -119,6 +120,7 @@ fun ExploreScreen(
     var searchFocused by remember { mutableStateOf(false) }
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
     var searchFieldBounds by remember { mutableStateOf(Rect.Zero) }
+    var searchRowBounds by remember { mutableStateOf(Rect.Zero) }
     var gridViewportBounds by remember { mutableStateOf(Rect.Zero) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -188,7 +190,11 @@ fun ExploreScreen(
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "search-bar") {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { coordinates ->
+                                    searchRowBounds = coordinates.boundsInRoot()
+                                },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
@@ -298,12 +304,22 @@ fun ExploreScreen(
                                     }
                                 } else if (state.hasMore) {
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "load-more") {
-                                        LaunchedEffect(
-                                            state.results.size,
-                                            state.isRefreshing,
-                                            state.hasMore,
-                                        ) { viewModel.loadMore() }
-                                        InlineLoading(label = "继续翻阅")
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (state.isLoadingMore) {
+                                                InlineLoading(label = "正在加载更多")
+                                            } else {
+                                                BaimiaoTextButton(
+                                                    text = "加载更多",
+                                                    onClick = viewModel::loadMore,
+                                                    modifier = Modifier.testTag("search_load_more"),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -410,12 +426,22 @@ fun ExploreScreen(
 
                             if (state.popularHasMore && state.error == null) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "popular-load-more") {
-                                    LaunchedEffect(
-                                        state.popular.size,
-                                        state.isRefreshing,
-                                        state.popularHasMore,
-                                    ) { viewModel.loadMorePopular() }
-                                    InlineLoading(label = "继续发现")
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (state.isLoadingMorePopular) {
+                                            InlineLoading(label = "正在加载更多")
+                                        } else {
+                                            BaimiaoTextButton(
+                                                text = "加载更多",
+                                                onClick = viewModel::loadMorePopular,
+                                                modifier = Modifier.testTag("popular_load_more"),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             val rankingError = state.error
@@ -442,9 +468,11 @@ fun ExploreScreen(
             firstVisibleItemIndex = gridState.firstVisibleItemIndex,
         )
         if (showHistoryOverlay) {
-            val relativeLeft = (searchFieldBounds.left - rootBounds.left).roundToInt()
-            val relativeBottom = (searchFieldBounds.bottom - rootBounds.top).roundToInt()
-            val searchFieldWidthDp = with(density) { searchFieldBounds.width.toDp() }
+            val rowBounds = searchRowBounds.takeIf { it.width > 0f } ?: searchFieldBounds
+            val relativeLeft = (rowBounds.left - rootBounds.left).roundToInt()
+            val relativeBottom = (rowBounds.bottom - rootBounds.top).roundToInt()
+            val relativeTop = (searchFieldBounds.top - rootBounds.top).roundToInt().coerceAtLeast(0)
+            val rowWidthDp = with(density) { rowBounds.width.toDp() }
             val overlayGapPx = with(density) { 4.dp.roundToPx() }
             val bottomMarginPx = with(density) { 12.dp.roundToPx() }
             val scrimTop = relativeBottom.coerceAtLeast(0)
@@ -463,6 +491,19 @@ fun ExploreScreen(
                     .fillMaxSize()
                     .zIndex(10f),
             ) {
+                if (relativeTop > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(with(density) { relativeTop.toDp() })
+                            .background(Color.Transparent)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = clearSearchFocus,
+                            ),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(0, scrimTop) }
@@ -491,7 +532,7 @@ fun ExploreScreen(
                                 y = relativeBottom + overlayGapPx,
                             )
                         }
-                        .width(searchFieldWidthDp)
+                        .width(rowWidthDp)
                         .zIndex(1f)
                         .testTag("search_history_overlay"),
                 )
@@ -1323,21 +1364,11 @@ private fun FilterSheet(
                         }
                     }
                 }
-                if (hasTagSection && !allowMultiTag) {
-                    item(key = "tag-single-hint") {
-                        if (hasSortSection || hasStatusSection) Spacer(Modifier.height(22.dp))
-                        Text(
-                            text = "题材为单选，选择另一项会替换当前题材。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BaimiaoTheme.colors.inkMuted,
-                        )
-                    }
-                }
                 if (hasTagSection) {
                     grouped.forEach { (group, groupTags) ->
                         if (groupTags.isNotEmpty()) {
                             item(key = "group-$group") {
-                                if (hasSortSection || hasStatusSection || !allowMultiTag) {
+                                if (hasSortSection || hasStatusSection) {
                                     Spacer(Modifier.height(22.dp))
                                 }
                                 FilterSectionTitle(group)

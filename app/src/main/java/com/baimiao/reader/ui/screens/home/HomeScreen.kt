@@ -1,6 +1,5 @@
 package com.baimiao.reader.ui.screens.home
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,11 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -92,8 +86,6 @@ fun HomeScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             HomeTopBar(
-                canShuffle = state.canShuffleRecommendations,
-                onShuffle = viewModel::shuffleRecommendations,
                 onSearch = onOpenExplore,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -109,20 +101,8 @@ fun HomeScreen(
             ) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 40.dp),
+                    contentPadding = PaddingValues(top = 18.dp, bottom = 40.dp),
                 ) {
-                    item(key = "editorial-heading") {
-                        Text(
-                            text = "今天，读点什么",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = BaimiaoTheme.colors.ink,
-                            modifier = Modifier
-                                .padding(horizontal = BaimiaoSpacing.page)
-                                .padding(top = 18.dp, bottom = 18.dp)
-                                .semantics { heading() },
-                        )
-                    }
-
                     if (presentation.showInlineError) {
                         val inlineError = state.error
                         if (inlineError != null) {
@@ -299,80 +279,24 @@ private fun HomeSectionHeader(
 }
 
 @Composable
-private fun SmoothShuffleIcon(tint: Color) {
-    Canvas(modifier = Modifier.size(24.dp)) {
-        val unit = size.width / 24f
-        val stroke = Stroke(
-            width = 2.1f * unit,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round,
-        )
-        // Rounded crossing paths with solid arrowheads, aligned with Material/SF Symbols shuffle.
-        val curveDown = Path().apply {
-            moveTo(2.4f * unit, 7.1f * unit)
-            lineTo(6.2f * unit, 7.1f * unit)
-            cubicTo(9.9f * unit, 7.1f * unit, 9.6f * unit, 16.9f * unit, 13.2f * unit, 16.9f * unit)
-            lineTo(18.8f * unit, 16.9f * unit)
-        }
-        val curveUp = Path().apply {
-            moveTo(2.4f * unit, 16.9f * unit)
-            lineTo(6.2f * unit, 16.9f * unit)
-            cubicTo(9.9f * unit, 16.9f * unit, 9.6f * unit, 7.1f * unit, 13.2f * unit, 7.1f * unit)
-            lineTo(18.8f * unit, 7.1f * unit)
-        }
-        val arrowDown = Path().apply {
-            moveTo(19.9f * unit, 16.9f * unit)
-            lineTo(16.5f * unit, 13.8f * unit)
-            lineTo(16.5f * unit, 20.0f * unit)
-            close()
-        }
-        val arrowUp = Path().apply {
-            moveTo(19.9f * unit, 7.1f * unit)
-            lineTo(16.5f * unit, 4.0f * unit)
-            lineTo(16.5f * unit, 10.2f * unit)
-            close()
-        }
-        drawPath(curveDown, color = tint, style = stroke)
-        drawPath(curveUp, color = tint, style = stroke)
-        drawPath(arrowDown, color = tint)
-        drawPath(arrowUp, color = tint)
-    }
-}
-
-@Composable
 private fun HomeTopBar(
-    canShuffle: Boolean,
-    onShuffle: () -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BrandHeader(
         modifier = modifier,
         trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (canShuffle) {
-                    IconButton(
-                        onClick = onShuffle,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("home_shuffle")
-                            .semantics { contentDescription = "换一批" },
-                    ) {
-                        SmoothShuffleIcon(tint = BaimiaoTheme.colors.ink)
-                    }
-                }
-                IconButton(
-                    onClick = onSearch,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("home_search"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = "搜索漫画",
-                        tint = BaimiaoTheme.colors.ink,
-                    )
-                }
+            IconButton(
+                onClick = onSearch,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("home_search"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = "搜索漫画",
+                    tint = BaimiaoTheme.colors.ink,
+                )
             }
         },
     )
@@ -521,14 +445,14 @@ private fun HeroSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 170.dp)
+            .heightIn(min = 154.dp)
             .background(BaimiaoTheme.colors.indigoSoft, MaterialTheme.shapes.small)
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(
             Modifier
-                .width(94.dp)
+                .width(84.dp)
                 .aspectRatio(2f / 3f)
                 .background(
                     BaimiaoTheme.colors.inkFaint.copy(alpha = 0.2f),

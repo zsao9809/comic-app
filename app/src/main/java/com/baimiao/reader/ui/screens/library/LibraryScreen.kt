@@ -34,8 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -149,7 +148,6 @@ fun LibraryScreen(
                     isRefreshing = state.isRefreshing,
                     refreshCompleted = state.refreshCompleted,
                     refreshTotal = state.refreshTotal,
-                    onRefresh = viewModel::checkForUpdates,
                     onCancel = viewModel::cancelCheckForUpdates,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -205,7 +203,7 @@ fun LibraryScreen(
                                             modifier = Modifier.size(48.dp),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Outlined.SwapVert,
+                                                imageVector = Icons.Outlined.Sort,
                                                 contentDescription = "书架排序：${state.sort.label}",
                                                 tint = BaimiaoTheme.colors.inkMuted,
                                                 modifier = Modifier.size(19.dp),
@@ -451,27 +449,12 @@ private fun LibraryHeader(
     isRefreshing: Boolean,
     refreshCompleted: Int,
     refreshTotal: Int,
-    onRefresh: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
         BrandHeader(
             modifier = Modifier.fillMaxWidth(),
-            trailing = {
-                IconButton(
-                    onClick = onRefresh,
-                    enabled = !isRefreshing,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = if (isRefreshing) "正在检查更新" else "检查更新",
-                        tint = if (isRefreshing) BaimiaoTheme.colors.inkFaint else BaimiaoTheme.colors.ink,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            },
         )
         if (isRefreshing) {
             Spacer(Modifier.height(8.dp))
@@ -643,7 +626,7 @@ private fun LibraryTile(
                         .padding(top = 2.dp)
                         .clickable(role = Role.Button, onClick = onContinue)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    contentAlignment = Alignment.CenterStart,
+                    contentAlignment = Alignment.TopStart,
                 ) {
                     Text(
                         text = if (item.lastReadChapterId != null) "继续 ›" else "开始读 ›",

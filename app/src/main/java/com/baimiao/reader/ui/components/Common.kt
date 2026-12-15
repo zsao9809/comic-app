@@ -285,8 +285,10 @@ fun InlineLoading(
     label: String = "正在加载",
 ) {
     Row(
-        modifier = modifier.padding(24.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(
