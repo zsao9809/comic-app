@@ -35,7 +35,7 @@ class SourceViewModelTest {
 
     @Test
     fun `lists sources and persists selection`() = runBlocking {
-        val viewModel = SourceViewModel(registry, settings)
+        val viewModel = graph.track(SourceViewModel(registry, settings))
         withTimeout(5_000) {
             viewModel.state.first { it.sources.isNotEmpty() && it.activeSourceId.isNotEmpty() }
         }

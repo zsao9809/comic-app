@@ -17,6 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
+import org.junit.rules.Timeout
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +28,9 @@ import org.robolectric.annotation.Config
 class ExploreViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @get:Rule
+    val timeout: Timeout = Timeout.seconds(60)
 
     private lateinit var graph: TestGraph
 
@@ -43,12 +47,12 @@ class ExploreViewModelTest {
 
     private fun createViewModel(
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
-    ) = ExploreViewModel(
+    ) = graph.track(ExploreViewModel(
         catalogRepository = graph.catalogRepository,
         settingsRepository = graph.settingsRepository,
         searchHistoryRepository = graph.searchHistoryRepository,
         savedStateHandle = savedStateHandle,
-    )
+    ))
 
     @Test
     fun `loads discovery content and tags`() = runBlocking {

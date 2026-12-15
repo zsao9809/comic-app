@@ -13,6 +13,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
+import org.junit.rules.Timeout
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,6 +24,9 @@ import org.robolectric.annotation.Config
 class HomeViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @get:Rule
+    val timeout: Timeout = Timeout.seconds(60)
 
     private lateinit var graph: TestGraph
 
@@ -38,12 +42,12 @@ class HomeViewModelTest {
         graph.close()
     }
 
-    private fun createViewModel() = HomeViewModel(
+    private fun createViewModel() = graph.track(HomeViewModel(
         catalogRepository = graph.catalogRepository,
         libraryRepository = graph.libraryRepository,
         readingRepository = graph.readingRepository,
         settingsRepository = graph.settingsRepository,
-    )
+    ))
 
     @Test
     fun `loads latest and popular sections in background`() = runBlocking {

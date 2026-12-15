@@ -42,10 +42,10 @@ class LibraryViewModelTest {
         graph.close()
     }
 
-    private fun createViewModel() = LibraryViewModel(
+    private fun createViewModel() = graph.track(LibraryViewModel(
         libraryRepository = graph.libraryRepository,
         catalogRepository = graph.catalogRepository,
-    )
+    ))
 
     @Test
     fun `loads library and filters reading titles`() = runBlocking {

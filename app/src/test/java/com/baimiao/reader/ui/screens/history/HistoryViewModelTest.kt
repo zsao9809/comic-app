@@ -42,7 +42,7 @@ class HistoryViewModelTest {
         val manga = graph.source.mangaList.first()
         val chapter = graph.source.chapterList.first()
         graph.readingRepository.saveProgress(manga, chapter, pageIndex = 1, pageCount = 3)
-        val viewModel = HistoryViewModel(graph.readingRepository, graph.time)
+        val viewModel = graph.track(HistoryViewModel(graph.readingRepository, graph.time))
 
         val loaded = withTimeout(5_000) {
             viewModel.state.first { !it.isLoading && it.items.isNotEmpty() }
@@ -62,7 +62,7 @@ class HistoryViewModelTest {
         val manga = graph.source.mangaList.first()
         val chapter = graph.source.chapterList.first()
         graph.readingRepository.saveProgress(manga, chapter, pageIndex = 2, pageCount = 3)
-        val viewModel = HistoryViewModel(graph.readingRepository, graph.time)
+        val viewModel = graph.track(HistoryViewModel(graph.readingRepository, graph.time))
         val loaded = withTimeout(5_000) {
             viewModel.state.first { it.items.isNotEmpty() }
         }

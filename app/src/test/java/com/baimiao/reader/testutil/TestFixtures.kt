@@ -1,6 +1,8 @@
 package com.baimiao.reader.testutil
 
 import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.baimiao.reader.core.TimeProvider
@@ -11,6 +13,7 @@ import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
 import com.baimiao.reader.data.source.SourceRegistry
+import kotlinx.coroutines.cancel
 
 class TestGraph(
     val time: TimeProvider = TimeProvider { 1_766_000_000_000L },
@@ -36,6 +39,16 @@ class TestGraph(
         dao = database.searchHistoryDao(),
         time = time,
     )
+    private val viewModels = mutableListOf<ViewModel>()
 
-    fun close() = database.close()
+    fun <T : ViewModel> track(viewModel: T): T {
+        viewModels += viewModel
+        return viewModel
+    }
+
+    fun close() {
+        viewModels.forEach { it.viewModelScope.cancel() }
+        viewModels.clear()
+        database.close()
+    }
 }
