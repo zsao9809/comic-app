@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
 /** Translates the raw JM payloads into the app's domain model. */
 internal object JmMapper {
 
-    fun mangaFromAlbum(album: JsonObject, imageDomain: String): Manga {
+    fun mangaFromAlbum(album: JsonObject): Manga {
         val id = album.jmText("id").orEmpty()
         val addtime = album.jmText("addtime")?.toLongOrNull()
         val series = album.jmObjects("series")
@@ -21,7 +21,7 @@ internal object JmMapper {
             id = id,
             title = album.jmText("name").orEmpty().ifBlank { "JM$id" },
             description = album.jmText("description"),
-            coverUrl = coverUrl(id, imageDomain),
+            coverUrl = coverUrl(id),
             author = album.jmStrings("author").joinToString(" / ").ifBlank { album.jmText("author") },
             status = PublicationStatus.UNKNOWN,
             contentRating = ContentRating.PORNOGRAPHIC,
@@ -39,7 +39,7 @@ internal object JmMapper {
         )
     }
 
-    fun mangaFromListItem(item: JsonObject, imageDomain: String): Manga {
+    fun mangaFromListItem(item: JsonObject): Manga {
         val id = item.jmText("id").orEmpty()
         val adddate = item.jmText("adddate")?.toLongOrNull()
         val update = item.jmText("update_at")?.toLongOrNull()
@@ -51,7 +51,7 @@ internal object JmMapper {
             sourceId = JmConstants.SOURCE_ID,
             id = id,
             title = item.jmText("name").orEmpty().ifBlank { "JM$id" },
-            coverUrl = coverUrl(id, imageDomain),
+            coverUrl = coverUrl(id),
             author = item.jmText("author").orEmpty().ifBlank { item.jmStrings("author").joinToString(" / ") },
             status = PublicationStatus.UNKNOWN,
             contentRating = ContentRating.PORNOGRAPHIC,
@@ -100,27 +100,24 @@ internal object JmMapper {
         chapter: JsonObject,
         chapterId: String,
         scrambleId: Long,
-        imageDomain: String,
     ): List<ComicPage> {
         val photoId = chapterId.toLongOrNull() ?: 0L
         return chapter.jmStrings("images").mapIndexedNotNull { index, fileName ->
             if (fileName.isBlank()) return@mapIndexedNotNull null
             val baseName = fileName.substringBeforeLast('.', fileName)
-            val realUrl = "https://$imageDomain/media/photos/$chapterId/$fileName"
             ComicPage(
                 index = index + 1,
                 imageUrl = JmImageUrl.build(
                     photoId = photoId,
                     stripCount = JmStripRules.stripCount(scrambleId, photoId, baseName),
                     fileName = fileName,
-                    realUrl = realUrl,
+                    path = "/media/photos/$chapterId/$fileName",
                 ),
             )
         }
     }
 
-    fun coverUrl(albumId: String, imageDomain: String): String =
-        JmImageUrl.buildCover(albumId, imageDomain)
+    fun coverUrl(albumId: String): String = JmImageUrl.buildCover(albumId)
 
     /** Page count of a single-photo album (no `series` entries), or 0 when it has no pages. */
     private fun standalonePageCount(album: JsonObject): Int {

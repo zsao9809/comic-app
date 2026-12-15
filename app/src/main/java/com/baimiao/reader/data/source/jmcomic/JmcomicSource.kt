@@ -12,6 +12,8 @@ import com.baimiao.reader.data.source.ComicSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -49,6 +51,8 @@ class JmcomicSource internal constructor(
             size > 8
     }
 
+    private val albumMutex = Mutex()
+
     override suspend fun popular(limit: Int, offset: Int): MangaListPage =
         categoryPage(category = "0", order = JmConstants.ORDER_MONTH, limit = limit, offset = offset)
 
@@ -77,9 +81,9 @@ class JmcomicSource internal constructor(
         if (!seriesId.isNullOrBlank() && seriesId != "0" && seriesId != albumId) {
             // The requested id is a chapter id; the mobile API points at the parent album.
             val redirected = album(seriesId) ?: throw SourceException.NotFound()
-            return JmMapper.mangaFromAlbum(redirected, domains.nextImageDomain())
+            return JmMapper.mangaFromAlbum(redirected)
         }
-        return JmMapper.mangaFromAlbum(detail, domains.nextImageDomain())
+        return JmMapper.mangaFromAlbum(detail)
     }
 
     override suspend fun chapters(
@@ -111,7 +115,6 @@ class JmcomicSource internal constructor(
             chapter = chapter,
             chapterId = chapterId,
             scrambleId = effectiveScramble,
-            imageDomain = domains.nextImageDomain(),
         )
         if (pages.isEmpty()) throw SourceException.NotFound()
         return pages
@@ -201,14 +204,14 @@ class JmcomicSource internal constructor(
 
     private suspend fun album(albumId: String): JsonObject? {
         synchronized(albumCache) { albumCache[albumId] }?.let { return it }
-        val loaded = api.album(albumId) ?: return null
-        synchronized(albumCache) { albumCache[albumId] = loaded }
-        return loaded
+        return albumMutex.withLock {
+            synchronized(albumCache) { albumCache[albumId] }?.let { return@withLock it }
+            api.album(albumId)?.also { loaded -> synchronized(albumCache) { albumCache[albumId] = loaded } }
+        }
     }
 
     private fun JsonObject.toListPage(): Pair<List<Manga>, Int?> {
-        val imageDomain = domains.nextImageDomain()
-        val items = jmObjects("content").map { JmMapper.mangaFromListItem(it, imageDomain) }
+        val items = jmObjects("content").map { JmMapper.mangaFromListItem(it) }
         return items to jmInt("total")
     }
 

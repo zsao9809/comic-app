@@ -13,8 +13,6 @@ import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import okio.Buffer
 import okio.FileSystem
 import okio.buffer
@@ -22,67 +20,53 @@ import okio.buffer
 /**
  * Coil fetcher for `jmimg://` page URLs.
  *
- * It downloads the scrambled page, restores the strip order and hands Coil a ready `Image`, so the
- * rest of the app (reader, memory/disk cache bookkeeping) does not need to know about JM at all.
- * Raw page bytes are stored in Coil's shared disk cache to avoid re-downloading across launches.
+ * Downloading and host failover live in [JmImageDownloader]. This class only adapts Coil: it reads
+ * and writes the shared disk cache under a host-independent key, decodes off the main thread and
+ * returns a ready `Image` so the rest of the app (reader, memory/disk cache bookkeeping) does not
+ * need to know about JM at all.
+ *
+ * Raw bytes are stored in Coil's disk cache only after they are known to be usable: immediately for
+ * GIFs, and after a successful decode for regular pages, so corrupt responses cannot poison the
+ * cache.
  */
 internal class JmImageFetcher(
-    private val client: OkHttpClient,
-    private val domains: JmDomainManager,
+    private val downloader: JmImageDownloader,
 ) : Fetcher.Factory<Uri> {
 
     override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
         val target = JmImageUrl.parse(data.toString()) ?: return null
         return object : Fetcher {
-            override suspend fun fetch(): FetchResult? = withContext(Dispatchers.IO) {
-                val cacheKey = data.toString()
+            override suspend fun fetch(): FetchResult? {
                 val cache = imageLoader.diskCache
-                val bytes = readCache(cache, cacheKey)
-                    ?: fetchNetwork(target)?.also { writeCache(cache, cacheKey, it) }
-                    ?: return@withContext null
+                val key = JmImageUrl.cacheKey(target)
+                val cachedBytes = withContext(Dispatchers.IO) { readCache(cache, key) }
+                val fromCache = cachedBytes != null
+                val bytes = cachedBytes ?: downloader.download(target) ?: return null
 
                 if (target.isGif) {
-                    return@withContext SourceFetchResult(
+                    if (!fromCache) {
+                        withContext(Dispatchers.IO) { writeCache(cache, key, bytes) }
+                    }
+                    return SourceFetchResult(
                         source = ImageSource(Buffer().write(bytes), FileSystem.SYSTEM),
                         mimeType = "image/gif",
-                        dataSource = DataSource.NETWORK,
+                        dataSource = if (fromCache) DataSource.DISK else DataSource.NETWORK,
                     )
                 }
 
-                val bitmap = JmImageCodec.decode(bytes, target.stripCount) ?: return@withContext null
-                ImageFetchResult(
+                val bitmap = withContext(Dispatchers.Default) {
+                    JmImageCodec.decode(bytes, target.stripCount)
+                } ?: return null
+                if (!fromCache) {
+                    withContext(Dispatchers.IO) { writeCache(cache, key, bytes) }
+                }
+                return ImageFetchResult(
                     image = bitmap.asImage(),
                     isSampled = false,
-                    dataSource = DataSource.NETWORK,
+                    dataSource = if (fromCache) DataSource.DISK else DataSource.NETWORK,
                 )
             }
         }
-    }
-
-    private fun fetchNetwork(target: JmImageRequest): ByteArray? {
-        // Try the host baked into the URL first, then rotate through the healthiest hosts. Both
-        // success and failure are reported back so a blocked host gets demoted for later pages.
-        for (host in domains.imageHostsFor(target.realUrl)) {
-            val url = rewriteHost(target.realUrl, host)
-            val request = Request.Builder()
-                .url(url)
-                .header("user-agent", JmConstants.USER_AGENT)
-                .header("x-requested-with", JmConstants.X_REQUESTED_WITH)
-                .header("referer", JmConstants.DEFAULT_REFERER)
-                .header("accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-                .build()
-            val bytes = runCatching {
-                client.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) response.body?.bytes() else null
-                }
-            }.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) {
-                domains.markSuccess(host)
-                return bytes
-            }
-            domains.markFailure(host)
-        }
-        return null
     }
 
     private fun readCache(cache: DiskCache?, key: String): ByteArray? {
@@ -107,14 +91,5 @@ internal class JmImageFetcher(
                 throw error
             }
         }
-    }
-
-    private fun rewriteHost(url: String, host: String): String {
-        val schemeEnd = url.indexOf("://")
-        if (schemeEnd < 0) return url
-        val hostStart = schemeEnd + 3
-        val pathStart = url.indexOf('/', hostStart)
-        if (pathStart < 0) return url
-        return url.substring(0, hostStart) + host + url.substring(pathStart)
     }
 }

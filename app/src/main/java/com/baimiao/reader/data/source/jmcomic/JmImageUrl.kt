@@ -4,7 +4,7 @@ import android.net.Uri
 
 /** Everything the image fetcher needs to download and descramble one page. */
 internal data class JmImageRequest(
-    val realUrl: String,
+    val path: String,
     val photoId: Long,
     val stripCount: Int,
     val fileName: String,
@@ -13,31 +13,29 @@ internal data class JmImageRequest(
 }
 
 /**
- * Custom URL scheme used to smuggle the descrambling parameters through Coil.
+ * Custom URL scheme used to smuggle descrambling parameters through Coil.
  *
- * Coil only receives a single `model` object (the page URL), so the strip count and the real CDN
- * URL are encoded into a `jmimg://` URL. The custom [coil3.fetch.Fetcher] claims that scheme, while
- * every other source keeps using the regular OkHttp network fetcher.
+ * The image host is NOT baked into the URL: it is chosen at download time from the current host
+ * health ranking. Only the host-independent path is carried, which also keeps Coil's disk cache
+ * key stable when the active image CDN changes.
  */
 internal object JmImageUrl {
     const val SCHEME = "jmimg"
 
-    fun build(photoId: Long, stripCount: Int, fileName: String, realUrl: String): String =
-        "$SCHEME://img/$photoId/$stripCount/${Uri.encode(fileName)}?url=${Uri.encode(realUrl)}"
+    fun build(photoId: Long, stripCount: Int, fileName: String, path: String): String =
+        "$SCHEME://img/$photoId/$stripCount/${Uri.encode(fileName)}?path=${Uri.encode(path)}"
 
-    /**
-     * Covers use the same scheme so they share host failover and the disk cache, but they are
-     * plain images and need no strip descrambling (`stripCount = 0`).
-     */
-    fun buildCover(albumId: String, imageDomain: String): String {
-        val fileName = "${albumId}_3x4.jpg"
-        return build(
-            photoId = albumId.toLongOrNull() ?: 0L,
-            stripCount = 0,
-            fileName = fileName,
-            realUrl = "https://$imageDomain/media/albums/$fileName",
-        )
-    }
+    /** Covers share host failover and the disk cache but need no strip descrambling. */
+    fun buildCover(albumId: String): String = build(
+        photoId = albumId.toLongOrNull() ?: 0L,
+        stripCount = 0,
+        fileName = "${albumId}_3x4.jpg",
+        path = "/media/albums/${albumId}_3x4.jpg",
+    )
+
+    /** Coil disk cache key, independent of the image host. */
+    fun cacheKey(request: JmImageRequest): String =
+        "$SCHEME://cache/${request.photoId}/${request.stripCount}/${Uri.encode(request.fileName)}"
 
     fun parse(raw: String): JmImageRequest? {
         val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
@@ -47,7 +45,18 @@ internal object JmImageUrl {
         val photoId = segments[0].toLongOrNull() ?: return null
         val stripCount = segments[1].toIntOrNull() ?: return null
         val fileName = segments[2]
-        val realUrl = uri.getQueryParameter("url") ?: return null
-        return JmImageRequest(realUrl = realUrl, photoId = photoId, stripCount = stripCount, fileName = fileName)
+        val path = uri.getQueryParameter("path")
+            ?: uri.getQueryParameter("url")?.let { legacy ->
+                // Backwards compatibility with the old `?url=https://host/path` format.
+                runCatching { Uri.parse(legacy).encodedPath }.getOrNull()
+            }
+            ?: return null
+        if (!path.startsWith("/")) return null
+        return JmImageRequest(
+            path = path,
+            photoId = photoId,
+            stripCount = stripCount,
+            fileName = fileName,
+        )
     }
 }

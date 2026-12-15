@@ -37,6 +37,31 @@ internal object JmImageCodec {
         return output.toByteArray()
     }
 
+    /**
+     * Cheap magic-number check used before accepting a CDN response. Deterrents captive portals or
+     * block pages that answer HTTP 200 with HTML from being treated as images or cached.
+     */
+    fun looksLikeImage(bytes: ByteArray): Boolean {
+        if (bytes.size < 12) return false
+        return when {
+            bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte() -> true
+            bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+                bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() -> true
+            bytes.matchesAscii(0, "GIF87a") || bytes.matchesAscii(0, "GIF89a") -> true
+            bytes.matchesAscii(0, "RIFF") && bytes.matchesAscii(8, "WEBP") -> true
+            bytes.matchesAscii(4, "ftyp") -> true
+            else -> false
+        }
+    }
+
+    private fun ByteArray.matchesAscii(offset: Int, text: String): Boolean {
+        if (size < offset + text.length) return false
+        for (index in text.indices) {
+            if ((this[offset + index].toInt() and 0xFF) != text[index].code) return false
+        }
+        return true
+    }
+
     private fun reassemble(source: Bitmap, stripCount: Int): Bitmap {
         val width = source.width
         val height = source.height

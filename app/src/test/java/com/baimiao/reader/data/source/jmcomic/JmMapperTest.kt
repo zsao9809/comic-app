@@ -3,7 +3,6 @@ package com.baimiao.reader.data.source.jmcomic
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,15 +25,15 @@ class JmMapperTest {
                  "likes":"12","series":[{"id":"1493891","sort":"1","name":""},{"id":"1493933","sort":"2","name":"第二话"}]}
                 """.trimIndent(),
             ),
-            imageDomain = "cdn.example.com",
         )
         assertEquals("jmcomic", manga.sourceId)
         assertEquals("1493891", manga.id)
         assertEquals("作品名", manga.title)
         assertEquals("作者A / 作者B", manga.author)
         val cover = JmImageUrl.parse(manga.coverUrl ?: error("missing cover")) ?: error("bad cover url")
-        assertEquals("https://cdn.example.com/media/albums/1493891_3x4.jpg", cover.realUrl)
+        assertEquals("/media/albums/1493891_3x4.jpg", cover.path)
         assertEquals(0, cover.stripCount)
+        assertEquals(1493891L, cover.photoId)
         assertEquals(listOf("韩漫", "连载中"), manga.tags)
         assertEquals("第二话", manga.latestChapter)
         assertEquals(1_700_000_000_000L, manga.updatedAt)
@@ -61,15 +60,17 @@ class JmMapperTest {
             chapter = obj("""{"images":["00001.webp","00002.gif"],"series_id":"1493891"}"""),
             chapterId = "350234",
             scrambleId = 220_980L,
-            imageDomain = "cdn.example.com",
         )
         assertEquals(2, pages.size)
         val first = JmImageUrl.parse(pages[0].imageUrl) ?: error("missing first page")
-        assertEquals("https://cdn.example.com/media/photos/350234/00001.webp", first.realUrl)
+        assertEquals("/media/photos/350234/00001.webp", first.path)
         assertEquals(2, first.stripCount)
         assertEquals(350_234L, first.photoId)
+        assertEquals("00001.webp", first.fileName)
 
         val second = JmImageUrl.parse(pages[1].imageUrl) ?: error("missing second page")
+        assertEquals("/media/photos/350234/00002.gif", second.path)
+        assertEquals("00002.gif", second.fileName)
         assertTrue(second.isGif)
     }
 
@@ -84,12 +85,15 @@ class JmMapperTest {
                  "adddate":"1700000000","update_at":"1700000100"}
                 """.trimIndent(),
             ),
-            imageDomain = "cdn.example.com",
         )
         assertEquals("1497997", manga.id)
         assertEquals("某人", manga.author)
         assertEquals(listOf("同人", "汉化"), manga.tags)
         assertEquals(1_700_000_100_000L, manga.updatedAt)
+        val cover = JmImageUrl.parse(manga.coverUrl ?: error("missing cover")) ?: error("bad cover url")
+        assertEquals("/media/albums/1497997_3x4.jpg", cover.path)
+        assertEquals(0, cover.stripCount)
+        assertEquals(1497997L, cover.photoId)
     }
 
     @Test
@@ -118,7 +122,6 @@ class JmMapperTest {
     fun `single photo album labels its latest chapter`() {
         val manga = JmMapper.mangaFromAlbum(
             obj("""{"id":"302569","name":"单话作品","series":[],"total_photos":"199"}"""),
-            imageDomain = "cdn.example.com",
         )
         assertEquals("全一话", manga.latestChapter)
     }

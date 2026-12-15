@@ -93,18 +93,50 @@ internal object JmConstants {
     const val KEY_API_DOMAINS = "api_domains"
     const val KEY_IMAGE_DOMAINS = "image_domains"
     const val KEY_DISCOVERED_AT = "discovered_at"
+    const val KEY_API_HEALTH = "api_health"
+    const val KEY_IMAGE_HEALTH = "image_health"
+    const val KEY_API_PROBED_AT = "api_probed_at"
     const val DISCOVERY_TTL_MS = 24L * 60L * 60L * 1000L
-    const val MAX_DOMAIN_ATTEMPTS = 3
+    const val DISCOVERY_REQUEST_TIMEOUT_MS = 6_000L
 
-    /** How many image hosts one page download may try before giving up. */
-    const val MAX_IMAGE_ATTEMPTS = 4
+    // Request pacing: API metadata and image downloads no longer share a budget.
+    const val RATE_WINDOW_MS = 1_000L
+    const val API_PERMITS_PER_WINDOW = 2
+    const val API_CONCURRENT_REQUESTS = 3
+    const val IMAGE_PERMITS_PER_WINDOW = 8
+    const val IMAGE_CONCURRENT_REQUESTS = 4
 
-    /** Failures older than this window are ignored when ranking hosts. */
-    const val FAILURE_WINDOW_MS = 60L * 1000L
+    // API timeouts and bounded retry budget.
+    const val API_CONNECT_TIMEOUT_MS = 6_000L
+    const val API_READ_TIMEOUT_MS = 12_000L
+    const val API_WRITE_TIMEOUT_MS = 12_000L
+    const val API_CALL_TIMEOUT_MS = 15_000L
+    const val API_TOTAL_TIMEOUT_MS = 30_000L
+    const val API_MAX_ATTEMPTS = 3
 
-    /** Latency samples older than this are treated as unknown so hosts get re-measured. */
-    const val LATENCY_TTL_MS = 10L * 60L * 1000L
+    // `/setting` warm-up is best effort and must never block the first screen for long.
+    const val SETTING_TOTAL_TIMEOUT_MS = 4_000L
+    const val WARM_RETRY_COOLDOWN_MS = 5L * 60L * 1_000L
+
+    // Image download timeouts and bounded failover budget.
+    const val IMAGE_CONNECT_TIMEOUT_MS = 6_000L
+    const val IMAGE_READ_TIMEOUT_MS = 15_000L
+    const val IMAGE_WRITE_TIMEOUT_MS = 15_000L
+    const val IMAGE_CALL_TIMEOUT_MS = 20_000L
+    const val IMAGE_TOTAL_TIMEOUT_MS = 30_000L
+    const val IMAGE_MAX_ATTEMPTS = 3
+
+    // Host health: failures put a host into exponential cooldown (60s..10min).
+    const val FAILURE_COOLDOWN_BASE_MS = 60_000L
+    const val FAILURE_COOLDOWN_MAX_MS = 10L * 60L * 1_000L
+    const val RETRY_AFTER_MAX_MS = 5L * 60L * 1_000L
+    const val HEALTH_RETENTION_MS = 7L * 24L * 60L * 60L * 1_000L
 
     /** Weight of the newest latency sample in the exponential moving average. */
     const val LATENCY_EWMA_ALPHA = 0.3
+
+    // Lightweight background probe so a known-good-but-slow API host is not sticky forever.
+    const val API_PROBE_INTERVAL_MS = 6L * 60L * 60L * 1_000L
+    const val API_PROBE_TIMEOUT_MS = 3_000L
+    const val API_PROBE_CONCURRENCY = 4
 }
