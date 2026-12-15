@@ -99,7 +99,7 @@ class ExploreViewModel(
             .onEach { requested ->
                 if (requested) {
                     requestFocusSearch()
-                    savedStateHandle[Destinations.ARG_FOCUS_SEARCH] = false
+                    savedStateHandle.remove<Boolean>(Destinations.ARG_FOCUS_SEARCH)
                 }
             }
             .launchIn(viewModelScope)

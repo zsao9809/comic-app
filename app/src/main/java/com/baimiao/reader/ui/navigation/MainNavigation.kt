@@ -136,7 +136,7 @@ fun MainNavigation(
                     LaunchedEffect(focusSearch) {
                         if (focusSearch) {
                             vm.requestFocusSearch()
-                            entry.savedStateHandle[Destinations.ARG_FOCUS_SEARCH] = false
+                            entry.savedStateHandle.remove<Boolean>(Destinations.ARG_FOCUS_SEARCH)
                         }
                     }
                     ResponsiveTopLevel {

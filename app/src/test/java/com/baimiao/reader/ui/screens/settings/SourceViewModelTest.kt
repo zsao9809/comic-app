@@ -162,6 +162,10 @@ private class TestSource(
     override val websiteUrl: String = "",
     private val resetFailure: Exception? = null,
 ) : ComicSource by FakeComicSource() {
+    override val isOfficial: Boolean
+        get() = id == ComicSource.SOURCE_ID_DONGMAN || id == ComicSource.SOURCE_ID_MANGADEX
+    override val isAdultContent: Boolean
+        get() = id == ComicSource.SOURCE_ID_JMCOMIC
     override val supportsNetworkReset: Boolean = true
 
     var resetCalls: Int = 0
