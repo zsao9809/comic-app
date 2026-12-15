@@ -217,6 +217,22 @@ class MangaDexSourceTest {
         assertEquals(first, second)
     }
 
+    @Test
+    fun `clearTransientCache allows tags to be fetched again`() = runTest {
+        val body =
+            """{"result":"ok","response":"collection","data":[{"id":"tag-1","type":"tag","attributes":{"name":{"en":"Action"},"description":{},"group":"genre"}}]}"""
+        server.enqueue(jsonResponse(body))
+        server.enqueue(jsonResponse(body))
+
+        source.tags()
+        source.tags()
+        assertEquals(1, server.requestCount)
+
+        source.clearTransientCache()
+        source.tags()
+        assertEquals(2, server.requestCount)
+    }
+
     private fun jsonResponse(body: String): MockResponse = MockResponse()
         .setResponseCode(200)
         .setHeader("Content-Type", "application/json")

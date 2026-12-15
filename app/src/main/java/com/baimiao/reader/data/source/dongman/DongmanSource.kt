@@ -6,14 +6,16 @@ import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaListPage
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceEndpointKind
+import com.baimiao.reader.core.model.SourceEndpointProbe
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.source.ComicSource
+import com.baimiao.reader.data.source.awaitSourceText
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -48,6 +50,8 @@ class DongmanSource internal constructor(
             eldest: MutableMap.MutableEntry<String, CacheEntry<DongmanMangaPage>>?,
         ): Boolean = size > 4
     }
+
+    private val cacheEpoch = AtomicLong(0L)
 
     override suspend fun popular(limit: Int, offset: Int): MangaListPage = guarded {
         page(ranking(), offset, limit)
@@ -131,39 +135,98 @@ class DongmanSource internal constructor(
         if (sort == MangaSort.RELEVANCE && query.isBlank()) MangaSort.POPULAR else sort
 
     private suspend fun ranking(): List<Manga> {
-        fresh(rankingCache)?.let { return it }
+        val snapshot = synchronized(listCache) {
+            fresh(rankingCache) to cacheEpoch.get()
+        }
+        snapshot.first?.let { return it }
+        val epoch = snapshot.second
         val parsed = parser.parseCards(fetchText("$baseUrl/ranking"))
         if (parsed.isEmpty()) throw SourceException.Parse()
-        rankingCache = CacheEntry(parsed, clock())
+        cacheIfCurrent(epoch) { rankingCache = CacheEntry(parsed, clock()) }
         return parsed
     }
 
     private suspend fun latest(): List<Manga> {
-        fresh(latestCache)?.let { return it }
+        val snapshot = synchronized(listCache) {
+            fresh(latestCache) to cacheEpoch.get()
+        }
+        snapshot.first?.let { return it }
+        val epoch = snapshot.second
         val parsed = parser.parseCards(fetchText("$baseUrl/dailySchedule"))
         if (parsed.isEmpty()) throw SourceException.Parse()
-        latestCache = CacheEntry(parsed, clock())
+        cacheIfCurrent(epoch) { latestCache = CacheEntry(parsed, clock()) }
         return parsed
     }
 
     private suspend fun listPage(mangaId: String): DongmanMangaPage {
-        synchronized(listCache) { fresh(listCache[mangaId]) }?.let { return it }
+        val snapshot = synchronized(listCache) {
+            fresh(listCache[mangaId]) to cacheEpoch.get()
+        }
+        snapshot.first?.let { return it }
+        val epoch = snapshot.second
         val html = fetchText("$baseUrl/episodeList?titleNo=$mangaId")
         val parsed = parser.parseMangaPage(html, mangaId)
-        synchronized(listCache) { listCache[mangaId] = CacheEntry(parsed, clock()) }
+        cacheIfCurrent(epoch) { listCache[mangaId] = CacheEntry(parsed, clock()) }
         return parsed
     }
 
-    /** Drops all cached rankings and manga pages so the next request sees fresh data. */
-    fun clearTransientCache() {
-        rankingCache = null
-        latestCache = null
-        synchronized(listCache) { listCache.clear() }
+    private fun cacheIfCurrent(epoch: Long, write: () -> Unit) {
+        synchronized(listCache) {
+            if (cacheEpoch.get() == epoch) write()
+        }
     }
+
+    /** Drops all cached rankings and manga pages so the next request sees fresh data. */
+    override fun clearTransientCache() {
+        synchronized(listCache) {
+            cacheEpoch.incrementAndGet()
+            rankingCache = null
+            latestCache = null
+            listCache.clear()
+        }
+    }
+
+    override fun speedTestEndpoints(): List<SourceEndpointProbe> = listOf(
+        SourceEndpointProbe(
+            id = "dongman-ranking-api",
+            name = "榜单 API",
+            url = "$baseUrl/ranking",
+            kind = SourceEndpointKind.API,
+            headers = mapOf("Accept-Language" to "zh-CN"),
+        ),
+        SourceEndpointProbe(
+            id = "dongman-daily-api",
+            name = "日更 API",
+            url = "$baseUrl/dailySchedule",
+            kind = SourceEndpointKind.API,
+            headers = mapOf("Accept-Language" to "zh-CN"),
+        ),
+        SourceEndpointProbe(
+            id = "dongman-website",
+            name = "网站首页",
+            url = "https://www.dongmanmanhua.cn/",
+            kind = SourceEndpointKind.API,
+        ),
+        SourceEndpointProbe(
+            id = "dongman-cdn",
+            name = "图片 CDN · cdn.dongmanmanhua.cn",
+            url = "https://cdn.dongmanmanhua.cn/",
+            kind = SourceEndpointKind.IMAGE,
+        ),
+        SourceEndpointProbe(
+            id = "dongman-cdn-sns",
+            name = "图片 CDN · cdn-sns.dongmanmanhua.cn",
+            url = "https://cdn-sns.dongmanmanhua.cn/",
+            kind = SourceEndpointKind.IMAGE,
+        ),
+    )
 
     /** Drops the cached detail/chapter page for one title. */
     fun clearMangaCache(mangaId: String) {
-        synchronized(listCache) { listCache.remove(mangaId) }
+        synchronized(listCache) {
+            cacheEpoch.incrementAndGet()
+            listCache.remove(mangaId)
+        }
     }
 
     private fun <T> fresh(entry: CacheEntry<T>?): T? {
@@ -192,7 +255,7 @@ class DongmanSource internal constructor(
         return fetch(url, body)
     }
 
-    private suspend fun fetch(url: String, form: FormBody?): String = withContext(Dispatchers.IO) {
+    private suspend fun fetch(url: String, form: FormBody?): String {
         val request = Request.Builder()
             .url(url)
             .header("Accept-Language", "zh-CN,zh;q=0.9")
@@ -200,19 +263,7 @@ class DongmanSource internal constructor(
                 if (form != null) post(form)
             }
             .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                when (response.code) {
-                    404 -> throw SourceException.NotFound()
-                    429 -> throw SourceException.RateLimited(
-                        response.header("Retry-After")?.toLongOrNull(),
-                    )
-                    else -> throw SourceException.Http(response.code)
-                }
-            }
-            response.body?.string()?.takeIf { it.isNotBlank() }
-                ?: throw SourceException.Parse()
-        }
+        return client.awaitSourceText(request)
     }
 
     private suspend fun <T> guarded(block: suspend () -> T): T {

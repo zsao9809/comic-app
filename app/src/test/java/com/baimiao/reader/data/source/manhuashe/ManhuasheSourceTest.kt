@@ -2,10 +2,20 @@ package com.baimiao.reader.data.source.manhuashe
 
 import com.baimiao.reader.core.model.SearchFilters
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,6 +82,98 @@ class ManhuasheSourceTest {
         )
     }
 
+    @Test
+    fun `clearTransientCache clears detail page and tag caches`() = runTest {
+        server.enqueue(htmlResponse(DETAIL_HTML))
+        server.enqueue(htmlResponse(DETAIL_HTML))
+        server.enqueue(htmlResponse(TAGS_HTML))
+        server.enqueue(htmlResponse(TAGS_HTML))
+
+        source.manga("42")
+        source.manga("42")
+        assertEquals(1, server.requestCount)
+
+        source.clearTransientCache()
+        source.manga("42")
+        assertEquals(2, server.requestCount)
+
+        val firstTags = source.tags()
+        assertEquals(firstTags, source.tags())
+        assertEquals(3, server.requestCount)
+
+        source.clearTransientCache()
+        assertEquals(firstTags, source.tags())
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test
+    fun `clearTransientCache prevents stale in-flight detail from being cached`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val requests = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (requests.incrementAndGet() == 1) {
+                    started.complete(Unit)
+                    htmlResponse(DETAIL_HTML).setBodyDelay(500, TimeUnit.MILLISECONDS)
+                } else {
+                    htmlResponse(DETAIL_HTML)
+                }
+        }
+
+        val first = async(Dispatchers.Default) { source.manga("42") }
+        withTimeout(5_000L) { started.await() }
+        source.clearTransientCache()
+        assertEquals("星海", first.await().title)
+
+        source.manga("42")
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `clearTransientCache prevents stale in-flight tags from being cached`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val requests = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (requests.incrementAndGet() == 1) {
+                    started.complete(Unit)
+                    htmlResponse(TAGS_HTML).setBodyDelay(500, TimeUnit.MILLISECONDS)
+                } else {
+                    htmlResponse(TAGS_HTML)
+                }
+        }
+
+        val first = async(Dispatchers.Default) { source.tags() }
+        withTimeout(5_000L) { started.await() }
+        source.clearTransientCache()
+        assertEquals(2, first.await().size)
+
+        source.tags()
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `cancelling in-flight request is prompt`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                started.complete(Unit)
+                return htmlResponse(CARDS_HTML).setBodyDelay(2, TimeUnit.SECONDS)
+            }
+        }
+        val job = async(Dispatchers.Default) {
+            source.search(SearchFilters(query = "半夜"), limit = 20, offset = 0)
+        }
+        withTimeout(5_000L) { started.await() }
+        delay(100L)
+
+        val cancelStartedAt = System.nanoTime()
+        job.cancelAndJoin()
+        val elapsedMs = (System.nanoTime() - cancelStartedAt) / 1_000_000L
+
+        assertTrue("cancellation should be prompt, took ${elapsedMs}ms", elapsedMs < 1_000L)
+    }
+
     private fun htmlResponse(body: String): MockResponse = MockResponse()
         .setResponseCode(200)
         .setHeader("Content-Type", "text/html; charset=utf-8")
@@ -100,6 +202,13 @@ class ManhuasheSourceTest {
             <div class="comic-content">
               <img src="https://manhua.5um.net/a/1.webp" class="comic-image">
               <img data-src="https://manhua.5um.net/a/2.webp" class="comic-image">
+            </div>
+        """.trimIndent()
+
+        val TAGS_HTML = """
+            <div>
+              <a href="/category/tags/1">奇幻</a>
+              <a href="/category/tags/2">冒险</a>
             </div>
         """.trimIndent()
     }

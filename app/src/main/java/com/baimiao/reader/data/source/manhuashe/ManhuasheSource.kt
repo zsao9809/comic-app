@@ -6,15 +6,17 @@ import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaListPage
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceEndpointKind
+import com.baimiao.reader.core.model.SourceEndpointProbe
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.source.ComicSource
+import com.baimiao.reader.data.source.awaitSourceText
 import java.io.IOException
 import java.net.SocketTimeoutException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -40,6 +42,9 @@ class ManhuasheSource internal constructor(
 
     @Volatile
     private var tagsCache: List<SourceTag>? = null
+
+    private val cacheLock = Any()
+    private val cacheEpoch = AtomicLong(0L)
 
     override suspend fun popular(limit: Int, offset: Int): MangaListPage = guarded {
         val (items, hasMore) = collect(offset, limit, CATEGORY_PAGE_SIZE) { page ->
@@ -104,18 +109,85 @@ class ManhuasheSource internal constructor(
     }
 
     override suspend fun tags(): List<SourceTag> = guarded {
-        tagsCache?.let { return@guarded it }
+        val snapshot = synchronized(cacheLock) {
+            tagsCache to cacheEpoch.get()
+        }
+        snapshot.first?.let { return@guarded it }
+        val epoch = snapshot.second
         val tags = parser.parseTags(fetchText(categoryUrl(page = 1, tagId = null)))
-        tagsCache = tags
+        synchronized(cacheLock) {
+            if (cacheEpoch.get() == epoch) tagsCache = tags
+        }
         tags
     }
 
     override fun sortFor(query: String, sort: MangaSort): MangaSort = sort
 
+    override fun clearTransientCache() {
+        synchronized(cacheLock) {
+            cacheEpoch.incrementAndGet()
+            pageCache.clear()
+            detailCache.clear()
+            tagsCache = null
+        }
+    }
+
+    override fun speedTestEndpoints(): List<SourceEndpointProbe> {
+        val headers = mapOf(
+            "Referer" to "$baseUrl/",
+            "Accept-Language" to "zh-CN,zh;q=0.9",
+        )
+        return listOf(
+            SourceEndpointProbe(
+                id = "manhuashe-category-api",
+                name = "分类列表 API",
+                url = "$baseUrl/category/",
+                kind = SourceEndpointKind.API,
+                headers = headers,
+            ),
+            SourceEndpointProbe(
+                id = "manhuashe-new-api",
+                name = "新作 API",
+                url = "$baseUrl/custom/new",
+                kind = SourceEndpointKind.API,
+                headers = headers,
+            ),
+            SourceEndpointProbe(
+                id = "manhuashe-website",
+                name = "网站首页",
+                url = "$baseUrl/",
+                kind = SourceEndpointKind.API,
+                headers = headers,
+            ),
+            SourceEndpointProbe(
+                id = "manhuashe-cdn-comic",
+                name = "图片 CDN · comic.5um.net",
+                url = "https://comic.5um.net/",
+                kind = SourceEndpointKind.IMAGE,
+                headers = mapOf("Referer" to "$baseUrl/"),
+                note = "图片 CDN",
+            ),
+            SourceEndpointProbe(
+                id = "manhuashe-cdn-manhua",
+                name = "图片 CDN · manhua.5um.net",
+                url = "https://manhua.5um.net/",
+                kind = SourceEndpointKind.IMAGE,
+                headers = mapOf("Referer" to "$baseUrl/"),
+                note = "图片 CDN",
+            ),
+        )
+    }
+
     private suspend fun detail(mangaId: String): ManhuasheMangaPage {
-        synchronized(detailCache) { detailCache[mangaId] }?.let { return it }
+        val snapshot = synchronized(cacheLock) {
+            detailCache[mangaId] to cacheEpoch.get()
+        }
+        snapshot.first?.let { return it }
+        val epoch = snapshot.second
         val parsed = parser.parseMangaPage(fetchText("$baseUrl/comic_$mangaId.html"), mangaId)
-        synchronized(detailCache) { detailCache[mangaId] = parsed }
+        synchronized(cacheLock) {
+            if (cacheEpoch.get() == epoch) detailCache[mangaId] = parsed
+        }
         return parsed
     }
 
@@ -159,28 +231,20 @@ class ManhuasheSource internal constructor(
     }
 
     private suspend fun fetchText(url: String): String {
-        synchronized(pageCache) { pageCache[url] }?.let { return it }
+        val snapshot = synchronized(cacheLock) {
+            pageCache[url] to cacheEpoch.get()
+        }
+        snapshot.first?.let { return it }
+        val epoch = snapshot.second
         val request = Request.Builder()
             .url(url)
             .header("Referer", "$baseUrl/")
             .header("Accept-Language", "zh-CN,zh;q=0.9")
             .build()
-        val html = withContext(Dispatchers.IO) {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    when (response.code) {
-                        404 -> throw SourceException.NotFound()
-                        429 -> throw SourceException.RateLimited(
-                            response.header("Retry-After")?.toLongOrNull(),
-                        )
-                        else -> throw SourceException.Http(response.code)
-                    }
-                }
-                response.body?.string()?.takeIf { it.isNotBlank() }
-                    ?: throw SourceException.Parse()
-            }
+        val html = client.awaitSourceText(request)
+        synchronized(cacheLock) {
+            if (cacheEpoch.get() == epoch) pageCache[url] = html
         }
-        synchronized(pageCache) { pageCache[url] = html }
         return html
     }
 

@@ -5,10 +5,19 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,6 +78,42 @@ class CopyMangaSourceTest {
             pages.map { it.imageUrl },
         )
         assertTrue(pages.first().index == 0)
+    }
+
+    @Test
+    fun `clearTransientCache drops cached detail`() = runTest {
+        server.enqueue(jsonResponse(DETAIL_JSON))
+        server.enqueue(jsonResponse(DETAIL_JSON))
+
+        assertEquals("海贼王", source.manga("haizeiwang").title)
+        assertEquals("海贼王", source.manga("haizeiwang").title)
+        assertEquals(1, server.requestCount)
+
+        source.clearTransientCache()
+        assertEquals("海贼王", source.manga("haizeiwang").title)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `cancelling in-flight request is prompt`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                started.complete(Unit)
+                return jsonResponse(SEARCH_JSON).setBodyDelay(2, TimeUnit.SECONDS)
+            }
+        }
+        val job = async(Dispatchers.Default) {
+            source.search(SearchFilters(query = "海贼"), limit = 30, offset = 0)
+        }
+        withTimeout(5_000L) { started.await() }
+        delay(100L)
+
+        val cancelStartedAt = System.nanoTime()
+        job.cancelAndJoin()
+        val elapsedMs = (System.nanoTime() - cancelStartedAt) / 1_000_000L
+
+        assertTrue("cancellation should be prompt, took ${elapsedMs}ms", elapsedMs < 1_000L)
     }
 
     private fun jsonResponse(body: String): MockResponse = MockResponse()

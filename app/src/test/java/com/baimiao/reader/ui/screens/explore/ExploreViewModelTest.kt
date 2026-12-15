@@ -494,12 +494,12 @@ class ExploreViewModelTest {
     }
 
     @Test
-    fun `search history is shown in discover mode only with a blank query and entries`() {
-        assertTrue(shouldShowSearchHistory(hasSearched = false, query = "", searchHistory = listOf("山月")))
-        assertTrue(shouldShowSearchHistory(hasSearched = false, query = "  ", searchHistory = listOf("山月")))
-        assertFalse(shouldShowSearchHistory(hasSearched = false, query = "山", searchHistory = listOf("山月")))
-        assertFalse(shouldShowSearchHistory(hasSearched = true, query = "", searchHistory = listOf("山月")))
-        assertFalse(shouldShowSearchHistory(hasSearched = false, query = "", searchHistory = emptyList()))
+    fun `search history is shown only while the search field is focused and entries exist`() {
+        assertTrue(shouldShowSearchHistory(isFocused = true, searchHistory = listOf("山月")))
+        assertFalse(shouldShowSearchHistory(isFocused = false, searchHistory = listOf("山月")))
+        assertTrue(shouldShowSearchHistory(isFocused = true, searchHistory = listOf("山月", "夜航")))
+        assertFalse(shouldShowSearchHistory(isFocused = true, searchHistory = emptyList()))
+        assertFalse(shouldShowSearchHistory(isFocused = false, searchHistory = emptyList()))
     }
 
     @Test

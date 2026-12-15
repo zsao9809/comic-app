@@ -6,18 +6,20 @@ import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaListPage
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceEndpointKind
+import com.baimiao.reader.core.model.SourceEndpointProbe
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.source.ComicSource
+import com.baimiao.reader.data.source.awaitSourceText
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -38,6 +40,7 @@ class ZaimanhuaSource internal constructor(
             size > 4
     }
     private val detailMutex = Mutex()
+    private val cacheEpoch = AtomicLong(0L)
 
     override suspend fun popular(limit: Int, offset: Int): MangaListPage = guarded {
         listPage(limit, offset, sortType = 2)
@@ -110,12 +113,56 @@ class ZaimanhuaSource internal constructor(
     private fun filterUrl(page: Int, sortType: Int): String =
         "$baseUrl/comic/filter/list?status=0&theme=0&zone=0&cate=0&sortType=$sortType&page=$page&size=$PAGE_SIZE"
 
+    override fun clearTransientCache() {
+        synchronized(detailCache) {
+            cacheEpoch.incrementAndGet()
+            detailCache.clear()
+        }
+    }
+
+    override fun speedTestEndpoints(): List<SourceEndpointProbe> = listOf(
+        SourceEndpointProbe(
+            id = "zaimanhua-filter-api",
+            name = "分类列表 API",
+            url = "$baseUrl/comic/filter/list?status=0&theme=0&zone=0&cate=0&sortType=1&page=1&size=20",
+            kind = SourceEndpointKind.API,
+            headers = mapOf(
+                "Accept" to "application/json",
+                "Accept-Language" to "zh-CN,zh;q=0.9",
+            ),
+        ),
+        SourceEndpointProbe(
+            id = "zaimanhua-website",
+            name = "网站首页",
+            url = "https://www.zaimanhua.com/",
+            kind = SourceEndpointKind.API,
+        ),
+        SourceEndpointProbe(
+            id = "zaimanhua-images",
+            name = "图片 CDN · images.zaimanhua.com",
+            url = "https://images.zaimanhua.com/",
+            kind = SourceEndpointKind.IMAGE,
+        ),
+        SourceEndpointProbe(
+            id = "zaimanhua-i",
+            name = "图片 CDN · i.zaimanhua.com",
+            url = "https://i.zaimanhua.com/",
+            kind = SourceEndpointKind.IMAGE,
+        ),
+    )
+
     private suspend fun detail(mangaId: String): ZaimanhuaMangaPage {
         synchronized(detailCache) { detailCache[mangaId] }?.let { return it }
         return detailMutex.withLock {
-            synchronized(detailCache) { detailCache[mangaId] }?.let { return@withLock it }
+            val snapshot = synchronized(detailCache) {
+                detailCache[mangaId] to cacheEpoch.get()
+            }
+            snapshot.first?.let { return@withLock it }
+            val epoch = snapshot.second
             val parsed = fetchDetail(mangaId)
-            synchronized(detailCache) { detailCache[mangaId] = parsed }
+            synchronized(detailCache) {
+                if (cacheEpoch.get() == epoch) detailCache[mangaId] = parsed
+            }
             parsed
         }
     }
@@ -140,25 +187,13 @@ class ZaimanhuaSource internal constructor(
         throw last ?: SourceException.Parse()
     }
 
-    private suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) {
+    private suspend fun fetchText(url: String): String {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("Accept-Language", "zh-CN,zh;q=0.9")
             .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                when (response.code) {
-                    404 -> throw SourceException.NotFound()
-                    429 -> throw SourceException.RateLimited(
-                        response.header("Retry-After")?.toLongOrNull(),
-                    )
-                    else -> throw SourceException.Http(response.code)
-                }
-            }
-            response.body?.string()?.takeIf { it.isNotBlank() }
-                ?: throw SourceException.Parse()
-        }
+        return client.awaitSourceText(request)
     }
 
     private suspend fun <T> guarded(block: suspend () -> T): T {

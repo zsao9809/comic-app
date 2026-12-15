@@ -57,6 +57,8 @@ import com.baimiao.reader.ui.screens.settings.PrivacyScreen
 import com.baimiao.reader.ui.screens.settings.ReaderSettingsScreen
 import com.baimiao.reader.ui.screens.settings.SettingsScreen
 import com.baimiao.reader.ui.screens.settings.SettingsViewModel
+import com.baimiao.reader.ui.screens.settings.SourceSpeedTestScreen
+import com.baimiao.reader.ui.screens.settings.SourceSpeedTestViewModel
 import com.baimiao.reader.ui.screens.settings.SourceViewModel
 import com.baimiao.reader.ui.screens.settings.SourceInfoScreen
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
@@ -300,6 +302,23 @@ fun MainNavigation(
                         SourceInfoScreen(
                             viewModel = vm,
                             onBack = { navController.popBackStack() },
+                            onSpeedTest = { sourceId ->
+                                navController.navigate(Destinations.sourceSpeedTest(sourceId))
+                            },
+                        )
+                    }
+                }
+                composable(
+                    route = Destinations.SOURCE_SPEED_TEST,
+                    arguments = listOf(
+                        navArgument(Destinations.ARG_SOURCE_ID) { type = NavType.StringType },
+                    ),
+                ) {
+                    val vm: SourceSpeedTestViewModel = viewModel(factory = viewModelFactory)
+                    ResponsivePage {
+                        SourceSpeedTestScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                 }
@@ -333,6 +352,7 @@ private val savedStateRoutes = listOf(
     Destinations.SETTINGS,
     Destinations.READER_SETTINGS,
     Destinations.SOURCE_INFO,
+    Destinations.SOURCE_SPEED_TEST,
     Destinations.ABOUT,
     Destinations.PRIVACY,
 )

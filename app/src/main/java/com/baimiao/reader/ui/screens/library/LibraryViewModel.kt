@@ -10,8 +10,11 @@ import com.baimiao.reader.data.repository.LibraryRepository
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,8 +24,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 internal const val UPDATE_CHECK_CONCURRENCY = 3
+private const val MIN_REFRESH_VISIBLE_MS = 350L
 
 enum class LibraryFilter(val label: String) {
     ALL("全部"),
@@ -58,6 +63,7 @@ class LibraryViewModel(
 
     private var refreshJob: Job? = null
     private var refreshGeneration = 0
+    private var refreshStartedAtNanos = 0L
     private var cancelRequested = false
 
     init {
@@ -91,6 +97,8 @@ class LibraryViewModel(
         val snapshot = _state.value.allItems
         val generation = ++refreshGeneration
         cancelRequested = false
+        catalogRepository.availableSources.forEach { it.clearTransientCache() }
+        refreshStartedAtNanos = System.nanoTime()
         _state.update {
             it.copy(
                 isRefreshing = true,
@@ -101,11 +109,11 @@ class LibraryViewModel(
             )
         }
         refreshJob = viewModelScope.launch {
-            val completed = AtomicInteger(0)
-            val updated = AtomicInteger(0)
-            val failed = AtomicInteger(0)
-            val firstFailure = AtomicReference<SourceException?>(null)
             try {
+                val completed = AtomicInteger(0)
+                val updated = AtomicInteger(0)
+                val failed = AtomicInteger(0)
+                val firstFailure = AtomicReference<SourceException?>(null)
                 coroutineScope {
                     val semaphore = Semaphore(UPDATE_CHECK_CONCURRENCY)
                     snapshot.forEach { item ->
@@ -140,7 +148,6 @@ class LibraryViewModel(
                 val failedTitles = failed.get()
                 _state.update {
                     it.copy(
-                        isRefreshing = false,
                         refreshCompleted = snapshot.size,
                         error = if (failedTitles == snapshot.size && snapshot.isNotEmpty()) {
                             firstFailure.get()
@@ -165,6 +172,30 @@ class LibraryViewModel(
                     }
                 }
                 throw cancelled
+            } catch (error: Exception) {
+                if (generation == refreshGeneration) {
+                    _state.update {
+                        it.copy(
+                            error = error.asSourceException(),
+                            notice = "检查更新失败，请稍后重试",
+                        )
+                    }
+                }
+            } finally {
+                if (generation == refreshGeneration && _state.value.isRefreshing) {
+                    val elapsedMs = (System.nanoTime() - refreshStartedAtNanos) / 1_000_000L
+                    val remainingMs = MIN_REFRESH_VISIBLE_MS - elapsedMs
+                    if (remainingMs > 0) {
+                        withContext(NonCancellable + Dispatchers.Default) {
+                            delay(remainingMs)
+                        }
+                    }
+                }
+                if (generation == refreshGeneration) {
+                    _state.update {
+                        if (it.isRefreshing) it.copy(isRefreshing = false) else it
+                    }
+                }
             }
         }
     }

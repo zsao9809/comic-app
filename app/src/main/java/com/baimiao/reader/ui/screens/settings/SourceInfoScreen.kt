@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +60,7 @@ import com.baimiao.reader.ui.theme.BaimiaoTheme
 fun SourceInfoScreen(
     viewModel: SourceViewModel,
     onBack: () -> Unit,
+    onSpeedTest: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
@@ -80,7 +83,8 @@ fun SourceInfoScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(BaimiaoTheme.colors.paper),
+            .background(BaimiaoTheme.colors.paper)
+            .testTag("source_info_screen"),
     ) {
         BaimiaoPageFrame {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -118,6 +122,7 @@ fun SourceInfoScreen(
                                 selected = source.id == state.activeSourceId,
                                 adultConfirmed = true,
                                 onSelect = { viewModel.selectSource(source.id) },
+                                onSpeedTest = { onSpeedTest(source.id) },
                                 onOpenWebsite = source.websiteUrl
                                     .takeIf { it.isNotBlank() }
                                     ?.let { url ->
@@ -150,6 +155,7 @@ fun SourceInfoScreen(
                                 selected = source.id == state.activeSourceId,
                                 adultConfirmed = adultConfirmed,
                                 onSelect = { viewModel.selectSource(source.id) },
+                                onSpeedTest = { onSpeedTest(source.id) },
                                 onOpenWebsite = if (
                                     adultConfirmed && source.websiteUrl.isNotBlank()
                                 ) {
@@ -271,6 +277,7 @@ private fun SourceCard(
     selected: Boolean,
     adultConfirmed: Boolean,
     onSelect: () -> Unit,
+    onSpeedTest: () -> Unit,
     onOpenWebsite: (() -> Unit)?,
     onResetNetwork: (() -> Unit)?,
 ) {
@@ -379,6 +386,20 @@ private fun SourceCard(
                 },
             )
         }
+        Spacer(Modifier.height(4.dp))
+        BaimiaoInlineAction(
+            text = "测速「${source.name}」",
+            onClick = onSpeedTest,
+            modifier = Modifier.testTag("source_speed_test_${source.id}"),
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Speed,
+                    contentDescription = null,
+                    tint = BaimiaoTheme.colors.indigo,
+                    modifier = Modifier.size(14.dp),
+                )
+            },
+        )
         if (onResetNetwork != null) {
             Spacer(Modifier.height(2.dp))
             BaimiaoInlineAction(

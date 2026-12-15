@@ -139,12 +139,6 @@ internal fun profileVersionLabel(versionName: String): String =
 @Composable
 private fun StatsStrip(stats: ReadingStats) {
     Column {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(0.6.dp)
-                .background(BaimiaoTheme.colors.rule),
-        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()

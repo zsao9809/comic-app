@@ -16,6 +16,7 @@ import com.baimiao.reader.ui.screens.library.LibraryViewModel
 import com.baimiao.reader.ui.screens.profile.ProfileViewModel
 import com.baimiao.reader.ui.screens.reader.ReaderViewModel
 import com.baimiao.reader.ui.screens.settings.SettingsViewModel
+import com.baimiao.reader.ui.screens.settings.SourceSpeedTestViewModel
 import com.baimiao.reader.ui.screens.settings.SourceViewModel
 
 class BaimiaoViewModelFactory(
@@ -93,6 +94,12 @@ class BaimiaoViewModelFactory(
             modelClass.isAssignableFrom(SourceViewModel::class.java) -> SourceViewModel(
                 registry = container.sourceRegistry,
                 settingsRepository = container.settingsRepository,
+            )
+            modelClass.isAssignableFrom(SourceSpeedTestViewModel::class.java) -> SourceSpeedTestViewModel(
+                savedStateHandle = savedStateHandle,
+                registry = container.sourceRegistry,
+                settingsRepository = container.settingsRepository,
+                prober = container.sourceSpeedTester,
             )
             modelClass.isAssignableFrom(HistoryViewModel::class.java) -> HistoryViewModel(
                 readingRepository = container.readingRepository,

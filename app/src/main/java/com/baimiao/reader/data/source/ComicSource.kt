@@ -6,6 +6,7 @@ import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaListPage
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceEndpointProbe
 import com.baimiao.reader.core.model.SourceTag
 
 /**
@@ -161,6 +162,17 @@ interface ComicSource {
 
     /** Clears transient network state (cached hosts, health counters). No-op by default. */
     suspend fun resetNetworkState() {}
+
+    /** Clears transient in-memory caches (rankings, details, tags). No-op by default. */
+    fun clearTransientCache() {}
+
+    /**
+     * Known network endpoints used by this source for the "源站测速" screen.
+     *
+     * Defaults to an empty list for local sources that do not depend on remote hosts. Implementations
+     * must not perform network calls or mutate caches while building this list.
+     */
+    fun speedTestEndpoints(): List<SourceEndpointProbe> = emptyList()
 
     suspend fun popular(limit: Int, offset: Int): MangaListPage
 

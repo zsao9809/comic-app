@@ -110,7 +110,6 @@ import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.ExpandableTitleText
 import com.baimiao.reader.ui.components.MangaCover
-import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.OfflineBanner
 import com.baimiao.reader.ui.LocalIsOnline
@@ -480,21 +479,26 @@ private fun DetailTopBar(
                 tint = iconColor,
                 background = buttonBackground,
                 onClick = onBack,
+                modifier = Modifier.testTag("details_back"),
             )
-            AnimatedVisibility(
-                visible = title != null,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.weight(1f),
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
             ) {
-                Text(
-                    text = title.orEmpty(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = BaimiaoTheme.colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+                AnimatedVisibility(
+                    visible = title != null,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Text(
+                        text = title.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BaimiaoTheme.colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (showDownload && supportsDownload) {
                 DetailIconButton(
@@ -503,6 +507,7 @@ private fun DetailTopBar(
                     tint = iconColor,
                     background = buttonBackground,
                     onClick = onDownloads,
+                    modifier = Modifier.testTag("details_downloads"),
                 )
                 Spacer(Modifier.width(4.dp))
             }
@@ -525,9 +530,10 @@ private fun DetailIconButton(
     tint: Color,
     background: Color,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
             .size(48.dp)
             .clip(CircleShape)
@@ -833,7 +839,6 @@ private fun DescriptionSection(
             }
             Spacer(Modifier.height(10.dp))
         }
-        Hairline()
     }
 }
 
@@ -843,38 +848,33 @@ private fun ChapterHeader(state: DetailsUiState) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = BaimiaoSpacing.page)
-            .padding(top = 22.dp, bottom = 8.dp),
+            .padding(top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "章节",
-                style = MaterialTheme.typography.headlineSmall,
-                color = BaimiaoTheme.colors.ink,
-                modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = when {
-                    state.chaptersError != null && state.chapters.isEmpty() -> "章节加载失败"
-                    state.chaptersLoading -> "正在加载章节"
-                    state.chaptersCount == 0 -> "暂无可读章节"
-                    state.readCount > 0 -> "已读 ${state.readCount} / ${state.chaptersCount} 话"
-                    state.hasMoreChapters -> "已加载 ${state.chaptersCount} 话"
-                    else -> "${state.chaptersCount} 话"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = BaimiaoTheme.colors.inkMuted,
-            )
-        }
+        Text(
+            text = "章节",
+            style = MaterialTheme.typography.headlineSmall,
+            color = BaimiaoTheme.colors.ink,
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = when {
+                state.chaptersError != null && state.chapters.isEmpty() -> "章节加载失败"
+                state.chaptersLoading -> "正在加载章节"
+                state.chaptersCount == 0 -> "暂无可读章节"
+                state.readCount > 0 -> "已读 ${state.readCount} / ${state.chaptersCount} 话"
+                state.hasMoreChapters -> "已加载 ${state.chaptersCount} 话"
+                else -> "${state.chaptersCount} 话"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = BaimiaoTheme.colors.inkMuted,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = BaimiaoSpacing.page)
-            .height(0.6.dp)
-            .background(BaimiaoTheme.colors.rule),
-    )
 }
 
 @Composable

@@ -6,15 +6,17 @@ import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaListPage
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceEndpointKind
+import com.baimiao.reader.core.model.SourceEndpointProbe
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.source.ComicSource
+import com.baimiao.reader.data.source.awaitSourceText
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -35,6 +37,8 @@ class CopyMangaSource internal constructor(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CopyMangaDetailPage>?): Boolean =
             size > 4
     }
+
+    private val cacheEpoch = AtomicLong(0L)
 
     override suspend fun popular(limit: Int, offset: Int): MangaListPage = guarded {
         listPage(limit, offset, ordering = "-popular")
@@ -95,7 +99,13 @@ class CopyMangaSource internal constructor(
         val mangaId = chapterId.substring(0, separator)
         val uuid = chapterId.substring(separator + 1)
 
-        val webPages = runCatching { webPages(mangaId, uuid) }.getOrNull()
+        val webPages = try {
+            webPages(mangaId, uuid)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
         if (!webPages.isNullOrEmpty()) return@guarded webPages
 
         val body = fetchText("$apiBaseUrl/comic/$mangaId/chapter2/$uuid?platform=1", api = true)
@@ -124,13 +134,55 @@ class CopyMangaSource internal constructor(
     }
 
     private suspend fun detail(mangaId: String): CopyMangaDetailPage {
-        synchronized(detailCache) { detailCache[mangaId] }?.let { return it }
+        val snapshot = synchronized(detailCache) {
+            detailCache[mangaId] to cacheEpoch.get()
+        }
+        snapshot.first?.let { return it }
+        val epoch = snapshot.second
         val parsed = parser.parseDetail(
             fetchText("$apiBaseUrl/comic2/$mangaId?platform=1", api = true),
         )
-        synchronized(detailCache) { detailCache[mangaId] = parsed }
+        synchronized(detailCache) {
+            if (cacheEpoch.get() == epoch) detailCache[mangaId] = parsed
+        }
         return parsed
     }
+
+    override fun clearTransientCache() {
+        synchronized(detailCache) {
+            cacheEpoch.incrementAndGet()
+            detailCache.clear()
+        }
+    }
+
+    override fun speedTestEndpoints(): List<SourceEndpointProbe> = listOf(
+        SourceEndpointProbe(
+            id = "copymanga-comics-api",
+            name = "作品列表 API",
+            url = "$apiBaseUrl/comics?ordering=-datetime_updated&limit=1&offset=0",
+            kind = SourceEndpointKind.API,
+            headers = mapOf(
+                "Accept" to "application/json",
+                "Accept-Language" to "zh-CN,zh;q=0.9",
+                "platform" to "1",
+                "version" to WEB_VERSION,
+            ),
+        ),
+        SourceEndpointProbe(
+            id = "copymanga-website",
+            name = "网站首页",
+            url = "$webBaseUrl/",
+            kind = SourceEndpointKind.API,
+            headers = mapOf("Accept" to "text/html,application/xhtml+xml"),
+        ),
+        SourceEndpointProbe(
+            id = "copymanga-cover-cdn",
+            name = "图片 CDN",
+            url = "https://sh.mangafunb.fun/",
+            kind = SourceEndpointKind.IMAGE,
+            note = "封面域名可能动态调整，以接口返回为准",
+        ),
+    )
 
     private suspend fun fetchChapters(
         mangaId: String,
@@ -164,40 +216,27 @@ class CopyMangaSource internal constructor(
         return parser.parseWebPages(key, contentKey)
     }
 
-    private suspend fun fetchText(url: String, api: Boolean, desktop: Boolean = false): String =
-        withContext(Dispatchers.IO) {
-            val request = Request.Builder()
-                .url(url)
-                .header("Accept", if (api) "application/json" else "text/html,application/xhtml+xml")
-                .header("Accept-Language", "zh-CN,zh;q=0.9")
-                .apply {
-                    if (api) {
-                        header("platform", "1")
-                        header("version", WEB_VERSION)
-                    }
-                    if (desktop) {
-                        header(
-                            "User-Agent",
-                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                        )
-                    }
+    private suspend fun fetchText(url: String, api: Boolean, desktop: Boolean = false): String {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", if (api) "application/json" else "text/html,application/xhtml+xml")
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
+            .apply {
+                if (api) {
+                    header("platform", "1")
+                    header("version", WEB_VERSION)
                 }
-                .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    when (response.code) {
-                        404 -> throw SourceException.NotFound()
-                        429 -> throw SourceException.RateLimited(
-                            response.header("Retry-After")?.toLongOrNull(),
-                        )
-                        else -> throw SourceException.Http(response.code)
-                    }
+                if (desktop) {
+                    header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    )
                 }
-                response.body?.string()?.takeIf { it.isNotBlank() }
-                    ?: throw SourceException.Parse()
             }
-        }
+            .build()
+        return client.awaitSourceText(request)
+    }
 
     private suspend fun <T> guarded(block: suspend () -> T): T {
         try {

@@ -12,11 +12,13 @@ import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
-import com.baimiao.reader.data.source.dongman.DongmanSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,9 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val MIN_REFRESH_VISIBLE_MS = 350L
 
 data class HomeUiState(
     val isLoading: Boolean = true,
@@ -100,10 +105,9 @@ class HomeViewModel(
     private fun load(manual: Boolean, requestedSourceId: String? = null) {
         val generation = ++loadGeneration
         loadJob?.cancel()
+        val refreshStartedAtNanos = if (manual) System.nanoTime() else 0L
         if (manual) {
-            catalogRepository.availableSources
-                .filterIsInstance<DongmanSource>()
-                .forEach { it.clearTransientCache() }
+            catalogRepository.availableSources.forEach { it.clearTransientCache() }
             _state.update { it.copy(isRefreshing = true, error = null) }
         }
         loadJob = viewModelScope.launch {
@@ -155,11 +159,22 @@ class HomeViewModel(
                 }
             } finally {
                 if (generation == loadGeneration) {
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isRefreshing = false,
-                        )
+                    if (manual && _state.value.isRefreshing) {
+                        val elapsedMs = (System.nanoTime() - refreshStartedAtNanos) / 1_000_000L
+                        val remainingMs = MIN_REFRESH_VISIBLE_MS - elapsedMs
+                        if (remainingMs > 0) {
+                            withContext(NonCancellable + Dispatchers.Default) {
+                                delay(remainingMs)
+                            }
+                        }
+                    }
+                    if (generation == loadGeneration) {
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                            )
+                        }
                     }
                 }
             }
@@ -207,7 +222,6 @@ class HomeViewModel(
         _state.update { current ->
             current.copy(
                 isLoading = if (fromLoad) false else current.isLoading,
-                isRefreshing = if (fromLoad) false else current.isRefreshing,
                 sections = sections,
                 featured = featured,
                 canShuffleRecommendations = candidates.size > 1,

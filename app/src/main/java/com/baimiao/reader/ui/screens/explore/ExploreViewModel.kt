@@ -13,14 +13,15 @@ import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
-import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.settings.AdultContentGate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +36,7 @@ internal fun normalizeTagQuery(rawTag: String): String =
 
 private const val KEY_FOCUS_SEARCH_REQUEST = "explore_focus_search_request"
 private const val SEARCH_HISTORY_LIMIT = 5
+private const val MIN_REFRESH_VISIBLE_MS = 350L
 
 internal fun defaultSortFor(query: String, supportedSorts: Set<MangaSort>): MangaSort {
     val preferred = if (query.isBlank()) {
@@ -114,6 +116,7 @@ class ExploreViewModel(
     private var initialGeneration = 0L
     private var popularGeneration = 0L
     private var refreshGeneration = 0L
+    private var refreshStartedAtNanos = 0L
     private var lastSourceId: String? = null
     private var pendingSearch: PendingSearch? = null
     private var pendingSearchJob: Job? = null
@@ -438,9 +441,8 @@ class ExploreViewModel(
         cancelPendingHandoff()
         val current = _state.value
         val token = ++refreshGeneration
-        catalogRepository.availableSources
-            .filterIsInstance<DongmanSource>()
-            .forEach { it.clearTransientCache() }
+        refreshStartedAtNanos = System.nanoTime()
+        catalogRepository.availableSources.forEach { it.clearTransientCache() }
         _state.update { it.copy(isRefreshing = true, error = null) }
         if (current.hasSearched) {
             search(reset = true, refreshToken = token)
@@ -451,7 +453,15 @@ class ExploreViewModel(
 
     fun loadMore() {
         val current = _state.value
-        if (!current.hasSearched || !current.hasMore || current.isSearching || current.isLoadingMore) return
+        if (
+            !current.hasSearched ||
+            !current.hasMore ||
+            current.isSearching ||
+            current.isLoadingMore ||
+            current.isRefreshing
+        ) {
+            return
+        }
         search(reset = false)
     }
 
@@ -598,6 +608,16 @@ class ExploreViewModel(
         }
     }
 
+    private suspend fun awaitRefreshVisibilityWindow() {
+        val elapsedMs = (System.nanoTime() - refreshStartedAtNanos) / 1_000_000L
+        val remainingMs = MIN_REFRESH_VISIBLE_MS - elapsedMs
+        if (remainingMs > 0) {
+            withContext(NonCancellable + Dispatchers.Default) {
+                delay(remainingMs)
+            }
+        }
+    }
+
     private fun loadInitial(sourceId: String, refreshToken: Long? = null) {
         if (refreshToken == null) invalidateRefreshIndicator()
         val generation = ++initialGeneration
@@ -619,7 +639,13 @@ class ExploreViewModel(
                     val popularDeferred = async { catalogRepository.popular(sourceId = sourceId, offset = 0) }
                     val tagsDeferred = async {
                         if (capabilities.supportsTag) {
-                            runCatching { catalogRepository.tags(sourceId) }.getOrDefault(emptyList())
+                            try {
+                                catalogRepository.tags(sourceId)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
                         } else {
                             emptyList()
                         }
@@ -633,7 +659,6 @@ class ExploreViewModel(
                         popularHasMore = popular.hasMore,
                         tags = tags,
                         isInitialLoading = false,
-                        isRefreshing = false,
                         error = null,
                     )
                 }
@@ -644,14 +669,19 @@ class ExploreViewModel(
                     _state.update {
                         it.copy(
                             isInitialLoading = false,
-                            isRefreshing = false,
                             error = error.asSourceException(),
                         )
                     }
                 }
             } finally {
-                if (refreshToken != null && refreshToken == refreshGeneration) {
-                    _state.update { it.copy(isRefreshing = false) }
+                val refreshCurrent = refreshToken != null &&
+                    refreshToken == refreshGeneration &&
+                    generation == initialGeneration
+                if (refreshCurrent) {
+                    awaitRefreshVisibilityWindow()
+                    if (refreshToken == refreshGeneration && generation == initialGeneration) {
+                        _state.update { it.copy(isRefreshing = false) }
+                    }
                 }
             }
         }
@@ -699,7 +729,6 @@ class ExploreViewModel(
                         totalResults = if (reset) page.total else state.totalResults,
                         isSearching = false,
                         isLoadingMore = false,
-                        isRefreshing = false,
                         error = null,
                     )
                 }
@@ -711,14 +740,19 @@ class ExploreViewModel(
                         it.copy(
                             isSearching = false,
                             isLoadingMore = false,
-                            isRefreshing = false,
                             error = error.asSourceException(),
                         )
                     }
                 }
             } finally {
-                if (refreshToken != null && refreshToken == refreshGeneration) {
-                    _state.update { it.copy(isRefreshing = false) }
+                val refreshCurrent = refreshToken != null &&
+                    refreshToken == refreshGeneration &&
+                    generation == searchGeneration
+                if (refreshCurrent) {
+                    awaitRefreshVisibilityWindow()
+                    if (refreshToken == refreshGeneration && generation == searchGeneration) {
+                        _state.update { it.copy(isRefreshing = false) }
+                    }
                 }
             }
         }

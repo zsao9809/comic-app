@@ -7,6 +7,7 @@ import coil3.disk.DiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.baimiao.reader.core.TimeProvider
+import com.baimiao.reader.core.model.SourceSpeedProber
 import com.baimiao.reader.data.download.DownloadStore
 import com.baimiao.reader.data.local.BaimiaoDatabase
 import com.baimiao.reader.data.network.NetworkMonitor
@@ -17,6 +18,7 @@ import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
 import com.baimiao.reader.data.source.SourceRegistry
+import com.baimiao.reader.data.source.SourceSpeedTester
 import com.baimiao.reader.data.source.mangadex.ApiRateLimiter
 import com.baimiao.reader.data.source.mangadex.MangaDexApiFactory
 import com.baimiao.reader.data.source.mangadex.MangaDexSource
@@ -79,7 +81,21 @@ class AppContainer(context: Context) {
 
     val okHttpClient: OkHttpClient = baseOkHttpClient
 
-    private val apiOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
+    /** Metadata/search clients use a shorter total deadline; image downloads keep 45s. */
+    private val sourceOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
+        .callTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    val sourceSpeedTester: SourceSpeedProber = SourceSpeedTester(
+        okHttpClient.newBuilder()
+            .callTimeout(8, TimeUnit.SECONDS)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
+            .build(),
+    )
+
+    private val apiOkHttpClient: OkHttpClient = sourceOkHttpClient.newBuilder()
         .addInterceptor(ApiRateLimiter())
         .build()
 
@@ -153,19 +169,19 @@ class AppContainer(context: Context) {
         api = MangaDexApiFactory.create(apiOkHttpClient),
     )
 
-    private val dongmanSource = DongmanSource(client = baseOkHttpClient)
+    private val dongmanSource = DongmanSource(client = sourceOkHttpClient)
     private val manhuasheSource: ManhuasheSource? = if (BuildConfig.DEBUG) {
-        ManhuasheSource(client = baseOkHttpClient)
+        ManhuasheSource(client = sourceOkHttpClient)
     } else {
         null
     }
     private val zaimanhuaSource: ZaimanhuaSource? = if (BuildConfig.DEBUG) {
-        ZaimanhuaSource(client = baseOkHttpClient)
+        ZaimanhuaSource(client = sourceOkHttpClient)
     } else {
         null
     }
     private val copyMangaSource: CopyMangaSource? = if (BuildConfig.DEBUG) {
-        CopyMangaSource(client = baseOkHttpClient)
+        CopyMangaSource(client = sourceOkHttpClient)
     } else {
         null
     }

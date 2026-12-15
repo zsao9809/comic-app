@@ -6,9 +6,12 @@ import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaListPage
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceEndpointKind
+import com.baimiao.reader.core.model.SourceEndpointProbe
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.source.ComicSource
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -52,6 +55,63 @@ class JmcomicSource internal constructor(
     }
 
     private val albumMutex = Mutex()
+    private val cacheLock = Any()
+    private val cacheEpoch = AtomicLong(0L)
+
+    override fun clearTransientCache() {
+        synchronized(cacheLock) {
+            cacheEpoch.incrementAndGet()
+            listCache.clear()
+            albumCache.clear()
+        }
+    }
+
+    override fun speedTestEndpoints(): List<SourceEndpointProbe> {
+        val apiEndpoints = domains.apiCandidates().mapIndexed { index, host ->
+            val (token, tokenParam) = JmCrypto.token(System.currentTimeMillis() / 1_000L)
+            SourceEndpointProbe(
+                id = "jm-api-${endpointSlug(host)}",
+                name = if (index == 0) "核心 API · $host" else "备用 API · $host",
+                url = "https://$host/setting",
+                kind = if (index == 0) SourceEndpointKind.API else SourceEndpointKind.BACKUP,
+                headers = mapOf(
+                    "user-agent" to JmConstants.USER_AGENT,
+                    "token" to token,
+                    "tokenparam" to tokenParam,
+                    "accept" to "*/*",
+                ),
+            )
+        }
+        val domainEndpoints = JmConstants.DOMAIN_SERVER_URLS.mapIndexed { index, url ->
+            SourceEndpointProbe(
+                id = "jm-domain-server-${index + 1}",
+                name = "域名分发服务器 ${index + 1}",
+                url = url,
+                kind = SourceEndpointKind.DOMAIN,
+                headers = mapOf("user-agent" to JmConstants.USER_AGENT),
+                note = "官方域名分发列表",
+            )
+        }
+        val imageHeaders = mapOf(
+            "user-agent" to JmConstants.USER_AGENT,
+            "x-requested-with" to JmConstants.X_REQUESTED_WITH,
+            "referer" to JmConstants.DEFAULT_REFERER,
+            "accept" to "image/*,*/*;q=0.8",
+        )
+        val imageEndpoints = domains.imageCandidates().map { host ->
+            SourceEndpointProbe(
+                id = "jm-image-${endpointSlug(host)}",
+                name = "图片 CDN · $host",
+                url = "https://$host/",
+                kind = SourceEndpointKind.IMAGE,
+                headers = imageHeaders,
+            )
+        }
+        return apiEndpoints + domainEndpoints + imageEndpoints
+    }
+
+    private fun endpointSlug(host: String): String =
+        host.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
     override suspend fun popular(limit: Int, offset: Int): MangaListPage =
         categoryPage(category = "0", order = JmConstants.ORDER_MONTH, limit = limit, offset = offset)
@@ -184,11 +244,16 @@ class JmcomicSource internal constructor(
         val innerOffset = safeOffset % pageSize
         val cacheKey = "$key:$page"
 
-        val cached = synchronized(listCache) { listCache[cacheKey] }
-        val loaded = cached ?: run {
+        val snapshot = synchronized(cacheLock) {
+            listCache[cacheKey] to cacheEpoch.get()
+        }
+        val loaded = snapshot.first ?: run {
+            val epoch = snapshot.second
             val fresh = load(page) ?: throw SourceException.NotFound()
             val value = ListPage(fresh.first, fresh.second)
-            synchronized(listCache) { listCache[cacheKey] = value }
+            synchronized(cacheLock) {
+                if (cacheEpoch.get() == epoch) listCache[cacheKey] = value
+            }
             value
         }
 
@@ -203,10 +268,18 @@ class JmcomicSource internal constructor(
     }
 
     private suspend fun album(albumId: String): JsonObject? {
-        synchronized(albumCache) { albumCache[albumId] }?.let { return it }
+        synchronized(cacheLock) { albumCache[albumId] }?.let { return it }
         return albumMutex.withLock {
-            synchronized(albumCache) { albumCache[albumId] }?.let { return@withLock it }
-            api.album(albumId)?.also { loaded -> synchronized(albumCache) { albumCache[albumId] = loaded } }
+            val snapshot = synchronized(cacheLock) {
+                albumCache[albumId] to cacheEpoch.get()
+            }
+            snapshot.first?.let { return@withLock it }
+            val epoch = snapshot.second
+            api.album(albumId)?.also { loaded ->
+                synchronized(cacheLock) {
+                    if (cacheEpoch.get() == epoch) albumCache[albumId] = loaded
+                }
+            }
         }
     }
 

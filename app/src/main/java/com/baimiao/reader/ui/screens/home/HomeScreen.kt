@@ -1,5 +1,6 @@
 package com.baimiao.reader.ui.screens.home
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +33,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -282,6 +287,39 @@ private fun HomeSectionHeader(
 }
 
 @Composable
+private fun SmoothShuffleIcon(tint: Color) {
+    Canvas(modifier = Modifier.size(24.dp)) {
+        val unit = size.width / 24f
+        val stroke = Stroke(
+            width = 1.75f * unit,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        // Two smooth crossing paths: horizontal -> curve down/up -> horizontal, with right arrows.
+        val curveDown = Path().apply {
+            moveTo(2.6f * unit, 7f * unit)
+            lineTo(6.4f * unit, 7f * unit)
+            cubicTo(9.4f * unit, 7f * unit, 9.8f * unit, 17f * unit, 13f * unit, 17f * unit)
+            lineTo(19.2f * unit, 17f * unit)
+            moveTo(16.2f * unit, 14.2f * unit)
+            lineTo(19.2f * unit, 17f * unit)
+            lineTo(16.2f * unit, 19.8f * unit)
+        }
+        val curveUp = Path().apply {
+            moveTo(2.6f * unit, 17f * unit)
+            lineTo(6.4f * unit, 17f * unit)
+            cubicTo(9.4f * unit, 17f * unit, 9.8f * unit, 7f * unit, 13f * unit, 7f * unit)
+            lineTo(19.2f * unit, 7f * unit)
+            moveTo(16.2f * unit, 4.2f * unit)
+            lineTo(19.2f * unit, 7f * unit)
+            lineTo(16.2f * unit, 9.8f * unit)
+        }
+        drawPath(curveDown, color = tint, style = stroke)
+        drawPath(curveUp, color = tint, style = stroke)
+    }
+}
+
+@Composable
 private fun HomeTopBar(
     canShuffle: Boolean,
     onShuffle: () -> Unit,
@@ -300,11 +338,7 @@ private fun HomeTopBar(
                             .testTag("home_shuffle")
                             .semantics { contentDescription = "换一批" },
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Shuffle,
-                            contentDescription = null,
-                            tint = BaimiaoTheme.colors.ink,
-                        )
+                        SmoothShuffleIcon(tint = BaimiaoTheme.colors.ink)
                     }
                 }
                 IconButton(

@@ -2,10 +2,20 @@ package com.baimiao.reader.data.source.dongman
 
 import com.baimiao.reader.core.model.SearchFilters
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -70,6 +80,75 @@ class DongmanSourceTest {
     }
 
     @Test
+    fun `clearTransientCache clears ranking latest and list caches`() = runTest {
+        server.enqueue(htmlResponse(RANKING_HTML))
+        server.enqueue(htmlResponse(RANKING_HTML))
+        server.enqueue(htmlResponse(LIST_HTML))
+        server.enqueue(htmlResponse(RANKING_HTML))
+        server.enqueue(htmlResponse(RANKING_HTML))
+        server.enqueue(htmlResponse(LIST_HTML))
+
+        source.popular(limit = 1, offset = 0)
+        source.popular(limit = 1, offset = 1)
+        source.latest(limit = 1, offset = 0)
+        source.latest(limit = 1, offset = 1)
+        source.chapters(mangaId = "42", offset = 0, limit = 1)
+        source.chapters(mangaId = "42", offset = 1, limit = 1)
+        assertEquals(3, server.requestCount)
+
+        source.clearTransientCache()
+        source.popular(limit = 1, offset = 0)
+        source.latest(limit = 1, offset = 0)
+        source.chapters(mangaId = "42", offset = 0, limit = 1)
+        assertEquals(6, server.requestCount)
+    }
+
+    @Test
+    fun `clearTransientCache prevents stale in-flight ranking from being cached`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val requests = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (requests.incrementAndGet() == 1) {
+                    started.complete(Unit)
+                    htmlResponse(RANKING_HTML).setBodyDelay(500, TimeUnit.MILLISECONDS)
+                } else {
+                    htmlResponse(RANKING_V2_HTML)
+                }
+        }
+
+        val first = async(Dispatchers.Default) { source.popular(limit = 1, offset = 0) }
+        withTimeout(5_000L) { started.await() }
+        source.clearTransientCache()
+        val stale = first.await()
+
+        assertEquals(listOf("42"), stale.items.map { it.id })
+        val fresh = source.popular(limit = 1, offset = 0)
+        assertEquals(listOf("99"), fresh.items.map { it.id })
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `cancelling in-flight request is prompt`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                started.complete(Unit)
+                return htmlResponse(RANKING_HTML).setBodyDelay(2, TimeUnit.SECONDS)
+            }
+        }
+        val job = async(Dispatchers.Default) { source.popular(limit = 1, offset = 0) }
+        withTimeout(5_000L) { started.await() }
+        delay(100L)
+
+        val cancelStartedAt = System.nanoTime()
+        job.cancelAndJoin()
+        val elapsedMs = (System.nanoTime() - cancelStartedAt) / 1_000_000L
+
+        assertTrue("cancellation should be prompt, took ${elapsedMs}ms", elapsedMs < 1_000L)
+    }
+
+    @Test
     fun `chapters use cached list page and pages build viewer request`() = runTest {
         server.enqueue(htmlResponse(LIST_HTML))
 
@@ -115,6 +194,17 @@ class DongmanSourceTest {
                 <a href="//m.dongmanmanhua.cn/LOVE/yehang/list?title_no=43">
                   <img src="https://cdn.dongmanmanhua.cn/b.jpg">
                   <p class="subj"><span class="ellipsis">夜行</span></p>
+                </a>
+              </li>
+            </ul>
+        """.trimIndent()
+
+        val RANKING_V2_HTML = """
+            <ul>
+              <li data-title-no="99">
+                <a href="//m.dongmanmanhua.cn/FANTASY/xinxing/list?title_no=99">
+                  <img src="https://cdn.dongmanmanhua.cn/c.jpg">
+                  <p class="subj"><span class="ellipsis">新星</span></p>
                 </a>
               </li>
             </ul>

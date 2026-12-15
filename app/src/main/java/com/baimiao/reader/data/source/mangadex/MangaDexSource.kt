@@ -6,11 +6,14 @@ import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaListPage
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceEndpointKind
+import com.baimiao.reader.core.model.SourceEndpointProbe
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.source.ComicSource
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
@@ -31,6 +34,9 @@ class MangaDexSource internal constructor(
 
     @Volatile
     private var cachedTags: List<SourceTag>? = null
+
+    private val tagsLock = Any()
+    private val cacheEpoch = AtomicLong(0L)
 
     override suspend fun popular(limit: Int, offset: Int): MangaListPage = guarded {
         val response = api.mangaList(
@@ -118,13 +124,54 @@ class MangaDexSource internal constructor(
     }
 
     override suspend fun tags(): List<SourceTag> {
-        cachedTags?.let { return it }
+        val snapshot = synchronized(tagsLock) {
+            cachedTags to cacheEpoch.get()
+        }
+        snapshot.first?.let { return it }
+        val epoch = snapshot.second
         return guarded {
             val mapped = mapper.toTags(api.tags().data)
-            cachedTags = mapped
+            synchronized(tagsLock) {
+                if (cacheEpoch.get() == epoch) cachedTags = mapped
+            }
             mapped
         }
     }
+
+    override fun clearTransientCache() {
+        synchronized(tagsLock) {
+            cacheEpoch.incrementAndGet()
+            cachedTags = null
+        }
+    }
+
+    override fun speedTestEndpoints(): List<SourceEndpointProbe> = listOf(
+        SourceEndpointProbe(
+            id = "mangadex-manga-list-api",
+            name = "作品列表 API",
+            url = "https://api.mangadex.org/manga?limit=1",
+            kind = SourceEndpointKind.API,
+        ),
+        SourceEndpointProbe(
+            id = "mangadex-tags-api",
+            name = "标签 API",
+            url = "https://api.mangadex.org/manga/tag",
+            kind = SourceEndpointKind.API,
+        ),
+        SourceEndpointProbe(
+            id = "mangadex-uploads",
+            name = "封面 CDN",
+            url = "https://uploads.mangadex.org/",
+            kind = SourceEndpointKind.IMAGE,
+            note = "章节图片由 @Home 接口返回的动态节点提供，需实际阅读时验证",
+        ),
+        SourceEndpointProbe(
+            id = "mangadex-website",
+            name = "网站首页",
+            url = "https://mangadex.org/",
+            kind = SourceEndpointKind.API,
+        ),
+    )
 
     override fun sortFor(query: String, sort: MangaSort): MangaSort =
         if (sort == MangaSort.RELEVANCE && query.isBlank()) MangaSort.POPULAR else sort

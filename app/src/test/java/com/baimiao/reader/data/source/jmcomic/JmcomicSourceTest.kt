@@ -1,11 +1,15 @@
 package com.baimiao.reader.data.source.jmcomic
 
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -43,6 +47,7 @@ class JmcomicSourceTest {
                         albumRequests.incrementAndGet()
                         jsonResponse(ALBUM_JSON)
                     }
+                    "/categories/filter" -> jsonResponse(CATEGORY_JSON)
                     "/chapter" -> jsonResponse(CHAPTER_JSON)
                     "/chapter_view_template" -> MockResponse()
                         .setResponseCode(200)
@@ -120,6 +125,58 @@ class JmcomicSourceTest {
         assertEquals(0, paths.count { it == "/album" })
     }
 
+    @Test
+    fun `clearTransientCache clears list and album caches`() = runBlocking {
+        source.popular(limit = 1, offset = 0)
+        source.popular(limit = 1, offset = 0)
+        assertEquals(1, dispatchedPaths.count { it == "/categories/filter" })
+
+        source.manga("1493891")
+        source.manga("1493891")
+        assertEquals(1, albumRequests.get())
+
+        source.clearTransientCache()
+
+        source.popular(limit = 1, offset = 0)
+        assertEquals(2, dispatchedPaths.count { it == "/categories/filter" })
+
+        source.manga("1493891")
+        assertEquals(2, albumRequests.get())
+    }
+
+    @Test
+    fun `clearTransientCache prevents stale in-flight album from being cached`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val albumCalls = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.requestUrl?.encodedPath ?: return MockResponse().setResponseCode(404)
+                dispatchedPaths.add(path)
+                return when (path) {
+                    "/setting" -> jsonResponse("""{"code":200,"data":{}}""")
+                    "/album" -> {
+                        val call = albumCalls.incrementAndGet()
+                        if (call == 1) {
+                            started.complete(Unit)
+                            jsonResponse(ALBUM_JSON).setBodyDelay(500, TimeUnit.MILLISECONDS)
+                        } else {
+                            jsonResponse(ALBUM_JSON)
+                        }
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val first = async(Dispatchers.Default) { source.manga("1493891") }
+        withTimeout(5_000L) { started.await() }
+        source.clearTransientCache()
+        assertEquals("1493891", first.await().id)
+
+        source.manga("1493891")
+        assertEquals(2, albumCalls.get())
+    }
+
     private fun jsonResponse(body: String): MockResponse = MockResponse()
         .setResponseCode(200)
         .setHeader("Content-Type", "application/json")
@@ -133,6 +190,10 @@ class JmcomicSourceTest {
 
         val CHAPTER_JSON = """
             {"code":200,"data":{"images":["00001.webp"],"series_id":"1493891"}}
+        """.trimIndent()
+
+        val CATEGORY_JSON = """
+            {"code":200,"data":{"content":[],"total":0}}
         """.trimIndent()
     }
 }

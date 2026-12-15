@@ -15,6 +15,7 @@ object Destinations {
     const val SETTINGS = "settings"
     const val READER_SETTINGS = "settings/reader"
     const val SOURCE_INFO = "settings/source"
+    const val SOURCE_SPEED_TEST = "settings/source/speed/{sourceId}"
     const val ABOUT = "settings/about"
     const val PRIVACY = "settings/privacy"
 
@@ -42,4 +43,7 @@ object Destinations {
 
     fun reader(sourceId: String, mangaId: String, chapterId: String): String =
         "reader/${Uri.encode(sourceId)}/${Uri.encode(mangaId)}/${Uri.encode(chapterId)}"
+
+    fun sourceSpeedTest(sourceId: String): String =
+        "settings/source/speed/${Uri.encode(sourceId)}"
 }

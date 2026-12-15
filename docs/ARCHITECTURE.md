@@ -48,10 +48,10 @@ ui/
 
 - 单 Activity：`MainActivity` + Compose；`enableEdgeToEdge()`，系统栏透明（`MainActivity.kt:20-47`）。
 - `BaimiaoApp` 收集 `SettingsRepository.settings` 和 `NetworkMonitor.isOnline`，用 `Crossfade(360ms)` 在 Onboarding 与主界面之间切换（`ui/BaimiaoApp.kt:36-84`）。
-- 主界面是 Navigation Compose 单 NavHost：`home / explore / library / profile / manga/{sourceId}/{mangaId} / reader/{sourceId}/{mangaId}/{chapterId} / downloads / history / settings / settings/reader / settings/source / settings/about / settings/privacy`（`ui/navigation/Destinations.kt:5-31`）。底部导航只在四个 top-level route 显示。
+- 主界面是 Navigation Compose 单 NavHost：`home / explore / library / profile / manga/{sourceId}/{mangaId} / reader/{sourceId}/{mangaId}/{chapterId} / downloads / history / settings / settings/reader / settings/source / settings/source/speed/{sourceId} / settings/about / settings/privacy`（`ui/navigation/Destinations.kt`）。底部导航只在四个 top-level route 显示。
 - **没有 deep link。** Manifest 只有 `MAIN/LAUNCHER` intent-filter，NavHost 没有 `navDeepLink`；所有作品/阅读跳转都是应用内 route 字符串，内容源网站用系统浏览器打开。
-- **手工 DI。** `BaimiaoApplication.onCreate()` 创建 `AppContainer`（`BaimiaoApplication.kt:10-14`、`AppContainer.kt:30-121`）；`BaimiaoViewModelFactory` 用 `SavedStateHandle` + 显式构造器创建 10 个 ViewModel：Home、Explore、Library、Profile、Details、Reader、Settings、Source、History、Downloads（`ui/navigation/BaimiaoViewModelFactory.kt:24-85`）。没有 Hilt、Koin 或运行时反射图；KSP 只用于 Room 编译器。
-- `AppContainer` 同时提供：OkHttp client、Room、NetworkMonitor、咚漫 + MangaDex +（Debug）Demo source、SourceRegistry、各 repository、`DownloadStore`、`Semaphore(2)` 和 Coil `ImageLoader`；`DownloadRepository` 内部使用默认 `WorkManager`。ViewModel 不直接碰 Retrofit 或 DAO。
+- **手工 DI。** `BaimiaoApplication.onCreate()` 创建 `AppContainer`（`BaimiaoApplication.kt:10-14`、`AppContainer.kt`）；`BaimiaoViewModelFactory` 用 `SavedStateHandle` + 显式构造器创建 11 个 ViewModel：Home、Explore、Library、Profile、Details、Reader、Settings、Source、SourceSpeedTest、History、Downloads（`ui/navigation/BaimiaoViewModelFactory.kt`）。没有 Hilt、Koin 或运行时反射图；KSP 只用于 Room 编译器。
+- `AppContainer` 同时提供：OkHttp client、`SourceSpeedProber`（独立 5s/8s 超时的测速 client）、Room、NetworkMonitor、咚漫 + MangaDex +（Debug）Demo source、SourceRegistry、各 repository、`DownloadStore`、`Semaphore(2)` 和 Coil `ImageLoader`；`DownloadRepository` 内部使用默认 `WorkManager`。ViewModel 不直接碰 Retrofit 或 DAO。
 
 ## 3. 数据流
 
@@ -82,6 +82,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - **书架**：本地库 + 进度合并；筛选（全部/在读/未开始）和排序（最近阅读/最近加入/标题）在内存完成；检查更新逐本请求 `manga` 并更新元数据，失败只影响该本（`LibraryViewModel.kt:75-117`）。
 - **详情**：并发请求作品与章节第一页，章节每页 100 条，按 `ChapterOrdering` 在内存排序；“加载更多章节”按当前原始 offset 再取 100 条，客户端没有固定总上限（`DetailsViewModel.kt:124-238`）。
 - **历史页**：最多 60 条；删除某条历史只删 `history` 行，不清除 `chapter_progress`（`HistoryViewModel.kt` / `ReadingRepository.removeHistoryForManga`）。
+- **源站测速**：从内容源详情进入，`speedTestEndpoints()` 给出公开 API / 备用 API / 域名分发 / 图片 CDN 端点；`SourceSpeedTestViewModel` 通过 `SourceSpeedProber` 以最多 3 个并发直接请求（不读缓存）并逐行更新耗时、HTTP 状态与失败原因，支持完成后重新测速；当前内容源标记跟随 `SettingsRepository`。
 
 ## 4. 内容源策略
 
