@@ -4,12 +4,12 @@ import com.baimiao.reader.core.model.EndpointProbeState
 import com.baimiao.reader.core.model.SourceEndpointProbe
 import com.baimiao.reader.core.model.SourceSpeedProber
 import java.io.IOException
+import kotlin.coroutines.resume
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
-import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.CacheControl
@@ -49,7 +49,7 @@ class SourceSpeedTester(private val client: OkHttpClient) : SourceSpeedProber {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                continuation.resumeOnce(EndpointProbeState.Failed(failureReason(error)))
+                if (continuation.isActive) continuation.resume(EndpointProbeState.Failed(failureReason(error)))
                 return@suspendCancellableCoroutine
             }
             if (!continuation.isActive) {
@@ -62,7 +62,7 @@ class SourceSpeedTester(private val client: OkHttpClient) : SourceSpeedProber {
             try {
                 call.enqueue(object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
-                        continuation.resumeOnce(EndpointProbeState.Failed(failureReason(e)))
+                        if (continuation.isActive) continuation.resume(EndpointProbeState.Failed(failureReason(e)))
                     }
 
                     override fun onResponse(call: Call, response: Response) {
@@ -70,9 +70,11 @@ class SourceSpeedTester(private val client: OkHttpClient) : SourceSpeedProber {
                             .coerceAtLeast(0L)
                         val statusCode = response.code
                         runCatching { response.close() }
-                        continuation.resumeOnce(
-                            EndpointProbeState.Reachable(latencyMs, statusCode),
-                        )
+                        if (continuation.isActive) {
+                            continuation.resume(
+                                EndpointProbeState.Reachable(latencyMs, statusCode),
+                            )
+                        }
                     }
                 })
             } catch (cancelled: CancellationException) {
@@ -80,14 +82,9 @@ class SourceSpeedTester(private val client: OkHttpClient) : SourceSpeedProber {
                 throw cancelled
             } catch (error: Exception) {
                 runCatching { call.cancel() }
-                continuation.resumeOnce(EndpointProbeState.Failed(failureReason(error)))
+                if (continuation.isActive) continuation.resume(EndpointProbeState.Failed(failureReason(error)))
             }
         }
-    }
-
-    private fun CancellableContinuation<EndpointProbeState>.resumeOnce(state: EndpointProbeState) {
-        val token = tryResume(state) ?: return
-        completeResume(token)
     }
 
     private fun failureReason(error: Throwable): String = when (error) {

@@ -486,19 +486,7 @@ private fun DetailTopBar(
                     .weight(1f)
                     .padding(horizontal = 4.dp),
             ) {
-                AnimatedVisibility(
-                    visible = title != null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    Text(
-                        text = title.orEmpty(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = BaimiaoTheme.colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                DetailTopBarTitle(title = title)
             }
             if (showDownload && supportsDownload) {
                 DetailIconButton(
@@ -520,6 +508,23 @@ private fun DetailTopBar(
                     .background(BaimiaoTheme.colors.rule),
             )
         }
+    }
+}
+
+@Composable
+private fun DetailTopBarTitle(title: String?) {
+    AnimatedVisibility(
+        visible = title != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Text(
+            text = title.orEmpty(),
+            style = MaterialTheme.typography.titleMedium,
+            color = BaimiaoTheme.colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
