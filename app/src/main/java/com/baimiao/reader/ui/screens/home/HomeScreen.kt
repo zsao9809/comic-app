@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -276,11 +277,22 @@ private fun HomeSectionHeader(
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = BaimiaoTheme.colors.indigo,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BaimiaoTheme.colors.inkMuted,
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = BaimiaoTheme.colors.inkMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -291,31 +303,39 @@ private fun SmoothShuffleIcon(tint: Color) {
     Canvas(modifier = Modifier.size(24.dp)) {
         val unit = size.width / 24f
         val stroke = Stroke(
-            width = 1.75f * unit,
+            width = 2.1f * unit,
             cap = StrokeCap.Round,
             join = StrokeJoin.Round,
         )
-        // Two smooth crossing paths: horizontal -> curve down/up -> horizontal, with right arrows.
+        // Rounded crossing paths with solid arrowheads, aligned with Material/SF Symbols shuffle.
         val curveDown = Path().apply {
-            moveTo(2.6f * unit, 7f * unit)
-            lineTo(6.4f * unit, 7f * unit)
-            cubicTo(9.4f * unit, 7f * unit, 9.8f * unit, 17f * unit, 13f * unit, 17f * unit)
-            lineTo(19.2f * unit, 17f * unit)
-            moveTo(16.2f * unit, 14.2f * unit)
-            lineTo(19.2f * unit, 17f * unit)
-            lineTo(16.2f * unit, 19.8f * unit)
+            moveTo(2.4f * unit, 7.1f * unit)
+            lineTo(6.2f * unit, 7.1f * unit)
+            cubicTo(9.9f * unit, 7.1f * unit, 9.6f * unit, 16.9f * unit, 13.2f * unit, 16.9f * unit)
+            lineTo(18.8f * unit, 16.9f * unit)
         }
         val curveUp = Path().apply {
-            moveTo(2.6f * unit, 17f * unit)
-            lineTo(6.4f * unit, 17f * unit)
-            cubicTo(9.4f * unit, 17f * unit, 9.8f * unit, 7f * unit, 13f * unit, 7f * unit)
-            lineTo(19.2f * unit, 7f * unit)
-            moveTo(16.2f * unit, 4.2f * unit)
-            lineTo(19.2f * unit, 7f * unit)
-            lineTo(16.2f * unit, 9.8f * unit)
+            moveTo(2.4f * unit, 16.9f * unit)
+            lineTo(6.2f * unit, 16.9f * unit)
+            cubicTo(9.9f * unit, 16.9f * unit, 9.6f * unit, 7.1f * unit, 13.2f * unit, 7.1f * unit)
+            lineTo(18.8f * unit, 7.1f * unit)
+        }
+        val arrowDown = Path().apply {
+            moveTo(19.9f * unit, 16.9f * unit)
+            lineTo(16.5f * unit, 13.8f * unit)
+            lineTo(16.5f * unit, 20.0f * unit)
+            close()
+        }
+        val arrowUp = Path().apply {
+            moveTo(19.9f * unit, 7.1f * unit)
+            lineTo(16.5f * unit, 4.0f * unit)
+            lineTo(16.5f * unit, 10.2f * unit)
+            close()
         }
         drawPath(curveDown, color = tint, style = stroke)
         drawPath(curveUp, color = tint, style = stroke)
+        drawPath(arrowDown, color = tint)
+        drawPath(arrowUp, color = tint)
     }
 }
 

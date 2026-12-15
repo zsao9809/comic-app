@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 import kotlinx.coroutines.withContext
 
 private const val MIN_REFRESH_VISIBLE_MS = 350L
@@ -47,6 +48,7 @@ class HomeViewModel(
     private val libraryRepository: LibraryRepository,
     readingRepository: ReadingRepository,
     private val settingsRepository: SettingsRepository,
+    private val random: Random = Random.Default,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeUiState())
@@ -57,7 +59,9 @@ class HomeViewModel(
     private var lastLoadedSource: String? = null
     private var latestPool: List<Manga> = emptyList()
     private var popularPool: List<Manga> = emptyList()
-    private var recommendationRotation = 0
+    private var latestOrder: List<Manga> = emptyList()
+    private var popularOrder: List<Manga> = emptyList()
+    private var featuredKey: String? = null
 
     init {
         readingRepository.observeHistory(limit = 5)
@@ -86,11 +90,19 @@ class HomeViewModel(
 
     fun refresh() = load(manual = true)
 
-    /** Rotates the locally cached recommendation pool without issuing a network request. */
+    /** Randomly reshuffles the cached recommendation pools without issuing a network request. */
     fun shuffleRecommendations() {
         val candidates = recommendationCandidates()
         if (candidates.size <= 1) return
-        recommendationRotation = (recommendationRotation + 1) % candidates.size
+        val previousKey = _state.value.featured?.key?.value
+        val nextFeatured = candidates
+            .filter { it.key.value != previousKey }
+            .shuffled(random)
+            .firstOrNull()
+            ?: candidates.first()
+        latestOrder = latestPool.shuffled(random)
+        popularOrder = popularPool.shuffled(random)
+        featuredKey = nextFeatured.key.value
         applyCatalogPools(sourceId = _state.value.sourceId, fromLoad = false)
     }
 
@@ -118,7 +130,9 @@ class HomeViewModel(
                 if (sourceChanged) {
                     latestPool = emptyList()
                     popularPool = emptyList()
-                    recommendationRotation = 0
+                    latestOrder = emptyList()
+                    popularOrder = emptyList()
+                    featuredKey = null
                 }
                 _state.update { current ->
                     current.copy(
@@ -144,7 +158,9 @@ class HomeViewModel(
                 if (generation != loadGeneration) return@launch
                 latestPool = latest.items
                 popularPool = popular.items
-                recommendationRotation = 0
+                latestOrder = latest.items
+                popularOrder = popular.items
+                featuredKey = null
                 applyCatalogPools(sourceId = sourceId, fromLoad = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -182,22 +198,24 @@ class HomeViewModel(
     }
 
     private fun recommendationCandidates(): List<Manga> =
-        (latestPool + popularPool).distinctBy { it.key }
+        (latestOrder + popularOrder).ifEmpty { latestPool + popularPool }.distinctBy { it.key }
 
     private fun applyCatalogPools(sourceId: String, fromLoad: Boolean) {
         val candidates = recommendationCandidates()
-        val featured = if (candidates.isEmpty()) {
-            null
-        } else {
-            candidates[recommendationRotation.mod(candidates.size)]
+        val featured = when {
+            candidates.isEmpty() -> null
+            featuredKey != null -> candidates.firstOrNull { it.key.value == featuredKey }
+                ?: candidates.first()
+            else -> candidates.first()
         }
-        val latestItems = latestPool
+        if (featured != null) featuredKey = featured.key.value
+        val latestSource = latestOrder.ifEmpty { latestPool }
+        val popularSource = popularOrder.ifEmpty { popularPool }
+        val latestItems = latestSource
             .filterNot { featured != null && it.key == featured.key }
-            .rotated(recommendationRotation)
             .take(9)
-        val popularItems = popularPool
+        val popularItems = popularSource
             .filterNot { featured != null && it.key == featured.key }
-            .rotated(recommendationRotation)
             .take(12)
         val sections = buildList {
             if (latestItems.isNotEmpty()) {
@@ -229,11 +247,5 @@ class HomeViewModel(
                 error = if (fromLoad) null else current.error,
             )
         }
-    }
-
-    private fun <T> List<T>.rotated(offset: Int): List<T> {
-        if (isEmpty()) return this
-        val start = offset.mod(size)
-        return drop(start) + take(start)
     }
 }

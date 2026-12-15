@@ -159,7 +159,6 @@ private fun StatsStrip(stats: ReadingStats) {
             StatCell(
                 value = stats.chaptersThisWeek.toString(),
                 label = "本周翻阅",
-                meta = "${stats.activeDaysThisWeek} 天",
                 modifier = Modifier.weight(1f),
             )
         }
@@ -181,7 +180,6 @@ private fun StatCell(
     value: String,
     label: String,
     modifier: Modifier = Modifier,
-    meta: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -203,15 +201,6 @@ private fun StatCell(
             color = BaimiaoTheme.colors.inkMuted,
             textAlign = TextAlign.Center,
         )
-        if (!meta.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.inkFaint,
-                textAlign = TextAlign.Center,
-            )
-        }
     }
 }
 

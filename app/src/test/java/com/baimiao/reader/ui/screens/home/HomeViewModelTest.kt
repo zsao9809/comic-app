@@ -148,7 +148,7 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `shuffle recommendations rotates featured without network and keeps it out of sections`() = runBlocking {
+    fun `shuffle recommendations randomizes featured without network and keeps it out of sections`() = runBlocking {
         val viewModel = createViewModel()
 
         val initial = withTimeout(5_000) {
