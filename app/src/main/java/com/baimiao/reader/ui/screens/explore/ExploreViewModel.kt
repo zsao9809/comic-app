@@ -103,6 +103,9 @@ class ExploreViewModel(
                 }
             }
             .launchIn(viewModelScope)
+        // getStateFlow materializes the key with its initial value; keep the one-shot hand-off
+        // absent from the saved state so recreation cannot focus twice.
+        savedStateHandle.remove<Boolean>(Destinations.ARG_FOCUS_SEARCH)
 
         searchHistoryRepository.observeRecent(8)
             .onEach { history -> _state.update { it.copy(searchHistory = history) } }
