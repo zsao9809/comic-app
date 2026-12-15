@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -193,6 +194,16 @@ class AppContainer(context: Context) {
 
     val catalogRepository: CatalogRepository = CatalogRepository(sourceRegistry)
     val settingsRepository: SettingsRepository = SettingsRepository.create(appContext)
+
+    init {
+        jmScope.launch {
+            val activeId = settingsRepository.current().activeSourceId
+            val active = runCatching { sourceRegistry.get(activeId) }.getOrNull()
+            if (active?.isAdultContent == true && !AdultContentGate.isConfirmed(activeId)) {
+                settingsRepository.setActiveSource(SourceRegistry.DEFAULT_SOURCE_ID)
+            }
+        }
+    }
     val libraryRepository: LibraryRepository = LibraryRepository(
         libraryDao = database.libraryDao(),
         progressDao = database.chapterProgressDao(),

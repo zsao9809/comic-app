@@ -14,6 +14,7 @@ import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
 import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.ui.navigation.Destinations
+import com.baimiao.reader.ui.screens.settings.AdultContentGate
 import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -119,8 +120,15 @@ class ExploreViewModel(
                     pendingSourceId != settings.activeSourceId &&
                     isKnownSource(pendingSourceId)
                 ) {
-                    settingsRepository.setActiveSource(pendingSourceId)
-                    return@onEach
+                    val target = catalogRepository.availableSources
+                        .firstOrNull { it.id == pendingSourceId }
+                    val allowed = target?.isAdultContent != true ||
+                        AdultContentGate.isConfirmed(pendingSourceId)
+                    if (allowed) {
+                        settingsRepository.setActiveSource(pendingSourceId)
+                        return@onEach
+                    }
+                    pendingSearch = null
                 }
                 if (settings.activeSourceId != lastSourceId) {
                     lastSourceId = settings.activeSourceId

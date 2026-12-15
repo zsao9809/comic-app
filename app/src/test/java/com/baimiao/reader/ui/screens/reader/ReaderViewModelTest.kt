@@ -22,6 +22,7 @@ import com.baimiao.reader.testutil.MainDispatcherRule
 import com.baimiao.reader.testutil.FakePreferencesStore
 import com.baimiao.reader.ui.navigation.Destinations
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -76,8 +77,13 @@ class ReaderViewModelTest {
     }
 
     @After
-    fun tearDown() {
-        viewModels.forEach { it.viewModelScope.cancel() }
+    fun tearDown() = runBlocking {
+        viewModels.forEach { viewModel ->
+            val scope = viewModel.viewModelScope
+            val job = scope.coroutineContext[Job]
+            scope.cancel()
+            job?.join()
+        }
         database.close()
     }
 

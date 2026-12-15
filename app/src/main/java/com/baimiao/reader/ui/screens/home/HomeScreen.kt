@@ -65,7 +65,7 @@ fun HomeScreen(
         isLoading = state.isLoading,
         isOnline = isOnline,
         error = state.error,
-        hasCatalogSections = state.sections.isNotEmpty(),
+        hasCatalogSections = state.sections.isNotEmpty() || state.featured != null,
         hasLocalContent = state.continueReading != null || state.updates.isNotEmpty(),
     )
 

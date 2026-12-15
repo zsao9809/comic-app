@@ -422,7 +422,14 @@ class DetailsViewModel(
                 return@launch
             }
             runCatching { downloads.enqueue(manga, chapter) }
-                .onSuccess { _state.update { it.copy(message = "已加入下载队列") } }
+                .onSuccess { item ->
+                    val message = if (item.state == DownloadStatus.FAILED) {
+                        item.error ?: "暂时无法下载，请稍后重试"
+                    } else {
+                        "已加入下载队列"
+                    }
+                    _state.update { it.copy(message = message) }
+                }
                 .onFailure { _state.update { it.copy(message = "暂时无法下载，请稍后重试") } }
         }
     }

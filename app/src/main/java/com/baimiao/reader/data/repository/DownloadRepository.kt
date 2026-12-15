@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -52,6 +53,7 @@ class DownloadRepository(
         settingsRepository.settings
             .map { it.downloads.wifiOnly }
             .distinctUntilChanged()
+            .catch { }
             .onEach { wifiOnly -> rescheduleQueued(wifiOnly) }
             .launchIn(backgroundScope)
     }
