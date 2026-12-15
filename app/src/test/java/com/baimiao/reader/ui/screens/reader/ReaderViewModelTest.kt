@@ -8,16 +8,20 @@ import com.baimiao.reader.core.TimeProvider
 import com.baimiao.reader.data.local.BaimiaoDatabase
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
+import com.baimiao.reader.core.model.ChapterListPage
 import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.DownloadItem
 import com.baimiao.reader.core.model.DownloadStatus
+import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.data.repository.DownloadReader
 import com.baimiao.reader.data.repository.ReadingRepository
+import com.baimiao.reader.data.source.ComicSource
 import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.testutil.FakeComicSource
 import com.baimiao.reader.testutil.MainDispatcherRule
 import com.baimiao.reader.testutil.FakePreferencesStore
 import com.baimiao.reader.ui.navigation.Destinations
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -96,6 +100,23 @@ class ReaderViewModelTest {
             downloadRepository = downloadReader,
             settingsRepository = settingsRepository,
         ).also { viewModels += it }
+
+    private fun createViewModelWithSource(
+        customSource: ComicSource,
+        chapterId: String = "m1-c2",
+    ): ReaderViewModel = ReaderViewModel(
+        savedStateHandle = SavedStateHandle(
+            mapOf(
+                Destinations.ARG_SOURCE_ID to "fake",
+                Destinations.ARG_MANGA_ID to "m1",
+                Destinations.ARG_CHAPTER_ID to chapterId,
+            ),
+        ),
+        catalogRepository = CatalogRepository(SourceRegistry(listOf(customSource))),
+        readingRepository = readingRepository,
+        downloadRepository = downloadReader,
+        settingsRepository = settingsRepository,
+    ).also { viewModels += it }
 
     @Test
     fun `opens current chapter and restores exact page`() = runBlocking {
@@ -334,6 +355,199 @@ class ReaderViewModelTest {
         assertTrue(state.isLocal)
         assertEquals(3, state.pages.size)
         assertTrue(state.pages.all { it.imageUrl.startsWith("file:") })
+    }
+
+    @Test
+    fun `completed chapter reopens from first page`() = runBlocking {
+        val manga = source.mangaList.first()
+        val chapter = source.chapterList.first { it.id == "m1-c2" }
+        readingRepository.saveProgress(manga, chapter, pageIndex = 2, pageCount = 3)
+
+        val viewModel = createViewModel()
+        val state = withTimeout(10_000) {
+            viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading }
+        }
+
+        assertEquals("m1-c2", state.currentChapter?.id)
+        assertEquals(0, state.currentPage)
+        assertEquals(0, state.currentItemIndex)
+    }
+
+    @Test
+    fun `catalog chapter failure is exposed and retry loads full chapter list`() = runBlocking {
+        val controllable = ControllableSource(source)
+        controllable.failChapters = SourceException.Network()
+        val viewModel = createViewModelWithSource(controllable)
+        val failed = withTimeout(10_000) {
+            viewModel.state.first {
+                it.pages.isNotEmpty() && !it.isLoading && it.catalogFailed && !it.isCatalogLoading
+            }
+        }
+        assertEquals("m1-c2", failed.currentChapter?.id)
+        assertEquals(1, failed.chapters.size)
+        assertFalse(failed.hasNextChapter)
+
+        controllable.failChapters = null
+        viewModel.retryCatalog()
+        val recovered = withTimeout(10_000) {
+            viewModel.state.first {
+                !it.catalogFailed && !it.isCatalogLoading && it.chapters.size == 4
+            }
+        }
+        assertEquals("m1-c2", recovered.currentChapter?.id)
+        assertEquals(1, recovered.chapterIndex)
+        assertEquals("m1-c3", recovered.nextChapter?.id)
+    }
+
+    @Test
+    fun `initial pages are exposed before slow chapter catalog finishes`() = runBlocking {
+        val controllable = ControllableSource(source)
+        val gate = CompletableDeferred<Unit>()
+        controllable.chaptersGate = gate
+        val viewModel = createViewModelWithSource(controllable)
+        val initial = withTimeout(10_000) {
+            viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading }
+        }
+        assertEquals("m1-c2", initial.currentChapter?.id)
+        assertEquals(3, initial.pages.size)
+        assertEquals(1, initial.chapters.size)
+
+        gate.complete(Unit)
+        val enriched = withTimeout(10_000) {
+            viewModel.state.first { it.chapters.size == 4 && !it.catalogFailed && !it.isCatalogLoading }
+        }
+        assertEquals("m1-c3", enriched.nextChapter?.id)
+        assertEquals("m1-c2", enriched.currentChapter?.id)
+    }
+
+    @Test
+    fun `offline local open records catalog failure and local only state`() = runBlocking {
+        val chapter = source.chapterList.first { it.id == "m1-c2" }
+        downloadReader.local = mutableMapOf(
+            chapter.id to listOf(
+                ComicPage(0, "file:///page-1.jpg"),
+                ComicPage(1, "file:///page-2.jpg"),
+                ComicPage(2, "file:///page-3.jpg"),
+            ),
+        )
+        downloadReader.items = listOf(
+            DownloadItem(
+                sourceId = "fake",
+                mangaId = "m1",
+                mangaTitle = "山月记",
+                chapterId = chapter.id,
+                chapterTitle = chapter.title,
+                chapterNumber = chapter.number,
+                coverUrl = null,
+                pageCount = 3,
+                downloadedPages = 3,
+                bytes = 9,
+                state = DownloadStatus.COMPLETED,
+                error = null,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+        source.failure = SourceException.Network()
+
+        val viewModel = createViewModel()
+        val state = withTimeout(10_000) {
+            viewModel.state.first {
+                it.pages.isNotEmpty() &&
+                    it.isLocal &&
+                    it.isLocalOnly &&
+                    it.catalogFailed &&
+                    !it.isCatalogLoading
+            }
+        }
+        assertTrue(state.isLocalOnly)
+        assertEquals(1, state.chapters.size)
+        assertEquals("m1-c2", state.currentChapter?.id)
+        assertFalse(state.hasNextChapter)
+
+        source.failure = null
+        viewModel.retryCatalog()
+        val recovered = withTimeout(10_000) {
+            viewModel.state.first { !it.catalogFailed && !it.isLocalOnly && it.chapters.size == 4 }
+        }
+        assertTrue(recovered.isLocal)
+        assertEquals("m1-c2", recovered.currentChapter?.id)
+    }
+
+    @Test
+    fun `page refresh failure retries current page instead of next chapter`() = runBlocking {
+        val viewModel = createViewModel()
+        val initial = withTimeout(10_000) {
+            viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading && it.chapters.size == 4 }
+        }
+        val version = initial.pageRefreshVersion
+        source.failure = SourceException.Network()
+        viewModel.refreshPages()
+        val failed = withTimeout(10_000) {
+            viewModel.state.first {
+                it.errorContext == ReaderErrorContext.PAGE_REFRESH && !it.isRefreshingPages
+            }
+        }
+        assertEquals("m1-c2", failed.currentChapter?.id)
+        assertEquals(version, failed.pageRefreshVersion)
+        assertTrue(failed.sections.none { it.chapter.id == "m1-c3" })
+
+        source.failure = null
+        viewModel.retry()
+        val recovered = withTimeout(10_000) {
+            viewModel.state.first { it.error == null && it.pageRefreshVersion == version + 1 }
+        }
+        assertEquals("m1-c2", recovered.currentChapter?.id)
+        assertEquals(initial.pages.map { it.imageUrl }, recovered.pages.map { it.imageUrl })
+    }
+
+    @Test
+    fun `page refresh exposes refreshing state and advances reload version with same URLs`() = runBlocking {
+        val controllable = ControllableSource(source)
+        val viewModel = createViewModelWithSource(controllable)
+        val initial = withTimeout(10_000) {
+            viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading && it.chapters.size == 4 }
+        }
+        val gate = CompletableDeferred<Unit>()
+        controllable.pagesGate = gate
+        viewModel.refreshPages()
+        val refreshing = withTimeout(10_000) {
+            viewModel.state.first { it.isRefreshingPages }
+        }
+        assertEquals(initial.pageRefreshVersion, refreshing.pageRefreshVersion)
+
+        gate.complete(Unit)
+        val refreshed = withTimeout(10_000) {
+            viewModel.state.first {
+                !it.isRefreshingPages && it.pageRefreshVersion == initial.pageRefreshVersion + 1
+            }
+        }
+        assertEquals(initial.pages.map { it.imageUrl }, refreshed.pages.map { it.imageUrl })
+        assertEquals("m1-c2", refreshed.currentChapter?.id)
+    }
+
+    private class ControllableSource(
+        private val delegate: FakeComicSource,
+    ) : ComicSource by delegate {
+        @Volatile
+        var failChapters: SourceException? = null
+
+        @Volatile
+        var chaptersGate: CompletableDeferred<Unit>? = null
+
+        @Volatile
+        var pagesGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun chapters(mangaId: String, offset: Int, limit: Int): ChapterListPage {
+            chaptersGate?.await()
+            failChapters?.let { throw it }
+            return delegate.chapters(mangaId, offset, limit)
+        }
+
+        override suspend fun pages(chapterId: String, dataSaver: Boolean): List<ComicPage> {
+            pagesGate?.await()
+            return delegate.pages(chapterId, dataSaver)
+        }
     }
 
     private class FakeDownloadReader : DownloadReader {

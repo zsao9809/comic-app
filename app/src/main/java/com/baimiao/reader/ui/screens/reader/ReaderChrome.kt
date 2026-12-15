@@ -3,6 +3,7 @@ package com.baimiao.reader.ui.screens.reader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,8 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,15 +42,18 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -77,10 +83,35 @@ fun ReaderChrome(
     onOpenSettings: () -> Unit,
     showPageNumber: Boolean,
     modifier: Modifier = Modifier,
+    onRetryCatalog: () -> Unit = {},
+    onInteraction: () -> Unit = {},
+    onScrubbingChanged: (Boolean) -> Unit = {},
 ) {
     val total = controls.totalPages.coerceAtLeast(1)
     val page = if (atEndPage) total else (controls.currentPage + 1).coerceIn(1, total)
     val pageButtonsEnabled = controls.totalPages > 0
+    val isVertical = mode == ReaderMode.VERTICAL
+    val isRtl = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT
+    val previousIcon = when {
+        isVertical -> Icons.Outlined.KeyboardArrowUp
+        isRtl -> Icons.Outlined.ChevronRight
+        else -> Icons.Outlined.ChevronLeft
+    }
+    val nextIcon = when {
+        isVertical -> Icons.Outlined.KeyboardArrowDown
+        isRtl -> Icons.Outlined.ChevronLeft
+        else -> Icons.Outlined.ChevronRight
+    }
+    val previousDescription = if (isVertical) "向上翻页" else "上一页"
+    val nextDescription = if (isVertical) "向下翻页" else "下一页"
+    val catalogNotice = when {
+        state.isCatalogLoading ->
+            if (state.isLocalOnly) "正在加载完整章节列表…" else "正在加载章节列表…"
+        state.isLocalOnly -> "仅显示已下载章节"
+        state.catalogFailed -> "后续章节加载失败"
+        else -> null
+    }
+    val showCatalogRetry = !state.isCatalogLoading && (state.catalogFailed || state.isLocalOnly)
     Column(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -90,6 +121,7 @@ fun ReaderChrome(
                         listOf(background.copy(alpha = 0.92f), background.copy(alpha = 0.55f), Color.Transparent),
                     ),
                 )
+                .pointerInput(Unit) { detectTapGestures(onTap = {}) }
                 .statusBarsPadding()
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
@@ -100,7 +132,10 @@ fun ReaderChrome(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
-                    onClick = onBack,
+                    onClick = {
+                        onInteraction()
+                        onBack()
+                    },
                     modifier = Modifier
                         .size(44.dp)
                         .testTag("reader_back"),
@@ -144,7 +179,10 @@ fun ReaderChrome(
                     )
                 }
                 IconButton(
-                    onClick = onOpenChapters,
+                    onClick = {
+                        onInteraction()
+                        onOpenChapters()
+                    },
                     modifier = Modifier
                         .size(44.dp)
                         .testTag("reader_chapters"),
@@ -157,7 +195,10 @@ fun ReaderChrome(
                     )
                 }
                 IconButton(
-                    onClick = onOpenSettings,
+                    onClick = {
+                        onInteraction()
+                        onOpenSettings()
+                    },
                     modifier = Modifier
                         .size(44.dp)
                         .testTag("reader_settings"),
@@ -182,10 +223,40 @@ fun ReaderChrome(
                         listOf(Color.Transparent, background.copy(alpha = 0.88f), background.copy(alpha = 0.98f)),
                     ),
                 )
+                .pointerInput(Unit) { detectTapGestures(onTap = {}) }
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp)
                 .padding(top = 42.dp, bottom = 10.dp),
         ) {
+            if (catalogNotice != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = catalogNotice,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = foreground.copy(alpha = 0.78f),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (showCatalogRetry) {
+                        TextButton(
+                            onClick = {
+                                onInteraction()
+                                onRetryCatalog()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
+                        ) {
+                            Text(
+                                text = "重试",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                            )
+                        }
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (showPageNumber) {
                     Text(
@@ -214,10 +285,23 @@ fun ReaderChrome(
                         },
                     )
                 }
+                var sliderScrubbing by remember { mutableStateOf(false) }
                 Slider(
                     value = scrubValue,
-                    onValueChange = { scrubValue = it },
+                    onValueChange = { value ->
+                        if (!sliderScrubbing) {
+                            sliderScrubbing = true
+                            onScrubbingChanged(true)
+                            onInteraction()
+                        }
+                        scrubValue = value
+                    },
                     onValueChangeFinished = {
+                        if (sliderScrubbing) {
+                            sliderScrubbing = false
+                            onScrubbingChanged(false)
+                        }
+                        onInteraction()
                         controls.onSeek(scrubValue.roundToInt())
                     },
                     valueRange = 0f..(controls.totalPages - 1).toFloat(),
@@ -256,23 +340,29 @@ fun ReaderChrome(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(
-                    onClick = controls.onPrevious,
+                    onClick = {
+                        onInteraction()
+                        controls.onPrevious()
+                    },
                     enabled = pageButtonsEnabled && controls.canGoPrevious,
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ChevronLeft,
-                        contentDescription = "上一页",
+                        imageVector = previousIcon,
+                        contentDescription = previousDescription,
                         tint = foreground.copy(alpha = 0.82f),
                         modifier = Modifier.size(22.dp),
                     )
                 }
                 IconButton(
-                    onClick = controls.onNext,
+                    onClick = {
+                        onInteraction()
+                        controls.onNext()
+                    },
                     enabled = pageButtonsEnabled && controls.canGoNext,
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = "下一页",
+                        imageVector = nextIcon,
+                        contentDescription = nextDescription,
                         tint = foreground.copy(alpha = 0.82f),
                         modifier = Modifier.size(22.dp),
                     )
@@ -291,6 +381,10 @@ fun ReaderChapterSheet(
     accent: Color,
     onSelect: (Chapter) -> Unit,
     onDismiss: () -> Unit,
+    catalogFailed: Boolean = false,
+    isLocalOnly: Boolean = false,
+    isCatalogLoading: Boolean = false,
+    onRetryCatalog: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val currentIndex = chapters.indexOfFirst { it.id == currentChapterId }.coerceAtLeast(0)
@@ -329,6 +423,30 @@ fun ReaderChapterSheet(
                 style = MaterialTheme.typography.labelSmall,
                 color = foreground.copy(alpha = 0.5f),
             )
+        }
+        if (catalogFailed || isLocalOnly) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when {
+                        isCatalogLoading -> "正在加载完整章节列表…"
+                        isLocalOnly -> "仅显示已下载章节"
+                        else -> "后续章节加载失败"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = foreground.copy(alpha = 0.72f),
+                    modifier = Modifier.weight(1f),
+                )
+                if (onRetryCatalog != null && !isCatalogLoading) {
+                    TextButton(onClick = onRetryCatalog) {
+                        Text("重试", color = accent)
+                    }
+                }
+            }
         }
         LazyColumn(
             state = listState,

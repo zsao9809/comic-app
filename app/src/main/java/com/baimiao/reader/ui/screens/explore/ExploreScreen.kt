@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -60,9 +61,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +82,7 @@ import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.EmptyState
@@ -103,6 +108,20 @@ fun ExploreScreen(
     var searchFocused by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val searchFocusRequester = remember { FocusRequester() }
+    val gridState = rememberLazyGridState()
+    var handledFocusRequest by rememberSaveable { mutableStateOf(0) }
+
+    LaunchedEffect(state.focusSearchRequest) {
+        if (state.focusSearchRequest > handledFocusRequest) {
+            handledFocusRequest = state.focusSearchRequest
+            gridState.scrollToItem(0)
+            if (runCatching { searchFocusRequester.requestFocus() }.isSuccess) {
+                keyboardController?.show()
+            }
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -116,6 +135,7 @@ fun ExploreScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(columns),
             modifier = Modifier
                 .fillMaxWidth()
@@ -144,6 +164,7 @@ fun ExploreScreen(
                             SearchField(
                                 value = state.query,
                                 onValueChange = viewModel::onQueryChange,
+                                focusRequester = searchFocusRequester,
                                 onFocusChanged = { searchFocused = it },
                                 onSearch = {
                                     focusManager.clearFocus()
@@ -206,8 +227,8 @@ fun ExploreScreen(
                     searchError != null && state.results.isEmpty() -> {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "search-error") {
                             ErrorState(
-                                message = searchError.toUserMessage(),
-                                onRetry = viewModel::retry,
+                                message = searchError.toExploreUserMessage(ExploreErrorContext.SEARCH),
+                                onRetry = viewModel::retrySearch,
                             )
                         }
                     }
@@ -248,7 +269,7 @@ fun ExploreScreen(
                         if (searchError != null) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "load-more-error") {
                                 LoadMoreError(
-                                    message = searchError.toUserMessage(),
+                                    message = searchError.toExploreUserMessage(ExploreErrorContext.LOAD_MORE),
                                     onRetry = viewModel::loadMore,
                                 )
                             }
@@ -284,8 +305,8 @@ fun ExploreScreen(
                     val rankingError = state.error
                     item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-error") {
                         ErrorState(
-                            message = rankingError!!.toUserMessage(),
-                            onRetry = viewModel::retry,
+                            message = rankingError!!.toExploreUserMessage(ExploreErrorContext.RANKING),
+                            onRetry = viewModel::retryRanking,
                         )
                     }
                 } else if (state.popular.isEmpty()) {
@@ -339,7 +360,7 @@ fun ExploreScreen(
                             val loadMoreError = state.error
                             if (loadMoreError != null) {
                                 LoadMoreError(
-                                    message = loadMoreError.toUserMessage(),
+                                    message = loadMoreError.toExploreUserMessage(ExploreErrorContext.LOAD_MORE),
                                     onRetry = viewModel::loadMorePopular,
                                 )
                             } else {
@@ -406,6 +427,7 @@ private fun DiscoverFilterButton(
 private fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
+    focusRequester: FocusRequester,
     onFocusChanged: (Boolean) -> Unit,
     onSearch: () -> Unit,
     onClear: () -> Unit,
@@ -419,6 +441,7 @@ private fun SearchField(
             .clip(RoundedCornerShape(4.dp))
             .background(BaimiaoTheme.colors.paperRaised)
             .border(0.8.dp, BaimiaoTheme.colors.ink.copy(alpha = 0.32f), RoundedCornerShape(4.dp))
+            .focusRequester(focusRequester)
             .onFocusChanged { onFocusChanged(it.isFocused) }
             .testTag("search_field")
             .semantics { contentDescription = "搜索作品、作者或题材" },
@@ -937,3 +960,25 @@ private val statusOptions = listOf(
     PublicationStatus.HIATUS to "休刊",
     PublicationStatus.CANCELLED to "已取消",
 )
+
+internal enum class ExploreErrorContext {
+    RANKING,
+    SEARCH,
+    LOAD_MORE,
+}
+
+internal fun SourceException.toExploreUserMessage(context: ExploreErrorContext): String = when (this) {
+    is SourceException.Timeout -> when (context) {
+        ExploreErrorContext.RANKING -> "热门作品加载超时，请稍后重试。"
+        ExploreErrorContext.SEARCH -> "搜索响应超时，请稍后重试。"
+        ExploreErrorContext.LOAD_MORE -> "加载更多超时，请稍后重试。"
+    }
+    is SourceException.Http -> when (code) {
+        404 -> toUserMessage()
+        429 -> "请求太频繁了，休息一会儿再试。"
+        in 500..599 -> toUserMessage()
+        else -> "加载失败，请稍后重试。"
+    }
+    is SourceException.Parse -> "内容暂时无法读取，请稍后重试。"
+    else -> toUserMessage()
+}

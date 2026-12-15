@@ -55,15 +55,31 @@ class DownloadsViewModel(
 
     fun resume(item: DownloadItem) {
         viewModelScope.launch {
-            repository.resume(item)
-            _state.update { it.copy(message = "已加入下载队列") }
+            val scheduled = repository.resume(item)
+            _state.update {
+                it.copy(
+                    message = if (scheduled) {
+                        "已加入下载队列"
+                    } else {
+                        "未能加入下载队列，请检查存储空间"
+                    },
+                )
+            }
         }
     }
 
     fun retry(item: DownloadItem) {
         viewModelScope.launch {
-            repository.retry(item)
-            _state.update { it.copy(message = "正在重新尝试") }
+            val scheduled = repository.retry(item)
+            _state.update {
+                it.copy(
+                    message = if (scheduled) {
+                        "正在重新尝试"
+                    } else {
+                        "未能重新开始下载，请检查存储空间"
+                    },
+                )
+            }
         }
     }
 

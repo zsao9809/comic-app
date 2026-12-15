@@ -50,6 +50,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
@@ -76,6 +77,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -92,6 +95,7 @@ import com.baimiao.reader.core.AuthorSearch
 import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.DownloadItem
 import com.baimiao.reader.core.model.DownloadStatus
+import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.ExpandableTitleText
@@ -100,6 +104,8 @@ import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.OfflineBanner
 import com.baimiao.reader.ui.LocalIsOnline
+import com.baimiao.reader.ui.screens.explore.normalizeTagQuery
+import com.baimiao.reader.ui.screens.home.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import kotlinx.coroutines.delay
@@ -112,6 +118,7 @@ fun DetailsScreen(
     onReadChapter: (String, String, String) -> Unit,
     onDownloads: () -> Unit,
     onSearchAuthor: (String) -> Unit,
+    onSearchTag: (String) -> Unit = onSearchAuthor,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -178,8 +185,10 @@ fun DetailsScreen(
                     onDownloads = onDownloads,
                 )
                 ErrorState(
-                    message = state.detailsError?.let { errorMessage(it) } ?: "没有找到这本作品。",
-                    onRetry = viewModel::retry,
+                    message = state.detailsError
+                        ?.toDetailsUserMessage(DetailsErrorContext.DETAILS)
+                        ?: "没有找到这本作品。",
+                    onRetry = viewModel::retryDetails,
                     modifier = Modifier.padding(top = 60.dp),
                 )
             }
@@ -230,7 +239,13 @@ fun DetailsScreen(
                     }
                 }
                 item(key = "description") {
-                    DescriptionSection(state = state)
+                    DescriptionSection(
+                        state = state,
+                        onSearchTag = { tag ->
+                            val query = normalizeTagQuery(tag)
+                            if (query.isNotBlank()) onSearchTag(query)
+                        },
+                    )
                 }
                 item(key = "chapter-header") {
                     ChapterHeader(state = state)
@@ -242,8 +257,8 @@ fun DetailsScreen(
                 } else if (state.chaptersError != null && state.chapters.isEmpty()) {
                     item(key = "chapter-error") {
                         ErrorState(
-                            message = errorMessage(state.chaptersError!!),
-                            onRetry = viewModel::retry,
+                            message = state.chaptersError!!.toDetailsUserMessage(DetailsErrorContext.CHAPTERS),
+                            onRetry = viewModel::retryChapters,
                         )
                     }
                 } else if (state.chapters.isEmpty()) {
@@ -297,12 +312,14 @@ fun DetailsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "更多章节加载失败。",
+                                text = state.chaptersError
+                                    ?.toDetailsUserMessage(DetailsErrorContext.CHAPTERS)
+                                    ?: "更多章节加载失败，请稍后重试。",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = BaimiaoTheme.colors.inkFaint,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = viewModel::loadMoreChapters) {
+                            TextButton(onClick = viewModel::retryChapters) {
                                 Text("重试", color = BaimiaoTheme.colors.indigo)
                             }
                         }
@@ -694,7 +711,7 @@ private fun DetailsActions(
                 text = if (state.continuePage > 0) {
                     "第 ${state.continuePage + 1} 页"
                 } else {
-                    "尚未开始阅读"
+                    "第 1 页"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = BaimiaoTheme.colors.inkFaint,
@@ -704,7 +721,10 @@ private fun DetailsActions(
 }
 
 @Composable
-private fun DescriptionSection(state: DetailsUiState) {
+private fun DescriptionSection(
+    state: DetailsUiState,
+    onSearchTag: (String) -> Unit,
+) {
     val manga = state.manga ?: return
     var expanded by rememberSaveable(manga.id) { mutableStateOf(false) }
     val description = manga.description?.trim().orEmpty()
@@ -735,15 +755,27 @@ private fun DescriptionSection(state: DetailsUiState) {
         }
         if (manga.tags.isNotEmpty()) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 manga.tags.take(8).forEach { tag ->
-                    Text(
-                        text = "#$tag",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BaimiaoTheme.colors.inkFaint,
-                    )
+                    val query = normalizeTagQuery(tag)
+                    if (query.isNotEmpty()) {
+                        val label = "#$query"
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BaimiaoTheme.colors.inkMuted,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(BaimiaoTheme.colors.paperRaised)
+                                .border(0.6.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(3.dp))
+                                .clickable(role = Role.Button) { onSearchTag(tag) }
+                                .semantics { contentDescription = "搜索标签 $label" }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -1012,13 +1044,22 @@ private fun chapterMeta(chapter: Chapter, readState: com.baimiao.reader.core.mod
     return parts.joinToString("  ")
 }
 
-private fun errorMessage(error: com.baimiao.reader.core.model.SourceException): String = when (error) {
-    is com.baimiao.reader.core.model.SourceException.Network -> "网络连接失败，请检查网络后再试。"
-    is com.baimiao.reader.core.model.SourceException.Timeout -> "作品详情加载超时，请稍后重试。"
-    is com.baimiao.reader.core.model.SourceException.RateLimited -> "请求太频繁了，请稍等一会儿。"
-    is com.baimiao.reader.core.model.SourceException.NotFound -> "内容不存在或已经下架。"
-    is com.baimiao.reader.core.model.SourceException.Http -> "加载失败（错误码 ${error.code}）。"
-    is com.baimiao.reader.core.model.SourceException.Parse -> "数据格式异常，请稍后重试。"
-    is com.baimiao.reader.core.model.SourceException.Cancelled -> "请求已取消。"
-    is com.baimiao.reader.core.model.SourceException.Unknown -> "出现了意外问题，请稍后重试。"
+internal enum class DetailsErrorContext {
+    DETAILS,
+    CHAPTERS,
+}
+
+internal fun SourceException.toDetailsUserMessage(context: DetailsErrorContext): String = when (this) {
+    is SourceException.Timeout -> when (context) {
+        DetailsErrorContext.DETAILS -> "作品详情加载超时，请稍后重试。"
+        DetailsErrorContext.CHAPTERS -> "章节列表加载超时，请稍后重试。"
+    }
+    is SourceException.Http -> when (code) {
+        404 -> toUserMessage()
+        429 -> "请求太频繁了，请稍等一会儿再试。"
+        in 500..599 -> toUserMessage()
+        else -> "加载失败，请稍后重试。"
+    }
+    is SourceException.Parse -> "内容暂时无法读取，请稍后重试。"
+    else -> toUserMessage()
 }

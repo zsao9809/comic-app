@@ -28,7 +28,7 @@ data class SettingsUiState(
     val imageCacheBytes: Long = 0L,
     val isClearingCache: Boolean = false,
     val message: String? = null,
-    val sourceName: String = "MangaDex",
+    val sourceName: String = "内容源",
 )
 
 class SettingsViewModel(
@@ -38,7 +38,11 @@ class SettingsViewModel(
     private val readingRepository: ReadingRepository,
     private val sources: SourceRegistry,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(SettingsUiState())
+    private val _state = MutableStateFlow(
+        SettingsUiState(
+            sourceName = runCatching { sources.default.name }.getOrDefault("内容源"),
+        ),
+    )
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     init {
@@ -93,11 +97,16 @@ class SettingsViewModel(
         if (_state.value.isClearingCache) return
         viewModelScope.launch {
             _state.update { it.copy(isClearingCache = true) }
-            withContext(Dispatchers.IO) {
-                runCatching {
+            val failure: Exception? = try {
+                withContext(Dispatchers.IO) {
                     imageLoader.memoryCache?.clear()
                     imageLoader.diskCache?.clear()
                 }
+                null
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                error
             }
             val size = withContext(Dispatchers.IO) {
                 runCatching { imageLoader.diskCache?.size ?: 0L }.getOrDefault(0L)
@@ -106,7 +115,11 @@ class SettingsViewModel(
                 it.copy(
                     isClearingCache = false,
                     imageCacheBytes = size,
-                    message = "图片缓存已清除",
+                    message = if (failure == null) {
+                        "图片缓存已清除"
+                    } else {
+                        "清除图片缓存失败：${failure.userMessage()}"
+                    },
                 )
             }
         }
@@ -114,21 +127,49 @@ class SettingsViewModel(
 
     fun clearSearchHistory() {
         viewModelScope.launch {
-            searchHistoryRepository.clear()
-            _state.update { it.copy(message = "搜索记录已清除") }
+            val failure = runClearing { searchHistoryRepository.clear() }
+            _state.update {
+                it.copy(
+                    message = if (failure == null) {
+                        "搜索记录已清除"
+                    } else {
+                        "清除搜索记录失败：${failure.userMessage()}"
+                    },
+                )
+            }
         }
     }
 
     fun clearReadingHistory() {
         viewModelScope.launch {
-            readingRepository.clearHistory()
-            _state.update { it.copy(message = "阅读记录已清除") }
+            val failure = runClearing { readingRepository.clearHistory() }
+            _state.update {
+                it.copy(
+                    message = if (failure == null) {
+                        "阅读记录已清除"
+                    } else {
+                        "清除阅读记录失败：${failure.userMessage()}"
+                    },
+                )
+            }
         }
     }
 
     fun dismissMessage() {
         _state.update { it.copy(message = null) }
     }
+
+    private suspend fun runClearing(block: suspend () -> Unit): Exception? = try {
+        block()
+        null
+    } catch (error: kotlinx.coroutines.CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        error
+    }
+
+    private fun Exception.userMessage(): String =
+        message?.takeIf { it.isNotBlank() } ?: this::class.simpleName ?: "未知错误"
 
     private fun launchSetting(block: suspend () -> Unit) {
         viewModelScope.launch { block() }

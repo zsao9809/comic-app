@@ -33,6 +33,7 @@ import com.baimiao.reader.data.source.manhuashe.ManhuasheSource
 import com.baimiao.reader.data.source.zaimanhua.ZaimanhuaSource
 import com.baimiao.reader.demo.DemoSeeder
 import com.baimiao.reader.demo.DemoSource
+import com.baimiao.reader.ui.screens.settings.AdultContentGate
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,10 @@ import okio.Path.Companion.toOkioPath
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val time: TimeProvider = TimeProvider.System
+
+    init {
+        AdultContentGate.init(appContext)
+    }
 
     private val baseOkHttpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -172,12 +177,14 @@ class AppContainer(context: Context) {
 
     val sourceRegistry: SourceRegistry = SourceRegistry(
         buildList {
-            jmcomicSource?.let(::add)
+            // Official sources first: Dongman is the default, MangaDex is optional.
+            add(dongmanSource)
+            add(mangaDexSource)
+            // Debug-only personal/aggregator sources come after official sources.
             manhuasheSource?.let(::add)
             zaimanhuaSource?.let(::add)
             copyMangaSource?.let(::add)
-            add(dongmanSource)
-            add(mangaDexSource)
+            jmcomicSource?.let(::add)
             demoSource?.let(::add)
         },
     )

@@ -12,6 +12,7 @@ import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
+import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
@@ -25,6 +26,9 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+internal fun normalizeTagQuery(rawTag: String): String =
+    rawTag.trim().trimStart('#').trim()
 
 data class ExploreUiState(
     val sourceId: String = "dongman",
@@ -46,6 +50,7 @@ data class ExploreUiState(
     val isRefreshing: Boolean = false,
     val error: SourceException? = null,
     val supportsStatusFilter: Boolean = true,
+    val focusSearchRequest: Int = 0,
 ) {
     val activeFilterCount: Int
         get() = filters.tagIds.size + filters.statuses.size
@@ -53,10 +58,12 @@ data class ExploreUiState(
 
 class ExploreViewModel(
     private val catalogRepository: CatalogRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     private val searchHistoryRepository: SearchHistoryRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
+    private data class PendingSearch(val query: String, val sourceId: String?)
+
     private val _state = MutableStateFlow(ExploreUiState())
     val state: StateFlow<ExploreUiState> = _state.asStateFlow()
 
@@ -64,42 +71,76 @@ class ExploreViewModel(
     private var initialJob: Job? = null
     private var popularJob: Job? = null
     private var lastSourceId: String? = null
-
-    /**
-     * One-shot author query handed over by the details screen. Removing it from the handle as soon
-     * as the ViewModel is created keeps rotation / process recreation from searching twice.
-     */
-    private var pendingAuthorQuery = savedStateHandle
-        .remove<String>(Destinations.ARG_AUTHOR_QUERY)
-        ?.trim()
-        ?.takeIf { it.isNotBlank() }
+    private var pendingSearch: PendingSearch? = null
 
     init {
+        val authorQuery = savedStateHandle
+            .remove<String>(Destinations.ARG_AUTHOR_QUERY)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+        val searchQuery = savedStateHandle
+            .remove<String>(Destinations.ARG_SEARCH_QUERY)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+        val handoffSourceId = (
+            savedStateHandle.remove<String>(Destinations.ARG_SEARCH_SOURCE_ID)
+                ?: savedStateHandle.remove<String>(Destinations.ARG_AUTHOR_SOURCE_ID)
+            )
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+        val handoffQuery = authorQuery ?: searchQuery
+        if (handoffQuery != null) {
+            pendingSearch = PendingSearch(handoffQuery, handoffSourceId)
+        }
+        if (savedStateHandle.remove<Boolean>(Destinations.ARG_FOCUS_SEARCH) == true) {
+            requestFocusSearch()
+        }
+        savedStateHandle.getStateFlow(Destinations.ARG_FOCUS_SEARCH, false)
+            .onEach { requested ->
+                if (requested) {
+                    requestFocusSearch()
+                    savedStateHandle[Destinations.ARG_FOCUS_SEARCH] = false
+                }
+            }
+            .launchIn(viewModelScope)
+
         searchHistoryRepository.observeRecent(8)
             .onEach { history -> _state.update { it.copy(searchHistory = history) } }
             .launchIn(viewModelScope)
 
         settingsRepository.settings
             .onEach { settings ->
+                val pendingSourceId = pendingSearch?.sourceId
+                if (
+                    pendingSourceId != null &&
+                    pendingSourceId != settings.activeSourceId &&
+                    isKnownSource(pendingSourceId)
+                ) {
+                    settingsRepository.setActiveSource(pendingSourceId)
+                    return@onEach
+                }
                 if (settings.activeSourceId != lastSourceId) {
                     lastSourceId = settings.activeSourceId
                     searchJob?.cancel()
                     initialJob?.cancel()
                     popularJob?.cancel()
+                    val focusRequest = _state.value.focusSearchRequest
                     _state.value = ExploreUiState(
                         sourceId = settings.activeSourceId,
                         supportsStatusFilter = catalogRepository.availableSources
                             .firstOrNull { it.id == settings.activeSourceId }
                             ?.supportsStatusFilter ?: true,
+                        focusSearchRequest = focusRequest,
                     )
                     loadInitial(settings.activeSourceId)
-                    pendingAuthorQuery?.let { query ->
-                        pendingAuthorQuery = null
+                    val pending = pendingSearch
+                    if (pending != null) {
+                        pendingSearch = null
                         viewModelScope.launch {
                             // Let discovery settle first so its state updates cannot clobber the
-                            // author search results, and consume the hand-off only once.
+                            // handed-off search results, and consume the hand-off only once.
                             initialJob?.join()
-                            searchAuthor(query)
+                            performExactSearch(pending.query)
                         }
                     }
                 }
@@ -115,6 +156,7 @@ class ExploreViewModel(
     }
 
     fun submitQuery(query: String = _state.value.query) {
+        pendingSearch = null
         val clean = query.trim()
         if (clean.isBlank()) {
             _state.update { it.copy(query = "") }
@@ -126,29 +168,60 @@ class ExploreViewModel(
     }
 
     fun clearQuery() {
+        pendingSearch = null
         _state.update { it.copy(query = "") }
         resetToDiscover()
     }
 
     /**
-     * Searches the active source for a full author credit, clearing any tag/status filters from
-     * the previous search. The complete string is kept (e.g. "A / B"); it is never split.
+     * Searches for an exact query against the active source (or [sourceId] when supplied),
+     * clearing any tag/status filters from the previous search. Used by author and tag hand-offs
+     * from the details screen; the complete string is kept and never split.
+     */
+    fun searchExact(query: String, sourceId: String? = null) {
+        val clean = query.trim()
+        if (clean.isBlank()) return
+        val targetSourceId = sourceId
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && isKnownSource(it) }
+        if (lastSourceId == null) {
+            pendingSearch = PendingSearch(clean, targetSourceId)
+            return
+        }
+        if (targetSourceId != null && targetSourceId != _state.value.sourceId) {
+            pendingSearch = PendingSearch(clean, targetSourceId)
+            viewModelScope.launch { settingsRepository.setActiveSource(targetSourceId) }
+            return
+        }
+        pendingSearch = null
+        performExactSearch(clean)
+    }
+
+    /**
+     * Searches the source for a full author credit, clearing any tag/status filters from the
+     * previous search. The complete string is kept (e.g. "A / B"); it is never split.
      */
     fun searchAuthor(author: String) {
-        val clean = author.trim()
+        searchExact(author)
+    }
+
+    fun searchAuthor(author: String, sourceId: String?) {
+        searchExact(author, sourceId)
+    }
+
+    /** Searches for a tag, stripping any leading '#' from the source value before searching. */
+    fun searchTag(tag: String) {
+        searchTag(tag, null)
+    }
+
+    fun searchTag(tag: String, sourceId: String?) {
+        val clean = normalizeTagQuery(tag)
         if (clean.isBlank()) return
-        // Update synchronously: search(reset = true) reads the latest state value.
-        _state.update {
-            it.copy(
-                query = clean,
-                activeQuery = clean,
-                filters = SearchFilters(query = clean, sort = MangaSort.RELEVANCE),
-            )
-        }
-        search(reset = true)
+        searchExact(clean, sourceId)
     }
 
     fun applyFilters(filters: SearchFilters) {
+        pendingSearch = null
         val cleanQuery = _state.value.query.trim()
         val normalized = filters.copy(
             query = cleanQuery,
@@ -180,6 +253,7 @@ class ExploreViewModel(
     }
 
     fun clearFilters() {
+        pendingSearch = null
         val current = _state.value
         _state.update {
             it.copy(
@@ -192,14 +266,56 @@ class ExploreViewModel(
         if (current.activeQuery.isNotBlank()) search(reset = true) else resetToDiscover()
     }
 
+    /**
+     * One-shot request from top-level navigation: clear any previous search state and let the
+     * screen focus its search field.
+     */
+    fun requestFocusSearch() {
+        pendingSearch = null
+        searchJob?.cancel()
+        _state.update { current ->
+            current.copy(
+                query = "",
+                activeQuery = "",
+                hasSearched = false,
+                results = emptyList(),
+                hasMore = false,
+                totalResults = null,
+                isSearching = false,
+                isLoadingMore = false,
+                isRefreshing = false,
+                error = null,
+                filters = SearchFilters(sort = MangaSort.POPULAR),
+                focusSearchRequest = current.focusSearchRequest + 1,
+            )
+        }
+        val current = _state.value
+        if (lastSourceId != null && current.popular.isEmpty() && !current.isInitialLoading) {
+            loadInitial(current.sourceId)
+        }
+    }
+
     fun retry() {
-        if (_state.value.hasSearched) search(reset = true) else loadInitial(_state.value.sourceId)
+        val current = _state.value
+        if (current.hasSearched) search(reset = true) else loadInitial(current.sourceId)
+    }
+
+    fun retryRanking() {
+        loadInitial(_state.value.sourceId)
+    }
+
+    fun retrySearch() {
+        val current = _state.value
+        if (current.hasSearched) search(reset = true) else loadInitial(current.sourceId)
     }
 
     /** Pull-to-refresh: reloads the ranking or repeats the current search. */
     fun refresh() {
         val current = _state.value
         if (current.isRefreshing) return
+        catalogRepository.availableSources
+            .filterIsInstance<DongmanSource>()
+            .forEach { it.clearTransientCache() }
         _state.update { it.copy(isRefreshing = true) }
         if (current.hasSearched) search(reset = true) else loadInitial(current.sourceId)
     }
@@ -264,6 +380,21 @@ class ExploreViewModel(
 
     fun clearHistory() {
         viewModelScope.launch { searchHistoryRepository.clear() }
+    }
+
+    private fun isKnownSource(sourceId: String): Boolean =
+        catalogRepository.availableSources.any { it.id == sourceId }
+
+    private fun performExactSearch(query: String) {
+        // Update synchronously: search(reset = true) reads the latest state value.
+        _state.update {
+            it.copy(
+                query = query,
+                activeQuery = query,
+                filters = SearchFilters(query = query, sort = MangaSort.RELEVANCE),
+            )
+        }
+        search(reset = true)
     }
 
     private fun resetToDiscover() {

@@ -9,6 +9,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -78,6 +79,43 @@ class LibraryViewModelTest {
         }
         assertEquals("书架已是最新", checked.notice)
         assertFalse(checked.isRefreshing)
+    }
+
+    @Test
+    fun `removes a single title from the library while keeping reading progress`() = runBlocking {
+        val manga = graph.source.mangaList.first()
+        val chapter = graph.source.chapterList.first()
+        graph.readingRepository.saveProgress(manga, chapter, pageIndex = 1, pageCount = 3)
+        val viewModel = createViewModel()
+        val loaded = withTimeout(5_000) {
+            viewModel.state.first { !it.isLoading && it.allItems.size == 2 }
+        }
+        val target = loaded.allItems.first { it.manga.id == manga.id }
+
+        viewModel.remove(target)
+
+        val after = withTimeout(5_000) {
+            viewModel.state.first { it.allItems.size == 1 && it.notice != null }
+        }
+        assertFalse(graph.libraryRepository.isFollowed(manga.sourceId, manga.id))
+        assertTrue(after.notice.orEmpty().contains(manga.title))
+        assertNotNull(graph.database.chapterProgressDao().find(manga.sourceId, chapter.id))
+    }
+
+    @Test
+    fun `removes multiple selected titles from the library`() = runBlocking {
+        val viewModel = createViewModel()
+        val loaded = withTimeout(5_000) {
+            viewModel.state.first { !it.isLoading && it.allItems.size == 2 }
+        }
+
+        viewModel.removeItems(loaded.allItems)
+
+        val after = withTimeout(5_000) {
+            viewModel.state.first { it.allItems.isEmpty() && it.notice != null }
+        }
+        assertTrue(after.items.isEmpty())
+        assertTrue(after.notice.orEmpty().contains("2"))
     }
 
     @Test

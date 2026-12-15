@@ -23,6 +23,8 @@ class DongmanSource internal constructor(
     private val client: OkHttpClient,
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val parser: DongmanParser = DongmanParser(),
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val cacheTtlMillis: Long = DEFAULT_CACHE_TTL_MILLIS,
 ) : ComicSource {
     override val id: String = SOURCE_ID
     override val name: String = "咚漫"
@@ -30,15 +32,18 @@ class DongmanSource internal constructor(
     override val websiteUrl: String = "https://www.dongmanmanhua.cn"
     override val supportsLatest: Boolean = true
 
-    @Volatile
-    private var rankingCache: List<Manga>? = null
+    private data class CacheEntry<T>(val value: T, val fetchedAt: Long)
 
     @Volatile
-    private var latestCache: List<Manga>? = null
+    private var rankingCache: CacheEntry<List<Manga>>? = null
 
-    private val listCache = object : LinkedHashMap<String, DongmanMangaPage>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DongmanMangaPage>?): Boolean =
-            size > 4
+    @Volatile
+    private var latestCache: CacheEntry<List<Manga>>? = null
+
+    private val listCache = object : LinkedHashMap<String, CacheEntry<DongmanMangaPage>>(4, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, CacheEntry<DongmanMangaPage>>?,
+        ): Boolean = size > 4
     }
 
     override suspend fun popular(limit: Int, offset: Int): MangaListPage = guarded {
@@ -123,27 +128,45 @@ class DongmanSource internal constructor(
         if (sort == MangaSort.RELEVANCE && query.isBlank()) MangaSort.POPULAR else sort
 
     private suspend fun ranking(): List<Manga> {
-        rankingCache?.let { return it }
+        fresh(rankingCache)?.let { return it }
         val parsed = parser.parseCards(fetchText("$baseUrl/ranking"))
         if (parsed.isEmpty()) throw SourceException.Parse()
-        rankingCache = parsed
+        rankingCache = CacheEntry(parsed, clock())
         return parsed
     }
 
     private suspend fun latest(): List<Manga> {
-        latestCache?.let { return it }
+        fresh(latestCache)?.let { return it }
         val parsed = parser.parseCards(fetchText("$baseUrl/dailySchedule"))
         if (parsed.isEmpty()) throw SourceException.Parse()
-        latestCache = parsed
+        latestCache = CacheEntry(parsed, clock())
         return parsed
     }
 
     private suspend fun listPage(mangaId: String): DongmanMangaPage {
-        synchronized(listCache) { listCache[mangaId] }?.let { return it }
+        synchronized(listCache) { fresh(listCache[mangaId]) }?.let { return it }
         val html = fetchText("$baseUrl/episodeList?titleNo=$mangaId")
         val parsed = parser.parseMangaPage(html, mangaId)
-        synchronized(listCache) { listCache[mangaId] = parsed }
+        synchronized(listCache) { listCache[mangaId] = CacheEntry(parsed, clock()) }
         return parsed
+    }
+
+    /** Drops all cached rankings and manga pages so the next request sees fresh data. */
+    fun clearTransientCache() {
+        rankingCache = null
+        latestCache = null
+        synchronized(listCache) { listCache.clear() }
+    }
+
+    /** Drops the cached detail/chapter page for one title. */
+    fun clearMangaCache(mangaId: String) {
+        synchronized(listCache) { listCache.remove(mangaId) }
+    }
+
+    private fun <T> fresh(entry: CacheEntry<T>?): T? {
+        if (entry == null) return null
+        val age = clock() - entry.fetchedAt
+        return if (age in 0 until cacheTtlMillis) entry.value else null
     }
 
     private fun page(all: List<Manga>, offset: Int, limit: Int): MangaListPage {
@@ -210,5 +233,6 @@ class DongmanSource internal constructor(
     companion object {
         const val SOURCE_ID = "dongman"
         const val DEFAULT_BASE_URL = "https://m.dongmanmanhua.cn"
+        const val DEFAULT_CACHE_TTL_MILLIS = 60_000L
     }
 }

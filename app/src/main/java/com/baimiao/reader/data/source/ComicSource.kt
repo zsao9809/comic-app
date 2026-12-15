@@ -22,6 +22,24 @@ interface ComicSource {
     val websiteUrl: String
     val supportsLatest: Boolean
 
+    /** Whether this source ships in release builds (Dongman, MangaDex). */
+    val isOfficial: Boolean
+        get() = id == SOURCE_ID_DONGMAN || id == SOURCE_ID_MANGADEX
+
+    /**
+     * Whether this source serves adult content and requires an explicit age/content confirmation
+     * before it can be selected. Only the debug-only JMComic source currently opts in.
+     */
+    val isAdultContent: Boolean
+        get() = id == SOURCE_ID_JMCOMIC
+
+    /**
+     * Whether [pages] honours the data-saver preference. Only MangaDex provides lower-resolution
+     * data-saver page URLs; other sources ignore the flag.
+     */
+    val supportsDataSaver: Boolean
+        get() = id == SOURCE_ID_MANGADEX
+
     /**
      * Whether chapters from this source can be archived for offline reading.
      *
@@ -81,4 +99,10 @@ interface ComicSource {
     suspend fun tags(): List<SourceTag>
 
     fun sortFor(query: String, sort: MangaSort): MangaSort = sort
+
+    companion object {
+        const val SOURCE_ID_DONGMAN = "dongman"
+        const val SOURCE_ID_MANGADEX = "mangadex"
+        const val SOURCE_ID_JMCOMIC = "jmcomic"
+    }
 }

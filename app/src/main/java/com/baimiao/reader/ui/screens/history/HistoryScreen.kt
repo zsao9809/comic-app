@@ -44,9 +44,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.core.model.HistoryItem
+import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.MangaCover
+import com.baimiao.reader.ui.components.OfflineBanner
 import com.baimiao.reader.ui.components.SubpageHeader
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -65,6 +67,7 @@ fun HistoryScreen(
     onDiscover: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isOnline = LocalIsOnline.current
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
     var openMenuKey by remember { mutableStateOf<String?>(null) }
     val now = remember { System.currentTimeMillis() }
@@ -91,6 +94,12 @@ fun HistoryScreen(
                 }
             },
         )
+        if (!isOnline) {
+            OfflineBanner(
+                message = "离线模式 · 已保存的阅读记录仍可查看",
+                modifier = Modifier.padding(horizontal = BaimiaoSpacing.page, vertical = 8.dp),
+            )
+        }
         when {
             state.isLoading -> InlineLoading(label = "正在翻找书签")
             state.items.isEmpty() -> EmptyState(
@@ -138,6 +147,14 @@ fun HistoryScreen(
                             },
                         )
                     }
+                }
+                item(key = "history-note") {
+                    Text(
+                        text = "从历史隐藏不会删除书架中的阅读进度；右上角「清除」会同时删除进度与已读标记。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BaimiaoTheme.colors.inkFaint,
+                        modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
+                    )
                 }
                 item(key = "footer") {
                     Spacer(Modifier.navigationBarsPadding())
@@ -268,7 +285,7 @@ private fun HistoryRow(
                     onClick = onOpenManga,
                 )
                 DropdownMenuItem(
-                    text = { Text("移除这条记录", color = BaimiaoTheme.colors.seal) },
+                    text = { Text("仅从历史隐藏（保留进度）", color = BaimiaoTheme.colors.seal) },
                     onClick = onRemove,
                 )
             }

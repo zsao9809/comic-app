@@ -1,14 +1,17 @@
 package com.baimiao.reader.data.download
 
 import android.content.Context
-import android.os.Build
 import android.net.Uri
+import android.os.Build
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.baimiao.reader.BaimiaoApplication
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.data.local.DownloadState
+import com.baimiao.reader.data.repository.DownloadRepository
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -66,13 +69,26 @@ class DownloadWorker(
                 pageCount = pages.size,
                 updatedAt = container.time.nowMillis(),
             )
+            DownloadStorage.checkFreeSpace(
+                availableBytes = DownloadRepository.availableBytes(applicationContext),
+                requiredBytes = DownloadStorage.requiredBytesForPages(pages.size),
+            )?.let { throw it }
             val directory = container.downloadStore.chapterDirectory(
                 sourceId = sourceId,
                 mangaId = entity.mangaId,
                 chapterId = chapterId,
             )
-            if (directory.exists()) directory.deleteRecursively()
-            if (!directory.mkdirs()) throw FatalDownloadException("Cannot create download directory")
+            try {
+                if (directory.exists()) directory.deleteRecursively()
+                if (!directory.mkdirs() && !directory.isDirectory) {
+                    throw StorageDownloadException(
+                        DownloadStorageFailureKind.WRITE_FAILED,
+                        "无法创建下载目录，请清理存储空间后重试",
+                    )
+                }
+            } catch (error: IOException) {
+                throw DownloadStorage.writeFailureFor(error)
+            }
             val pageFiles = mutableListOf<String>()
             var totalBytes = 0L
             pages.forEachIndexed { index, page ->
@@ -88,10 +104,15 @@ class DownloadWorker(
                 val target = File(directory, fileName)
                 val temporary = File(directory, "$fileName.part")
                 withContext(Dispatchers.IO) {
-                    temporary.writeBytes(bytes)
-                    if (!temporary.renameTo(target)) {
-                        target.writeBytes(bytes)
-                        temporary.delete()
+                    try {
+                        temporary.writeBytes(bytes)
+                        if (!temporary.renameTo(target)) {
+                            target.writeBytes(bytes)
+                            temporary.delete()
+                        }
+                    } catch (error: IOException) {
+                        runCatching { temporary.delete() }
+                        throw DownloadStorage.writeFailureFor(error)
                     }
                 }
                 currentCoroutineContext().ensureActive()
@@ -132,19 +153,23 @@ class DownloadWorker(
             // resume it; writing PAUSED here strands the download permanently.
             throw cancelled
         } catch (error: Exception) {
-            val retryable = error.isRetryable()
+            val storageFailure = error as? StorageDownloadException
+                ?: DownloadStorage.storageFailureFor(error)
+            val retryable = storageFailure == null && error.isRetryable()
+            val willRetry = retryable && runAttemptCount < MAX_ATTEMPTS
             withContext(NonCancellable) {
                 runCatching {
                     dao.updateState(
                         sourceId = sourceId,
                         chapterId = chapterId,
-                        state = if (retryable && runAttemptCount < MAX_ATTEMPTS) {
+                        state = if (willRetry) {
                             DownloadState.QUEUED.name
                         } else {
                             DownloadState.FAILED.name
                         },
                         error = when {
-                            retryable && runAttemptCount < MAX_ATTEMPTS -> "网络波动，稍后自动重试"
+                            storageFailure != null -> storageFailure.description
+                            willRetry -> "网络波动，稍后自动重试"
                             retryable -> "网络持续不稳定，请稍后重试"
                             else -> "这一章下载失败，请重试"
                         },
@@ -152,7 +177,7 @@ class DownloadWorker(
                     )
                 }
             }
-            return if (retryable && runAttemptCount < MAX_ATTEMPTS) {
+            return if (willRetry) {
                 Result.retry()
             } else {
                 Result.failure()
@@ -242,6 +267,92 @@ class DownloadWorker(
         const val PROGRESS_TOTAL = "total"
         private const val MAX_PAGE_BYTES = 40L * 1024L * 1024L
         private const val MAX_ATTEMPTS = 3
+    }
+}
+
+internal enum class DownloadStorageFailureKind {
+    NO_SPACE,
+    READ_ONLY,
+    WRITE_FAILED,
+}
+
+internal class StorageDownloadException(
+    val kind: DownloadStorageFailureKind,
+    val description: String,
+) : Exception(description)
+
+/**
+ * Shared storage classification and preflight rules for the repository (enqueue) and worker
+ * (write) so disk-full failures are never mistaken for retryable network errors.
+ */
+internal object DownloadStorage {
+    const val MIN_ENQUEUE_FREE_BYTES = 32L * 1024L * 1024L
+    const val ESTIMATED_BYTES_PER_PAGE = 512L * 1024L
+    const val MIN_WORKER_FREE_BYTES = 8L * 1024L * 1024L
+    private const val MEGABYTE = 1024L * 1024L
+
+    fun requiredBytesForPages(pageCount: Int): Long =
+        maxOf(MIN_WORKER_FREE_BYTES, pageCount.coerceAtLeast(1) * ESTIMATED_BYTES_PER_PAGE)
+
+    fun checkFreeSpace(availableBytes: Long, requiredBytes: Long): StorageDownloadException? {
+        if (availableBytes >= requiredBytes) return null
+        val missing = (requiredBytes - availableBytes).coerceAtLeast(1L)
+        return StorageDownloadException(
+            kind = DownloadStorageFailureKind.NO_SPACE,
+            description = "存储空间不足，请清理约 ${formatMegabytes(missing)} 后重试",
+        )
+    }
+
+    /**
+     * Only matches explicit out-of-space / read-only signals. Plain IO failures stay retryable as
+     * network errors; callers wrapping disk writes should use [writeFailureFor].
+     */
+    fun storageFailureFor(error: Throwable): StorageDownloadException? {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 8) {
+            if (current is ErrnoException) {
+                when (current.errno) {
+                    OsConstants.ENOSPC -> return StorageDownloadException(
+                        DownloadStorageFailureKind.NO_SPACE,
+                        "存储空间不足，请清理空间后重试",
+                    )
+                    OsConstants.EROFS -> return StorageDownloadException(
+                        DownloadStorageFailureKind.READ_ONLY,
+                        "存储不可写，无法保存下载内容",
+                    )
+                }
+            }
+            val message = current.message.orEmpty().lowercase()
+            when {
+                message.contains("enospc") ||
+                    message.contains("no space left") ||
+                    message.contains("disk full") ||
+                    message.contains("空间不足") -> return StorageDownloadException(
+                    DownloadStorageFailureKind.NO_SPACE,
+                    "存储空间不足，请清理空间后重试",
+                )
+                message.contains("erofs") ||
+                    message.contains("read-only file system") -> return StorageDownloadException(
+                    DownloadStorageFailureKind.READ_ONLY,
+                    "存储不可写，无法保存下载内容",
+                )
+            }
+            current = current.cause
+            depth++
+        }
+        return null
+    }
+
+    fun writeFailureFor(error: Throwable): StorageDownloadException =
+        storageFailureFor(error) ?: StorageDownloadException(
+            DownloadStorageFailureKind.WRITE_FAILED,
+            "写入下载文件失败，请检查存储空间后重试",
+        )
+
+    fun formatMegabytes(bytes: Long): String {
+        val megabytes = ((bytes + MEGABYTE - 1) / MEGABYTE).coerceAtLeast(1L)
+        return "$megabytes MB"
     }
 }
 

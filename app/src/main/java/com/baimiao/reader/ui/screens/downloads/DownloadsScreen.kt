@@ -53,9 +53,11 @@ import com.baimiao.reader.core.model.DownloadGroup
 import com.baimiao.reader.core.model.DownloadItem
 import com.baimiao.reader.core.model.DownloadStatus
 import com.baimiao.reader.data.repository.DownloadRepository
+import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.MangaCover
+import com.baimiao.reader.ui.components.OfflineBanner
 import com.baimiao.reader.ui.components.SubpageHeader
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -70,6 +72,7 @@ fun DownloadsScreen(
     onDiscover: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isOnline = LocalIsOnline.current
     var pendingDeleteGroup by remember { mutableStateOf<DownloadGroup?>(null) }
     var groupMenu by remember { mutableStateOf<String?>(null) }
 
@@ -94,6 +97,12 @@ fun DownloadsScreen(
                 }
             },
         )
+        if (!isOnline) {
+            OfflineBanner(
+                message = "离线模式 · 已下载章节仍可阅读，排队任务会等待网络恢复",
+                modifier = Modifier.padding(horizontal = BaimiaoSpacing.page, vertical = 8.dp),
+            )
+        }
         when {
             state.isLoading -> InlineLoading(label = "正在整理离线内容")
             state.groups.isEmpty() -> EmptyState(
@@ -162,6 +171,8 @@ fun DownloadsScreen(
                     items(group.chapters, key = { "chapter-${it.sourceId}-${it.chapterId}" }) { item ->
                         DownloadChapterRow(
                             item = item,
+                            isOnline = isOnline,
+                            wifiOnly = state.wifiOnly,
                             onOpen = {
                                 if (item.state == DownloadStatus.COMPLETED) {
                                     onOpenChapter(item.sourceId, item.mangaId, item.chapterId)
@@ -307,6 +318,8 @@ private fun DownloadGroupHeader(
 @Composable
 private fun DownloadChapterRow(
     item: DownloadItem,
+    isOnline: Boolean,
+    wifiOnly: Boolean,
     onOpen: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -335,14 +348,14 @@ private fun DownloadChapterRow(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = statusLine(item),
+                    text = downloadStatusLine(item, isOnline, wifiOnly),
                     style = MaterialTheme.typography.labelSmall,
                     color = when (item.state) {
                         DownloadStatus.FAILED -> BaimiaoTheme.colors.seal
                         DownloadStatus.COMPLETED -> BaimiaoTheme.colors.inkFaint
                         else -> BaimiaoTheme.colors.indigo
                     },
-                    maxLines = 1,
+                    maxLines = if (item.state == DownloadStatus.FAILED) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -412,11 +425,19 @@ private fun DownloadChapterRow(
     }
 }
 
-private fun statusLine(item: DownloadItem): String = when (item.state) {
+internal fun downloadStatusLine(
+    item: DownloadItem,
+    isOnline: Boolean,
+    wifiOnly: Boolean,
+): String = when (item.state) {
     DownloadStatus.COMPLETED ->
         "已下载 · ${item.pageCount} 页 · ${DownloadRepository.formatBytes(item.bytes)}"
     DownloadStatus.DOWNLOADING -> "正在下载 ${item.downloadedPages}/${item.pageCount} 页"
-    DownloadStatus.QUEUED -> "排队中，仅在网络条件满足时开始"
+    DownloadStatus.QUEUED -> when {
+        !isOnline -> "离线，等待网络恢复"
+        wifiOnly -> "排队中，等待 Wi-Fi 网络（不会使用移动流量）"
+        else -> "排队中，等待网络连接"
+    }
     DownloadStatus.PAUSED -> "已暂停 · 重新开始会从头下载"
     DownloadStatus.FAILED -> item.error ?: "下载失败，点右侧重新下载"
 }

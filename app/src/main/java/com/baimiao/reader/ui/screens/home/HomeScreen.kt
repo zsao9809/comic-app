@@ -61,6 +61,13 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isOnline = LocalIsOnline.current
+    val presentation = homeErrorPresentation(
+        isLoading = state.isLoading,
+        isOnline = isOnline,
+        error = state.error,
+        hasCatalogSections = state.sections.isNotEmpty(),
+        hasLocalContent = state.continueReading != null || state.updates.isNotEmpty(),
+    )
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -87,14 +94,25 @@ fun HomeScreen(
                 )
             }
 
-            val inlineError = state.error
-            if (inlineError != null && (state.sections.isNotEmpty() || state.continueReading != null)) {
-                item(key = "inline-error") {
-                    InlineErrorBanner(
-                        error = inlineError,
-                        onRetry = viewModel::refresh,
-                        modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
+            if (presentation.showOfflineBanner) {
+                item(key = "offline") {
+                    OfflineBanner(
+                        message = "离线模式 · 书架与阅读进度仍可用，联网后会更新推荐",
+                        modifier = Modifier.padding(horizontal = BaimiaoSpacing.page, vertical = 4.dp),
                     )
+                }
+            }
+
+            if (presentation.showInlineError) {
+                val inlineError = state.error
+                if (inlineError != null) {
+                    item(key = "inline-error") {
+                        InlineErrorBanner(
+                            error = inlineError,
+                            onRetry = viewModel::refresh,
+                            modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
+                        )
+                    }
                 }
             }
 
@@ -165,8 +183,6 @@ fun HomeScreen(
                 item(key = "section-header-${section.id}") {
                     SectionHeader(
                         title = section.title,
-                        actionLabel = "全部",
-                        onAction = onOpenExplore,
                         modifier = Modifier.padding(
                             start = BaimiaoSpacing.page,
                             end = BaimiaoSpacing.page,
@@ -184,16 +200,18 @@ fun HomeScreen(
                 }
             }
 
-            val fatalError = state.error
-            if (!state.isLoading && state.sections.isEmpty() && fatalError != null) {
-                item(key = "error-state") {
-                    ErrorState(
-                        message = fatalError.toUserMessage(),
-                        onRetry = viewModel::refresh,
-                        modifier = Modifier.padding(top = 36.dp),
-                    )
+            if (presentation.showFullPageError) {
+                val fatalError = state.error
+                if (fatalError != null) {
+                    item(key = "error-state") {
+                        ErrorState(
+                            message = fatalError.toUserMessage(),
+                            onRetry = viewModel::refresh,
+                            modifier = Modifier.padding(top = 36.dp),
+                        )
+                    }
                 }
-            } else if (!state.isLoading && state.sections.isEmpty()) {
+            } else if (presentation.showEmptyCatalog) {
                 item(key = "empty-catalog") {
                     com.baimiao.reader.ui.components.EmptyState(
                         title = "今天还没有更新",
@@ -430,6 +448,29 @@ private fun InlineErrorBanner(
                 .padding(4.dp),
         )
     }
+}
+
+internal data class HomeErrorPresentation(
+    val showOfflineBanner: Boolean,
+    val showInlineError: Boolean,
+    val showFullPageError: Boolean,
+    val showEmptyCatalog: Boolean,
+)
+
+internal fun homeErrorPresentation(
+    isLoading: Boolean,
+    isOnline: Boolean,
+    error: SourceException?,
+    hasCatalogSections: Boolean,
+    hasLocalContent: Boolean,
+): HomeErrorPresentation {
+    val hasContent = hasCatalogSections || hasLocalContent
+    return HomeErrorPresentation(
+        showOfflineBanner = !isOnline,
+        showInlineError = error != null && hasContent,
+        showFullPageError = !isLoading && !hasContent && error != null,
+        showEmptyCatalog = !isLoading && !hasContent && error == null,
+    )
 }
 
 internal fun PublicationStatus.labelZh(): String = when (this) {

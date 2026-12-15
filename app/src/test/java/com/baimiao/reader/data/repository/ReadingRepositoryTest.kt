@@ -99,6 +99,24 @@ class ReadingRepositoryTest {
     }
 
     @Test
+    fun `completed chapter resumes from first page`() = runTest {
+        repository.saveProgress(manga, chapter, pageIndex = 2, pageCount = 3)
+
+        val progress = database.chapterProgressDao().find("test", "chapter-3")!!
+        assertTrue(progress.completed)
+        assertEquals(2, progress.pageIndex)
+        assertEquals(0, repository.resumePage("test", "chapter-3"))
+    }
+
+    @Test
+    fun `partial chapter resumes from saved page`() = runTest {
+        repository.saveProgress(manga, chapter, pageIndex = 1, pageCount = 3)
+
+        assertFalse(database.chapterProgressDao().find("test", "chapter-3")!!.completed)
+        assertEquals(1, repository.resumePage("test", "chapter-3"))
+    }
+
+    @Test
     fun `resume page clamps missing progress to zero`() = runTest {
         assertEquals(0, repository.resumePage("test", "missing"))
     }

@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -104,13 +106,39 @@ fun MainNavigation(
                             onContinueReading = { sourceId, mangaId, chapterId ->
                                 navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
                             },
-                            onOpenExplore = { navController.switchTopLevel(Destinations.EXPLORE) },
+                            onOpenExplore = { navController.openExplore(focusSearch = true) },
                             onOpenLibrary = { navController.switchTopLevel(Destinations.LIBRARY) },
                         )
                     }
                 }
-                composable(Destinations.EXPLORE) {
+                composable(Destinations.EXPLORE) { entry ->
                     val vm: ExploreViewModel = viewModel(factory = viewModelFactory)
+                    val pendingQuery by entry.savedStateHandle
+                        .getStateFlow<String?>(Destinations.ARG_SEARCH_QUERY, null)
+                        .collectAsStateWithLifecycle()
+                    val pendingSourceId by entry.savedStateHandle
+                        .getStateFlow<String?>(Destinations.ARG_SEARCH_SOURCE_ID, null)
+                        .collectAsStateWithLifecycle()
+                    val focusSearch by entry.savedStateHandle
+                        .getStateFlow(Destinations.ARG_FOCUS_SEARCH, false)
+                        .collectAsStateWithLifecycle()
+                    LaunchedEffect(pendingQuery, pendingSourceId) {
+                        val query = pendingQuery?.trim().orEmpty()
+                        if (query.isNotEmpty()) {
+                            val sourceId = pendingSourceId
+                            vm.searchExact(query, sourceId)
+                        }
+                        if (pendingQuery != null || pendingSourceId != null) {
+                            entry.savedStateHandle.remove<String>(Destinations.ARG_SEARCH_QUERY)
+                            entry.savedStateHandle.remove<String>(Destinations.ARG_SEARCH_SOURCE_ID)
+                        }
+                    }
+                    LaunchedEffect(focusSearch) {
+                        if (focusSearch) {
+                            vm.requestFocusSearch()
+                            entry.savedStateHandle[Destinations.ARG_FOCUS_SEARCH] = false
+                        }
+                    }
                     ResponsiveTopLevel {
                         ExploreScreen(
                             viewModel = vm,
@@ -154,8 +182,12 @@ fun MainNavigation(
                         navArgument(Destinations.ARG_SOURCE_ID) { type = NavType.StringType },
                         navArgument(Destinations.ARG_MANGA_ID) { type = NavType.StringType },
                     ),
-                ) {
+                ) { entry ->
                     val vm: DetailsViewModel = viewModel(factory = viewModelFactory)
+                    val sourceId = entry.arguments
+                        ?.getString(Destinations.ARG_SOURCE_ID)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: vm.state.value.sourceId
                     DetailsScreen(
                         viewModel = vm,
                         onBack = { navController.popBackStack() },
@@ -164,13 +196,10 @@ fun MainNavigation(
                         },
                         onDownloads = { navController.navigate(Destinations.DOWNLOADS) },
                         onSearchAuthor = { query ->
-                            navController.navigate(Destinations.EXPLORE) {
-                                // Drop the details page and anything above home, so back returns home.
-                                popUpTo(Destinations.HOME) { inclusive = false }
-                                launchSingleTop = true
-                            }
-                            navController.getBackStackEntry(Destinations.EXPLORE)
-                                .savedStateHandle[Destinations.ARG_AUTHOR_QUERY] = query
+                            navController.openExploreSearch(query = query, sourceId = sourceId)
+                        },
+                        onSearchTag = { query ->
+                            navController.openExploreSearch(query = query, sourceId = sourceId)
                         },
                     )
                 }
@@ -260,6 +289,28 @@ private fun NavHostController.switchTopLevel(route: String) {
         }
         launchSingleTop = true
         restoreState = true
+    }
+}
+
+private fun NavHostController.openExplore(focusSearch: Boolean) {
+    switchTopLevel(Destinations.EXPLORE)
+    if (focusSearch) {
+        getBackStackEntry(Destinations.EXPLORE)
+            .savedStateHandle[Destinations.ARG_FOCUS_SEARCH] = true
+    }
+}
+
+private fun NavHostController.openExploreSearch(query: String, sourceId: String) {
+    navigate(Destinations.EXPLORE) {
+        // Drop the details page and anything above home, so back returns home.
+        popUpTo(Destinations.HOME) { inclusive = false }
+        launchSingleTop = true
+    }
+    getBackStackEntry(Destinations.EXPLORE).savedStateHandle.apply {
+        this[Destinations.ARG_SEARCH_QUERY] = query
+        if (sourceId.isNotBlank()) {
+            this[Destinations.ARG_SEARCH_SOURCE_ID] = sourceId
+        }
     }
 }
 

@@ -108,6 +108,23 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `featured title is not repeated in catalog sections`() = runBlocking {
+        val viewModel = createViewModel()
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { !it.isLoading && it.sections.isNotEmpty() }
+        }
+
+        val featured = state.featured
+        assertNotNull(featured)
+        assertTrue(
+            state.sections.all { section ->
+                section.items.none { it.key == featured!!.key }
+            },
+        )
+    }
+
+    @Test
     fun `library updates drive the follow rail`() = runBlocking {
         graph.libraryRepository.add(graph.source.mangaList.first())
         val viewModel = createViewModel()

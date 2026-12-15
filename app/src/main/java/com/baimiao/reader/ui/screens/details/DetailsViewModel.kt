@@ -17,6 +17,7 @@ import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.source.SourceRegistry
+import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
@@ -72,7 +73,7 @@ class DetailsViewModel(
     private val catalogRepository: CatalogRepository,
     private val libraryRepository: LibraryRepository,
     private val readingRepository: ReadingRepository,
-    private val downloadRepository: DownloadRepository,
+    private val downloadRepository: DownloadRepository? = null,
     private val settingsRepository: SettingsRepository,
     sources: SourceRegistry,
 ) : ViewModel() {
@@ -100,6 +101,7 @@ class DetailsViewModel(
     private var loadedRawChapterOffset = 0
     private var loadedRawChapters: List<Chapter> = emptyList()
     private var autoLoadJob: kotlinx.coroutines.Job? = null
+    private var autoLoadGeneration = 0
 
     init {
         libraryRepository.observeIsFollowed(sourceId, mangaId)
@@ -110,9 +112,11 @@ class DetailsViewModel(
             .onEach { progress ->
                 _state.update { current ->
                     val map = progress.associateBy { it.chapterId }
-                    current.copy(
-                        readStates = map,
-                        continueChapter = resolveContinueChapter(current, current.history, map),
+                    val withStates = current.copy(readStates = map)
+                    val continueChapter = resolveContinueChapter(withStates, current.history, map)
+                    withStates.copy(
+                        continueChapter = continueChapter,
+                        continuePage = resolveContinuePage(current.history, continueChapter, map),
                     )
                 }
             }
@@ -121,21 +125,21 @@ class DetailsViewModel(
         readingRepository.observeHistoryForManga(sourceId, mangaId)
             .onEach { history ->
                 _state.update { current ->
-                    current.copy(
-                        history = history,
-                        historyLoaded = true,
-                        continueChapter = resolveContinueChapter(current, history, current.readStates),
-                        continuePage = history?.pageIndex ?: 0,
+                    val withHistory = current.copy(history = history, historyLoaded = true)
+                    val continueChapter = resolveContinueChapter(withHistory, history, current.readStates)
+                    withHistory.copy(
+                        continueChapter = continueChapter,
+                        continuePage = resolveContinuePage(history, continueChapter, current.readStates),
                     )
                 }
             }
             .launchIn(viewModelScope)
 
-        downloadRepository.observeForManga(sourceId, mangaId)
-            .onEach { items ->
+        downloadRepository?.observeForManga(sourceId, mangaId)
+            ?.onEach { items ->
                 _state.update { it.copy(downloads = items.associateBy { item -> item.chapterId }) }
             }
-            .launchIn(viewModelScope)
+            ?.launchIn(viewModelScope)
 
         settingsRepository.settings
             .onEach { settings ->
@@ -153,12 +157,28 @@ class DetailsViewModel(
         load(refresh = false)
     }
 
+    fun retryDetails() {
+        invalidateDongmanCache()
+        load(refresh = false)
+    }
+
+    fun retryChapters() {
+        invalidateDongmanCache()
+        val current = _state.value
+        when {
+            current.chapters.isEmpty() -> loadChapters(reset = true)
+            current.chaptersError != null && current.hasMoreChapters -> autoLoadAllChapters()
+            current.chaptersError != null -> loadChapters(reset = true)
+            else -> loadChapters(reset = false)
+        }
+    }
+
     fun retry() {
-        if (_state.value.manga == null) load(refresh = false) else loadChapters(reset = true)
+        if (_state.value.manga == null) retryDetails() else retryChapters()
     }
 
     private fun load(refresh: Boolean) {
-        autoLoadJob?.cancel()
+        cancelAutoLoadChapters()
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -188,18 +208,19 @@ class DetailsViewModel(
                 loadedRawChapters = ChapterOrdering.dedupe(chapterPage.items)
                 _state.update { current ->
                     val shown = ChapterOrdering.sorted(loadedRawChapters, descending = true)
-                    current.copy(
+                    val next = current.copy(
+                        manga = manga,
                         chapters = shown,
                         chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown, current.chapterPageSize) - 1),
                         chaptersLoading = false,
                         hasMoreChapters = chapterPage.hasMore,
                         totalChapters = chapterPage.total,
                         chaptersError = null,
-                        continueChapter = resolveContinueChapter(
-                            current.copy(manga = manga, chapters = shown),
-                            current.history,
-                            current.readStates,
-                        ),
+                    )
+                    val continueChapter = resolveContinueChapter(next, current.history, current.readStates)
+                    next.copy(
+                        continueChapter = continueChapter,
+                        continuePage = resolveContinuePage(current.history, continueChapter, current.readStates),
                     )
                 }
                 if (chapterPage.hasMore) autoLoadAllChapters()
@@ -221,7 +242,7 @@ class DetailsViewModel(
 
     private fun loadChapters(reset: Boolean) {
         if (reset) {
-            autoLoadJob?.cancel()
+            cancelAutoLoadChapters()
             _state.update { it.copy(isLoadingMoreChapters = false) }
         }
         if (_state.value.isLoadingMoreChapters) return
@@ -249,7 +270,7 @@ class DetailsViewModel(
                 loadedRawChapters = ChapterOrdering.dedupe(raw)
                 _state.update { current ->
                     val shown = ChapterOrdering.sorted(loadedRawChapters, descending = true)
-                    current.copy(
+                    val next = current.copy(
                         chapters = shown,
                         chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown, current.chapterPageSize) - 1),
                         chaptersLoading = false,
@@ -258,7 +279,13 @@ class DetailsViewModel(
                         totalChapters = page.total ?: current.totalChapters,
                         chaptersError = null,
                     )
+                    val continueChapter = resolveContinueChapter(next, current.history, current.readStates)
+                    next.copy(
+                        continueChapter = continueChapter,
+                        continuePage = resolveContinuePage(current.history, continueChapter, current.readStates),
+                    )
                 }
+                if (page.hasMore) autoLoadAllChapters()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -273,12 +300,26 @@ class DetailsViewModel(
         }
     }
 
-    fun loadMoreChapters() = loadChapters(reset = false)
+    fun loadMoreChapters() {
+        val current = _state.value
+        if (current.chaptersError != null && current.hasMoreChapters) {
+            autoLoadAllChapters()
+        } else {
+            loadChapters(reset = false)
+        }
+    }
+
+    private fun cancelAutoLoadChapters() {
+        autoLoadGeneration++
+        autoLoadJob?.cancel()
+        autoLoadJob = null
+    }
 
     private fun autoLoadAllChapters() {
-        autoLoadJob?.cancel()
+        cancelAutoLoadChapters()
+        val generation = autoLoadGeneration
+        _state.update { it.copy(isLoadingMoreChapters = true) }
         autoLoadJob = viewModelScope.launch {
-            _state.update { it.copy(isLoadingMoreChapters = true) }
             try {
                 var attempts = 0
                 while (_state.value.hasMoreChapters && attempts < MAX_AUTO_CHAPTER_PAGES) {
@@ -297,12 +338,17 @@ class DetailsViewModel(
                     loadedRawChapters = ChapterOrdering.dedupe(loadedRawChapters + page.items)
                     _state.update { current ->
                         val shown = ChapterOrdering.sorted(loadedRawChapters, descending = true)
-                        current.copy(
+                        val next = current.copy(
                             chapters = shown,
                             chapterPage = current.chapterPage.coerceIn(0, pageCountFor(shown, current.chapterPageSize) - 1),
                             hasMoreChapters = page.hasMore,
                             totalChapters = page.total ?: current.totalChapters,
                             chaptersError = null,
+                        )
+                        val continueChapter = resolveContinueChapter(next, current.history, current.readStates)
+                        next.copy(
+                            continueChapter = continueChapter,
+                            continuePage = resolveContinuePage(current.history, continueChapter, current.readStates),
                         )
                     }
                     if (!page.hasMore) break
@@ -313,7 +359,9 @@ class DetailsViewModel(
             } catch (error: Exception) {
                 _state.update { it.copy(chaptersError = error.asSourceException()) }
             } finally {
-                _state.update { it.copy(isLoadingMoreChapters = false) }
+                if (generation == autoLoadGeneration) {
+                    _state.update { it.copy(isLoadingMoreChapters = false) }
+                }
             }
         }
     }
@@ -362,13 +410,14 @@ class DetailsViewModel(
             return
         }
         val manga = _state.value.manga ?: return
+        val downloads = downloadRepository ?: return
         viewModelScope.launch {
             val existing = _state.value.downloads[chapter.id]
             if (existing?.state == DownloadStatus.COMPLETED) {
                 _state.update { it.copy(message = "这一话已经下载好了") }
                 return@launch
             }
-            runCatching { downloadRepository.enqueue(manga, chapter) }
+            runCatching { downloads.enqueue(manga, chapter) }
                 .onSuccess { _state.update { it.copy(message = "已加入下载队列") } }
                 .onFailure { _state.update { it.copy(message = "暂时无法下载，请稍后重试") } }
         }
@@ -394,8 +443,7 @@ class DetailsViewModel(
         if (history == null && !current.historyLoaded) return null
         if (history != null) {
             val loaded = current.chapters.firstOrNull { it.id == history.chapter.id }
-            if (loaded != null) return loaded
-            return Chapter(
+            val historyChapter = loaded ?: Chapter(
                 sourceId = history.manga.sourceId,
                 id = history.chapter.id,
                 mangaId = history.manga.id,
@@ -404,9 +452,36 @@ class DetailsViewModel(
                 pageCount = history.chapter.pageCount,
                 language = "zh",
             )
+            if (readStates[history.chapter.id]?.completed != true) return historyChapter
+            val ascending = ChapterOrdering.sortedAscending(current.chapters)
+            val historyIndex = ascending.indexOfFirst { it.id == history.chapter.id }
+            if (historyIndex >= 0) {
+                val nextUnread = ascending
+                    .drop(historyIndex + 1)
+                    .firstOrNull { readStates[it.id]?.completed != true }
+                if (nextUnread != null) return nextUnread
+            }
+            return historyChapter
         }
         val ascending = ChapterOrdering.sortedAscending(current.chapters)
         return ascending.firstOrNull { readStates[it.id]?.completed != true } ?: ascending.firstOrNull()
+    }
+
+    private fun resolveContinuePage(
+        history: HistoryItem?,
+        continueChapter: Chapter?,
+        readStates: Map<String, ChapterReadState>,
+    ): Int {
+        if (history == null || continueChapter == null) return 0
+        if (continueChapter.id != history.chapter.id) return 0
+        if (readStates[history.chapter.id]?.completed == true) return 0
+        return history.pageIndex.coerceAtLeast(0)
+    }
+
+    private fun invalidateDongmanCache() {
+        catalogRepository.availableSources
+            .filterIsInstance<DongmanSource>()
+            .forEach { it.clearMangaCache(mangaId) }
     }
 
     private fun pageCountFor(chapters: List<Chapter>, pageSize: Int): Int =

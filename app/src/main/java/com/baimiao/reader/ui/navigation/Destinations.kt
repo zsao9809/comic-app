@@ -23,6 +23,18 @@ object Destinations {
     const val ARG_CHAPTER_ID = "chapterId"
     const val ARG_AUTHOR_QUERY = "author_query"
 
+    /** One-shot search hand-off written by navigation and consumed by the Explore screen. */
+    const val ARG_SEARCH_QUERY = "search_query"
+
+    /** Source the handed-off author/tag search must run against. */
+    const val ARG_SEARCH_SOURCE_ID = "search_source_id"
+
+    /** Legacy/compatibility key for an author search hand-off source. */
+    const val ARG_AUTHOR_SOURCE_ID = "author_source_id"
+
+    /** One-shot request to clear the previous Explore search and focus the search field. */
+    const val ARG_FOCUS_SEARCH = "focus_search"
+
     val topLevel = setOf(HOME, EXPLORE, LIBRARY, PROFILE)
 
     fun details(sourceId: String, mangaId: String): String =

@@ -36,6 +36,9 @@ import coil3.compose.AsyncImagePainter
 import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.ImageFit
 
+/** The error overlay always paints a dark scrim, so its text/actions stay light regardless of background. */
+internal val ReaderErrorOverlayInk = Color(0xFFF3EFE5)
+
 @Composable
 fun ReaderPage(
     page: ComicPage,
@@ -48,13 +51,15 @@ fun ReaderPage(
     modifier: Modifier = Modifier,
     fillScreen: Boolean,
     customAccessibilityActions: List<CustomAccessibilityAction> = emptyList(),
+    isRefreshing: Boolean = false,
+    refreshVersion: Int = 0,
     onRetryPage: (() -> Unit)? = null,
 ) {
-    var aspectRatio by remember(page.imageUrl) { mutableFloatStateOf(0.72f) }
-    var loadState by remember(page.imageUrl) {
+    var aspectRatio by remember(page.imageUrl, refreshVersion) { mutableFloatStateOf(0.72f) }
+    var loadState by remember(page.imageUrl, refreshVersion) {
         mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty)
     }
-    var retryNonce by remember(page.imageUrl) { mutableIntStateOf(0) }
+    var retryNonce by remember(page.imageUrl, refreshVersion) { mutableIntStateOf(0) }
 
     val layoutModifier = if (fillScreen) {
         Modifier.fillMaxSize()
@@ -77,7 +82,7 @@ fun ReaderPage(
             },
         contentAlignment = Alignment.Center,
     ) {
-        key(retryNonce) {
+        key(page.imageUrl, refreshVersion, retryNonce) {
             AsyncImage(
                 model = page.imageUrl,
                 contentDescription = null,
@@ -103,14 +108,20 @@ fun ReaderPage(
                 PageLoading(foreground = foreground, pageNumber = pageNumber, showPageNumber = showPageNumber)
             }
             is AsyncImagePainter.State.Error -> {
-                PageLoadError(
-                    foreground = foreground,
-                    onRetry = {
-                        loadState = AsyncImagePainter.State.Loading(null)
-                        retryNonce++
-                        onRetryPage?.invoke()
-                    },
-                )
+                if (isRefreshing) {
+                    PageRefreshing()
+                } else {
+                    PageLoadError(
+                        onRetry = {
+                            if (onRetryPage != null) {
+                                onRetryPage()
+                            } else {
+                                loadState = AsyncImagePainter.State.Loading(null)
+                                retryNonce++
+                            }
+                        },
+                    )
+                }
             }
             is AsyncImagePainter.State.Success -> Unit
         }
@@ -144,7 +155,7 @@ private fun PageLoading(foreground: Color, pageNumber: Int, showPageNumber: Bool
 }
 
 @Composable
-private fun PageLoadError(foreground: Color, onRetry: () -> Unit) {
+private fun PageLoadError(onRetry: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -155,12 +166,36 @@ private fun PageLoadError(foreground: Color, onRetry: () -> Unit) {
             Text(
                 text = "这一页没有加载出来",
                 style = MaterialTheme.typography.titleMedium,
-                color = Color(0xFFF3EFE5),
+                color = ReaderErrorOverlayInk,
             )
             androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
             TextButton(onClick = onRetry) {
-                Text("重试", color = foreground)
+                Text("重试", color = ReaderErrorOverlayInk)
             }
+        }
+    }
+}
+
+@Composable
+private fun PageRefreshing() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.72f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                color = ReaderErrorOverlayInk.copy(alpha = 0.92f),
+                strokeWidth = 1.5.dp,
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+            Text(
+                text = "正在刷新页面…",
+                style = MaterialTheme.typography.labelMedium,
+                color = ReaderErrorOverlayInk,
+            )
         }
     }
 }

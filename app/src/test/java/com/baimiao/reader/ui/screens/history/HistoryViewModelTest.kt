@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -74,5 +75,19 @@ class HistoryViewModelTest {
             graph.database.chapterProgressDao()
                 .find("fake", chapter.id)!!.completed,
         )
+    }
+
+    @Test
+    fun `clearing history removes chapter progress as well`() = runBlocking {
+        val manga = graph.source.mangaList.first()
+        val chapter = graph.source.chapterList.first()
+        graph.readingRepository.saveProgress(manga, chapter, pageIndex = 2, pageCount = 3)
+        val viewModel = graph.track(HistoryViewModel(graph.readingRepository, graph.time))
+        withTimeout(5_000) { viewModel.state.first { it.items.isNotEmpty() } }
+
+        viewModel.clearHistory()
+
+        withTimeout(5_000) { viewModel.state.first { it.items.isEmpty() && !it.isLoading } }
+        assertNull(graph.database.chapterProgressDao().find("fake", chapter.id))
     }
 }

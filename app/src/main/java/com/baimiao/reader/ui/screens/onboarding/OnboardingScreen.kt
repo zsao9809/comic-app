@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
+import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.core.model.ReaderMode
 import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.ThemeMode
@@ -365,8 +366,13 @@ private fun SetupStep(
                 .background(BaimiaoTheme.colors.rule),
         )
         Spacer(Modifier.height(16.dp))
+        val contentNotice = if (BuildConfig.DEBUG) {
+            "默认内容源为咚漫官网公开的免费章节，可选 MangaDex 公共 API。当前为 Debug 个人预览，另含仅作者个人调试使用的非官方聚合源与成人源（JMComic），release 构建不注册。\n白描不托管漫画；阅读记录只保存在这台设备上，可随时清除。"
+        } else {
+            "默认内容源为咚漫官网公开的免费章节，可选 MangaDex 公共 API。白描不托管漫画，也不内置非官方聚合站点。\n阅读记录只保存在这台设备上，可随时清除。"
+        }
         Text(
-            text = "内容来自 MangaDex 公共 API。白描不托管漫画，也不内置第三方盗版站点。\n阅读记录只保存在这台设备上，可随时清除。",
+            text = contentNotice,
             style = MaterialTheme.typography.bodySmall,
             color = BaimiaoTheme.colors.inkMuted,
         )

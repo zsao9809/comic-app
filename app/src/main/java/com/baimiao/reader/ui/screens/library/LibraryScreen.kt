@@ -1,7 +1,9 @@
 package com.baimiao.reader.ui.screens.library
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,14 +27,18 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,12 +56,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.core.model.LibraryItem
+import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.OfflineBanner
-import com.baimiao.reader.ui.LocalIsOnline
+import com.baimiao.reader.ui.screens.home.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 
@@ -69,6 +76,16 @@ fun LibraryScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isOnline = LocalIsOnline.current
     var sortMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var menuKey by remember { mutableStateOf<String?>(null) }
+    var pendingRemovalKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val selectedSet = selectedKeys.toSet()
+    val toggleSelection: (String) -> Unit = { key ->
+        val next = if (key in selectedSet) selectedKeys - key else selectedKeys + key
+        selectedKeys = next
+        selectionMode = next.isNotEmpty()
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -97,10 +114,26 @@ fun LibraryScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
-                    LibraryHeader(
-                        isRefreshing = state.isRefreshing,
-                        onRefresh = viewModel::checkForUpdates,
-                    )
+                    if (selectionMode) {
+                        LibrarySelectionHeader(
+                            selectedCount = selectedKeys.size,
+                            onCancel = {
+                                selectionMode = false
+                                selectedKeys = emptyList()
+                                pendingRemovalKeys = emptyList()
+                            },
+                            onRemove = {
+                                if (selectedKeys.isNotEmpty()) {
+                                    pendingRemovalKeys = selectedKeys
+                                }
+                            },
+                        )
+                    } else {
+                        LibraryHeader(
+                            isRefreshing = state.isRefreshing,
+                            onRefresh = viewModel::checkForUpdates,
+                        )
+                    }
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }, key = "filters") {
@@ -176,16 +209,22 @@ fun LibraryScreen(
                     }
                 }
 
-                state.notice?.let { notice ->
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "notice") {
-                        InlineNotice(message = notice, onDismiss = viewModel::dismissNotice)
-                    }
-                }
-                state.error?.let {
+                val error = state.error
+                val notice = state.notice
+                if (error != null) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "error") {
                         InlineNotice(
-                            message = "检查更新时遇到问题，请稍后再试。",
-                            onDismiss = viewModel::dismissNotice,
+                            message = error.toUserMessage(),
+                            actionLabel = "重试",
+                            onAction = viewModel::checkForUpdates,
+                        )
+                    }
+                } else if (notice != null) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "notice") {
+                        InlineNotice(
+                            message = notice,
+                            actionLabel = "知道了",
+                            onAction = viewModel::dismissNotice,
                         )
                     }
                 }
@@ -226,9 +265,36 @@ fun LibraryScreen(
                             key = { it.manga.key.value },
                             contentType = { "library-item" },
                         ) { item ->
+                            val key = item.manga.key.value
                             LibraryTile(
                                 item = item,
-                                onClick = { onOpenManga(item.manga.sourceId, item.manga.id) },
+                                selectionMode = selectionMode,
+                                selected = key in selectedSet,
+                                menuOpen = menuKey == key,
+                                onClick = {
+                                    if (selectionMode) {
+                                        toggleSelection(key)
+                                    } else {
+                                        onOpenManga(item.manga.sourceId, item.manga.id)
+                                    }
+                                },
+                                onLongClick = {
+                                    if (selectionMode) {
+                                        toggleSelection(key)
+                                    } else {
+                                        menuKey = key
+                                    }
+                                },
+                                onDismissMenu = { menuKey = null },
+                                onStartSelection = {
+                                    menuKey = null
+                                    selectionMode = true
+                                    if (key !in selectedKeys) selectedKeys = selectedKeys + key
+                                },
+                                onRemoveRequest = {
+                                    menuKey = null
+                                    pendingRemovalKeys = listOf(key)
+                                },
                                 onContinue = {
                                     val chapterId = item.lastReadChapterId
                                     if (chapterId != null) {
@@ -242,6 +308,79 @@ fun LibraryScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (pendingRemovalKeys.isNotEmpty()) {
+        val pendingItems = state.allItems.filter { it.manga.key.value in pendingRemovalKeys }
+        AlertDialog(
+            onDismissRequest = { pendingRemovalKeys = emptyList() },
+            containerColor = BaimiaoTheme.colors.paperRaised,
+            titleContentColor = BaimiaoTheme.colors.ink,
+            textContentColor = BaimiaoTheme.colors.inkMuted,
+            title = {
+                Text(
+                    if (pendingItems.size > 1) {
+                        "移除 ${pendingItems.size} 本作品？"
+                    } else {
+                        "从书架移除？"
+                    },
+                )
+            },
+            text = {
+                Text(
+                    if (pendingItems.size == 1) {
+                        "将《${pendingItems.single().manga.title}》移出书架，阅读记录与已下载内容会保留。"
+                    } else {
+                        "将所选作品移出书架，阅读记录与已下载内容会保留。"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val items = pendingItems
+                        pendingRemovalKeys = emptyList()
+                        selectionMode = false
+                        selectedKeys = emptyList()
+                        viewModel.removeItems(items)
+                    },
+                ) {
+                    Text("移除", color = BaimiaoTheme.colors.seal)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemovalKeys = emptyList() }) {
+                    Text("取消", color = BaimiaoTheme.colors.inkMuted)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun LibrarySelectionHeader(
+    selectedCount: Int,
+    onCancel: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("library_selection_header"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "已选 $selectedCount 本",
+            style = MaterialTheme.typography.headlineSmall,
+            color = BaimiaoTheme.colors.ink,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onCancel) {
+            Text("取消", color = BaimiaoTheme.colors.inkMuted)
+        }
+        TextButton(onClick = onRemove, enabled = selectedCount > 0) {
+            Text("移除", color = BaimiaoTheme.colors.seal)
         }
     }
 }
@@ -305,86 +444,138 @@ private fun LibraryFilterTab(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibraryTile(
     item: LibraryItem,
+    selectionMode: Boolean,
+    selected: Boolean,
+    menuOpen: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onDismissMenu: () -> Unit,
+    onStartSelection: () -> Unit,
+    onRemoveRequest: () -> Unit,
     onContinue: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .testTag("manga_${item.manga.id}")
-            .clickable(role = Role.Button, onClick = onClick),
-    ) {
-        Box {
-            MangaCover(
-                coverUrl = item.manga.coverUrl,
-                title = item.manga.title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f),
-            )
-            if (item.lastReadChapterId == null) {
-                Box(
+    Box {
+        Column(
+            modifier = Modifier
+                .testTag("manga_${item.manga.id}")
+                .combinedClickable(
+                    onClickLabel = if (selectionMode) {
+                        if (selected) "取消选择" else "选择"
+                    } else {
+                        "查看详情"
+                    },
+                    role = Role.Button,
+                    onLongClickLabel = if (selectionMode) null else "更多操作",
+                    onLongClick = onLongClick,
+                    onClick = onClick,
+                ),
+        ) {
+            Box {
+                MangaCover(
+                    coverUrl = item.manga.coverUrl,
+                    title = item.manga.title,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(7.dp)
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(BaimiaoTheme.colors.seal),
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f),
                 )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(BaimiaoTheme.colors.night.copy(alpha = 0.12f)),
-            ) {
+                if (selectionMode) {
+                    Icon(
+                        imageVector = if (selected) {
+                            Icons.Outlined.CheckCircle
+                        } else {
+                            Icons.Outlined.RadioButtonUnchecked
+                        },
+                        contentDescription = if (selected) "已选择" else "未选择",
+                        tint = if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.inkMuted,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(22.dp)
+                            .background(BaimiaoTheme.colors.paper.copy(alpha = 0.86f), CircleShape),
+                    )
+                } else if (item.lastReadChapterId == null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(7.dp)
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(BaimiaoTheme.colors.seal),
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(item.progress)
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
                         .height(2.dp)
-                        .background(BaimiaoTheme.colors.seal),
+                        .background(BaimiaoTheme.colors.night.copy(alpha = 0.12f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(item.progress)
+                            .height(2.dp)
+                            .background(BaimiaoTheme.colors.seal),
+                    )
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = item.manga.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = BaimiaoTheme.colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = when {
+                    item.lastReadChapterId != null -> "读到 ${item.lastReadChapterTitle ?: "上次阅读"}"
+                    item.manga.latestChapter != null -> "更新至${item.manga.latestChapter}"
+                    else -> item.manga.author ?: "尚未开始"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = BaimiaoTheme.colors.inkFaint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!selectionMode) {
+                Text(
+                    text = if (item.lastReadChapterId != null) "继续 ›" else "开始读 ›",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BaimiaoTheme.colors.indigo,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clickable(role = Role.Button, onClick = onContinue)
+                        .padding(vertical = 2.dp),
                 )
             }
         }
-        Spacer(Modifier.height(7.dp))
-        Text(
-            text = item.manga.title,
-            style = MaterialTheme.typography.titleSmall,
-            color = BaimiaoTheme.colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = when {
-                item.lastReadChapterId != null -> "读到 ${item.lastReadChapterTitle ?: "上次阅读"}"
-                item.manga.latestChapter != null -> "更新至${item.manga.latestChapter}"
-                else -> item.manga.author ?: "尚未开始"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = BaimiaoTheme.colors.inkFaint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = if (item.lastReadChapterId != null) "继续 ›" else "开始读 ›",
-            style = MaterialTheme.typography.labelSmall,
-            color = BaimiaoTheme.colors.indigo,
-            modifier = Modifier
-                .padding(top = 4.dp)
-                .clickable(role = Role.Button, onClick = onContinue)
-                .padding(vertical = 2.dp),
-        )
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = onDismissMenu,
+            containerColor = BaimiaoTheme.colors.paperRaised,
+        ) {
+            DropdownMenuItem(
+                text = { Text("从书架移除", color = BaimiaoTheme.colors.seal) },
+                onClick = onRemoveRequest,
+            )
+            DropdownMenuItem(
+                text = { Text("选择多本") },
+                onClick = onStartSelection,
+            )
+        }
     }
 }
 
 @Composable
 private fun InlineNotice(
     message: String,
-    onDismiss: () -> Unit,
+    actionLabel: String,
+    onAction: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -401,11 +592,11 @@ private fun InlineNotice(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = "知道了",
+            text = actionLabel,
             style = MaterialTheme.typography.labelLarge,
             color = BaimiaoTheme.colors.indigo,
             modifier = Modifier
-                .clickable(onClick = onDismiss)
+                .clickable(role = Role.Button, onClick = onAction)
                 .padding(start = 10.dp, top = 4.dp, bottom = 4.dp),
         )
     }

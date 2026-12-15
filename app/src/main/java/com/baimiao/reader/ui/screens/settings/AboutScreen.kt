@@ -28,6 +28,13 @@ import com.baimiao.reader.ui.theme.BaimiaoTheme
 
 @Composable
 fun AboutScreen(onBack: () -> Unit, onPrivacy: () -> Unit) {
+    val contentBody = buildString {
+        append("默认内容源为咚漫官网公开的免费章节，可选 MangaDex 公共 API（仅安全分级的中文与繁体中文内容）。")
+        if (BuildConfig.DEBUG) {
+            append("当前为 Debug 个人预览，还注册非官方聚合源「漫画社」「再漫画」「拷贝漫画」、成人内容源「JMComic」与演示书库，仅供作者个人调试使用，release 构建不注册；JMComic 首次选择前需确认已成年并了解成人内容分级。")
+        }
+        append("白描不托管漫画，也不绕过任何付费或登录限制。作品与汉化内容归原作者、出版方与汉化组所有，请在条件允许时支持正版。")
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         SubpageHeader(title = "关于白描", onBack = onBack)
         Column(
@@ -66,15 +73,15 @@ fun AboutScreen(onBack: () -> Unit, onPrivacy: () -> Unit) {
             )
             AboutSection(
                 title = "内容与版权",
-                body = "默认内容源为咚漫官网公开的免费章节，另可选 MangaDex 公共 API。Debug 个人预览还包含非官方聚合源漫画社、再漫画、拷贝漫画，仅供作者个人使用，release 构建不注册。白描不托管漫画，也不绕过任何付费或登录限制。作品与汉化内容归原作者、出版方与汉化组所有，请在条件允许时支持正版。",
+                body = contentBody,
             )
             AboutSection(
                 title = "隐私",
-                body = "你的书架、阅读进度、搜索记录和下载只保存在本机。应用不创建账号、不上传阅读数据。加载网络图片与内容时，请求会直接发送到你选择的内容源。",
+                body = "你的书架、阅读进度、搜索记录和下载只保存在本机。应用不创建账号、不上传阅读数据。加载网络图片与内容时，请求会直接发送到你选择的内容源及其图片 CDN，搜索时还会发送搜索词；在线图片会进入最多 256 MB 的本地缓存，可在设置中清除。",
             )
             AboutSection(
                 title = "开源与致谢",
-                body = "使用 Kotlin、Jetpack Compose、Room、Coil、Retrofit、OkHttp、WorkManager 与 kotlinx.serialization 构建。演示书库中的画作与故事均为原创虚构内容。界面排版使用基于 Noto Serif SC 子集改名的 Baimiao Serif，遵循 SIL Open Font License。完整第三方许可见仓库 licenses/ 目录。",
+                body = "使用 Kotlin、Jetpack Compose、Room、Coil、Retrofit、OkHttp、WorkManager 与 kotlinx.serialization 构建。演示书库中的画作与故事均为原创虚构内容，只存在于 Debug 构建。界面排版使用基于 Noto Serif SC 子集改名的 Baimiao Serif，遵循 SIL Open Font License。完整许可文本随应用内置并随仓库 licenses/ 目录发布。",
             )
             Text(
                 text = "查看隐私与许可",

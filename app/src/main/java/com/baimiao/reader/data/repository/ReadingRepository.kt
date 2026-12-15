@@ -36,8 +36,14 @@ class ReadingRepository(
     fun observeChapterStates(sourceId: String, mangaId: String): Flow<List<ChapterReadState>> =
         progressDao.observeForManga(sourceId, mangaId).map { rows -> rows.map { it.toReadState() } }
 
-    suspend fun resumePage(sourceId: String, chapterId: String): Int =
-        progressDao.find(sourceId, chapterId)?.pageIndex?.coerceAtLeast(0) ?: 0
+    /**
+     * Returns the page to reopen a chapter at. Already-completed chapters restart from the first
+     * page so re-reading starts at the beginning instead of the last page.
+     */
+    suspend fun resumePage(sourceId: String, chapterId: String): Int {
+        val progress = progressDao.find(sourceId, chapterId) ?: return 0
+        return if (progress.completed) 0 else progress.pageIndex.coerceAtLeast(0)
+    }
 
     /**
      * Persists page progress and refreshes the per-title history row atomically. A chapter that

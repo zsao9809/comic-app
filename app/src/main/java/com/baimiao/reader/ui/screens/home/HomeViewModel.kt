@@ -91,22 +91,29 @@ class HomeViewModel(
                     val popularDeferred = async { catalogRepository.popular(sourceId = sourceId, offset = 0) }
                     latestDeferred.await() to popularDeferred.await()
                 }
+                val featured = latest.items.firstOrNull() ?: popular.items.firstOrNull()
+                val latestItems = latest.items
+                    .filterNot { featured != null && it.key == featured.key }
+                    .take(9)
+                val popularItems = popular.items
+                    .filterNot { featured != null && it.key == featured.key }
+                    .take(12)
                 val sections = buildList {
-                    if (latest.items.isNotEmpty()) {
+                    if (latestItems.isNotEmpty()) {
                         add(
                             HomeSection(
                                 id = "latest",
                                 title = if (sourceId == "demo") "今夜上新" else "最近更新",
-                                items = latest.items.take(9),
+                                items = latestItems,
                             ),
                         )
                     }
-                    if (popular.items.isNotEmpty()) {
+                    if (popularItems.isNotEmpty()) {
                         add(
                             HomeSection(
                                 id = "popular",
                                 title = if (sourceId == "demo") "值得再读" else "热门作品",
-                                items = popular.items.take(12),
+                                items = popularItems,
                             ),
                         )
                     }
@@ -116,7 +123,7 @@ class HomeViewModel(
                         isLoading = false,
                         isRefreshing = false,
                         sections = sections,
-                        featured = latest.items.firstOrNull() ?: popular.items.firstOrNull(),
+                        featured = featured,
                         sourceId = sourceId,
                         error = null,
                     )

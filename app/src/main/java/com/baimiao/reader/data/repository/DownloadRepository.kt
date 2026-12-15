@@ -1,6 +1,7 @@
 package com.baimiao.reader.data.repository
 
 import android.content.Context
+import android.os.StatFs
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.Data
@@ -15,19 +16,25 @@ import com.baimiao.reader.core.model.DownloadGroup
 import com.baimiao.reader.core.model.DownloadItem
 import com.baimiao.reader.core.model.DownloadStatus
 import com.baimiao.reader.core.model.Manga
+import com.baimiao.reader.data.download.DownloadStorage
 import com.baimiao.reader.data.download.DownloadStore
 import com.baimiao.reader.data.download.DownloadWorker
 import com.baimiao.reader.data.local.DownloadDao
 import com.baimiao.reader.data.local.DownloadEntity
 import com.baimiao.reader.data.local.DownloadState
 import com.baimiao.reader.data.preferences.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 
 class DownloadRepository(
     context: Context,
@@ -36,7 +43,19 @@ class DownloadRepository(
     private val settingsRepository: SettingsRepository,
     private val workManager: WorkManager,
     private val time: TimeProvider = TimeProvider.System,
+    private val availableBytesProvider: () -> Long = { availableBytes(context) },
+    private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : DownloadReader {
+    init {
+        // Re-apply the current Wi-Fi-only policy to already queued chapters whenever the setting
+        // changes so the summary and the actual WorkManager constraints stay in sync.
+        settingsRepository.settings
+            .map { it.downloads.wifiOnly }
+            .distinctUntilChanged()
+            .onEach { wifiOnly -> rescheduleQueued(wifiOnly) }
+            .launchIn(backgroundScope)
+    }
+
     fun observeAll(): Flow<List<DownloadItem>> =
         dao.observeAll().map { rows -> rows.map { it.toItem() } }
 
@@ -75,7 +94,7 @@ class DownloadRepository(
         val existing = dao.find(manga.sourceId, chapter.id)
         if (existing?.state == DownloadState.COMPLETED.name) return existing.toItem()
         val now = time.nowMillis()
-        val entity = DownloadEntity(
+        val queued = DownloadEntity(
             sourceId = manga.sourceId,
             chapterId = chapter.id,
             mangaId = manga.id,
@@ -92,8 +111,24 @@ class DownloadRepository(
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
         )
+        val storageError = DownloadStorage.checkFreeSpace(
+            availableBytes = availableBytesProvider(),
+            requiredBytes = DownloadStorage.MIN_ENQUEUE_FREE_BYTES,
+        )
+        val entity = if (storageError != null) {
+            queued.copy(
+                state = DownloadState.FAILED.name,
+                error = storageError.description,
+            )
+        } else {
+            queued
+        }
         dao.upsert(entity)
-        schedule(entity, replace = true)
+        if (storageError != null) {
+            workManager.cancelUniqueWork(workName(entity.sourceId, entity.chapterId))
+        } else {
+            schedule(entity, replace = true)
+        }
         return entity.toItem()
     }
 
@@ -108,9 +143,24 @@ class DownloadRepository(
         workManager.cancelUniqueWork(workName(item.sourceId, item.chapterId))
     }
 
-    suspend fun resume(item: DownloadItem) {
-        val entity = dao.find(item.sourceId, item.chapterId) ?: return
-        if (entity.state == DownloadState.COMPLETED.name) return
+    suspend fun resume(item: DownloadItem): Boolean {
+        val entity = dao.find(item.sourceId, item.chapterId) ?: return false
+        if (entity.state == DownloadState.COMPLETED.name) return false
+        val storageError = DownloadStorage.checkFreeSpace(
+            availableBytes = availableBytesProvider(),
+            requiredBytes = DownloadStorage.MIN_ENQUEUE_FREE_BYTES,
+        )
+        if (storageError != null) {
+            workManager.cancelUniqueWork(workName(item.sourceId, item.chapterId))
+            dao.updateState(
+                sourceId = item.sourceId,
+                chapterId = item.chapterId,
+                state = DownloadState.FAILED.name,
+                error = storageError.description,
+                updatedAt = time.nowMillis(),
+            )
+            return false
+        }
         dao.updateState(
             sourceId = item.sourceId,
             chapterId = item.chapterId,
@@ -119,6 +169,7 @@ class DownloadRepository(
             updatedAt = time.nowMillis(),
         )
         schedule(entity, replace = true)
+        return true
     }
 
     suspend fun delete(item: DownloadItem) = withContext(Dispatchers.IO) {
@@ -131,7 +182,7 @@ class DownloadRepository(
         group.chapters.forEach { delete(it) }
     }
 
-    suspend fun retry(item: DownloadItem) = resume(item)
+    suspend fun retry(item: DownloadItem): Boolean = resume(item)
 
     override suspend fun localPages(sourceId: String, chapterId: String): List<ComicPage> {
         val entity = dao.find(sourceId, chapterId) ?: return emptyList()
@@ -153,8 +204,25 @@ class DownloadRepository(
     suspend fun hasLocalChapter(sourceId: String, chapterId: String): Boolean =
         dao.find(sourceId, chapterId)?.state == DownloadState.COMPLETED.name
 
+    /**
+     * Re-applies the current Wi-Fi-only preference to queued tasks. Exposed for callers that want
+     * to force a sync (the repository also observes settings changes itself).
+     */
+    suspend fun reapplyNetworkConstraints() {
+        rescheduleQueued(settingsRepository.current().downloads.wifiOnly)
+    }
+
+    private suspend fun rescheduleQueued(wifiOnly: Boolean) {
+        dao.queued()
+            .filter { it.state == DownloadState.QUEUED.name }
+            .forEach { entity -> schedule(entity, replace = true, wifiOnly = wifiOnly) }
+    }
+
     private suspend fun schedule(entity: DownloadEntity, replace: Boolean) {
-        val wifiOnly = settingsRepository.current().downloads.wifiOnly
+        schedule(entity, replace, settingsRepository.current().downloads.wifiOnly)
+    }
+
+    private fun schedule(entity: DownloadEntity, replace: Boolean, wifiOnly: Boolean) {
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setInputData(
                 Data.Builder()
@@ -187,6 +255,10 @@ class DownloadRepository(
         "baimiao-download-$sourceId-$chapterId"
 
     companion object {
+        fun availableBytes(context: Context): Long = runCatching {
+            StatFs(context.filesDir.absolutePath).availableBytes
+        }.getOrDefault(Long.MAX_VALUE)
+
         fun formatBytes(bytes: Long): String {
             if (bytes < 1024) return "$bytes B"
             val kb = bytes / 1024.0

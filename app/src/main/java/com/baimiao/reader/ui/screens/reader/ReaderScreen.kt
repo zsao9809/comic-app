@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,6 +93,68 @@ private enum class ReaderSheet {
     SETTINGS,
 }
 
+private data class ZoomResetKey(
+    val chapterId: String?,
+    val entryKey: String?,
+    val windowVersion: Int,
+    val tick: Int,
+)
+
+internal data class ChapterEndNotice(
+    val title: String,
+    val subtitle: String,
+    val actionLabel: String?,
+)
+
+internal fun chapterTransitionMessage(state: ReaderUiState): String {
+    val current = state.currentChapter ?: return "正在翻开"
+    val targetId = state.chapterLoadTargetId ?: return "正在翻开"
+    if (targetId == current.id) return "正在重新载入本章"
+    val currentIndex = state.chapters.indexOfFirst { it.id == current.id }
+    val targetIndex = state.chapters.indexOfFirst { it.id == targetId }
+    return when {
+        currentIndex >= 0 && targetIndex >= 0 && targetIndex < currentIndex -> "正在翻开上一话"
+        currentIndex >= 0 && targetIndex >= 0 && targetIndex > currentIndex -> "正在翻开下一话"
+        else -> "正在打开章节"
+    }
+}
+
+internal fun chapterEndNotice(
+    catalogFailed: Boolean,
+    isCatalogLoading: Boolean,
+    isLocalOnly: Boolean,
+): ChapterEndNotice = when {
+    isCatalogLoading -> ChapterEndNotice(
+        title = "正在加载章节列表",
+        subtitle = "稍候片刻，正在获取后续章节。",
+        actionLabel = null,
+    )
+    isLocalOnly -> ChapterEndNotice(
+        title = "仅显示已下载章节",
+        subtitle = "联网后可以重试加载完整目录。",
+        actionLabel = "重试",
+    )
+    catalogFailed -> ChapterEndNotice(
+        title = "后续章节加载失败",
+        subtitle = "章节目录暂时没能加载，可以重试获取完整目录。",
+        actionLabel = "重试",
+    )
+    else -> ChapterEndNotice(
+        title = "已经追上最新一话",
+        subtitle = "后面有新章节时会出现在这里。",
+        actionLabel = null,
+    )
+}
+
+internal fun readerErrorBannerMessage(context: ReaderErrorContext?): String = when (context) {
+    ReaderErrorContext.PAGE_REFRESH -> "页面刷新失败，当前进度已保留。"
+    ReaderErrorContext.PRELOAD_NEXT,
+    ReaderErrorContext.PRELOAD_PREVIOUS,
+    -> "后续章节加载失败，当前进度已保留。"
+    ReaderErrorContext.INITIAL -> "加载失败，请稍后重试。"
+    else -> "章节切换失败，当前进度已保留。"
+}
+
 @Composable
 fun ReaderScreen(
     viewModel: ReaderViewModel,
@@ -108,6 +171,10 @@ fun ReaderScreen(
 
     var chromeVisible by rememberSaveable { mutableStateOf(true) }
     var activeSheet by remember { mutableStateOf<ReaderSheet?>(null) }
+    var chromeInteraction by remember { mutableIntStateOf(0) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    var zoomResetTick by remember { mutableIntStateOf(0) }
+    val resetZoom: () -> Unit = { zoomResetTick++ }
     val atEndPage = state.pages.isNotEmpty() &&
         state.currentPage >= state.pages.lastIndex &&
         !state.hasNextChapter
@@ -139,8 +206,19 @@ fun ReaderScreen(
         onDispose { view.keepScreenOn = false }
     }
 
-    LaunchedEffect(chromeVisible, activeSheet) {
-        if (chromeVisible && activeSheet == null) {
+    LaunchedEffect(
+        chromeVisible,
+        activeSheet,
+        chromeInteraction,
+        isScrubbing,
+        state.isChapterLoading,
+    ) {
+        if (
+            chromeVisible &&
+            activeSheet == null &&
+            !isScrubbing &&
+            !state.isChapterLoading
+        ) {
             delay(3200)
             chromeVisible = false
         }
@@ -181,16 +259,27 @@ fun ReaderScreen(
                             foreground = foreground,
                             controls = controls,
                             initialPage = state.currentItemIndex,
+                            zoomResetToken = zoomResetTick,
+                            onResetZoom = resetZoom,
                             onEntryChanged = viewModel::onEntryChanged,
                             onPreloadNextChapter = viewModel::preloadNextChapter,
                             onPreloadPreviousChapter = viewModel::preloadPreviousChapter,
                             onToggleChrome = { chromeVisible = !chromeVisible },
-                            onNextChapter = viewModel::nextChapter,
-                            onPreviousChapter = { viewModel.previousChapter(startAtEnd = true) },
+                            onNextChapter = {
+                                resetZoom()
+                                viewModel.nextChapter()
+                            },
+                            onPreviousChapter = {
+                                resetZoom()
+                                viewModel.previousChapter(startAtEnd = true)
+                            },
                             onBack = onBack,
                             onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
                             onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
                             onRetryPage = viewModel::refreshPages,
+                            onRetryCatalog = viewModel::retryCatalog,
+                            isRefreshingPages = state.isRefreshingPages,
+                            pageRefreshVersion = state.pageRefreshVersion,
                         )
                     } else {
                         VerticalReader(
@@ -199,16 +288,27 @@ fun ReaderScreen(
                             foreground = foreground,
                             controls = controls,
                             initialPage = state.currentItemIndex,
+                            zoomResetToken = zoomResetTick,
+                            onResetZoom = resetZoom,
                             onEntryChanged = viewModel::onEntryChanged,
                             onPreloadNextChapter = viewModel::preloadNextChapter,
                             onPreloadPreviousChapter = viewModel::preloadPreviousChapter,
                             onToggleChrome = { chromeVisible = !chromeVisible },
-                            onNextChapter = viewModel::nextChapter,
-                            onPreviousChapter = { viewModel.previousChapter(startAtEnd = true) },
+                            onNextChapter = {
+                                resetZoom()
+                                viewModel.nextChapter()
+                            },
+                            onPreviousChapter = {
+                                resetZoom()
+                                viewModel.previousChapter(startAtEnd = true)
+                            },
                             onBack = onBack,
                             onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
                             onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
                             onRetryPage = viewModel::refreshPages,
+                            onRetryCatalog = viewModel::retryCatalog,
+                            isRefreshingPages = state.isRefreshingPages,
+                            pageRefreshVersion = state.pageRefreshVersion,
                         )
                     }
                 }
@@ -227,8 +327,20 @@ fun ReaderScreen(
                         controls = controls,
                         mode = state.readerSettings.mode,
                         onBack = onBack,
-                        onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
-                        onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
+                        onOpenChapters = {
+                            chromeInteraction++
+                            activeSheet = ReaderSheet.CHAPTERS
+                        },
+                        onOpenSettings = {
+                            chromeInteraction++
+                            activeSheet = ReaderSheet.SETTINGS
+                        },
+                        onRetryCatalog = {
+                            chromeInteraction++
+                            viewModel.retryCatalog()
+                        },
+                        onInteraction = { chromeInteraction++ },
+                        onScrubbingChanged = { isScrubbing = it },
                         showPageNumber = state.readerSettings.showPageNumber,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -249,7 +361,7 @@ fun ReaderScreen(
                             )
                             Spacer(Modifier.size(12.dp))
                             Text(
-                                text = "正在翻开下一话",
+                                text = chapterTransitionMessage(state),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = foreground.copy(alpha = 0.62f),
                             )
@@ -269,7 +381,7 @@ fun ReaderScreen(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = "章节切换失败，当前进度已保留。",
+                            text = readerErrorBannerMessage(state.errorContext),
                             style = MaterialTheme.typography.bodySmall,
                             color = foreground,
                         )
@@ -290,8 +402,14 @@ fun ReaderScreen(
                 background = palette.sheet,
                 foreground = foreground,
                 accent = palette.accent,
+                catalogFailed = state.catalogFailed,
+                isLocalOnly = state.isLocalOnly,
+                isCatalogLoading = state.isCatalogLoading,
+                onRetryCatalog = viewModel::retryCatalog,
                 onSelect = { chapter ->
                     activeSheet = null
+                    chromeInteraction++
+                    resetZoom()
                     viewModel.openChapter(chapter.id)
                 },
                 onDismiss = { activeSheet = null },
@@ -350,6 +468,11 @@ private fun PagedReader(
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
     onRetryPage: () -> Unit,
+    onRetryCatalog: () -> Unit,
+    isRefreshingPages: Boolean,
+    pageRefreshVersion: Int,
+    zoomResetToken: Int,
+    onResetZoom: () -> Unit,
 ) {
     val totalItems = state.totalItems
     val pagerState = rememberPagerState(
@@ -358,12 +481,51 @@ private fun PagedReader(
     )
     val scope = rememberCoroutineScope()
     var zoomed by remember { mutableStateOf(false) }
+    var pendingPreviousJump by remember { mutableStateOf(false) }
+    var pendingNextJump by remember { mutableStateOf(false) }
     val hasNext = state.hasNextChapter || state.isPreloadingNext
 
+    fun entryIndexForPage(chapterId: String?, pageIndex: Int): Int {
+        if (chapterId == null) return -1
+        return state.entries.indexOfFirst { entry ->
+            entry is ReaderEntry.Page &&
+                entry.chapter.id == chapterId &&
+                entry.pageIndex == pageIndex
+        }
+    }
+
+    fun lastPageEntryIndex(chapterId: String?): Int {
+        if (chapterId == null) return -1
+        return state.entries.indexOfLast { entry ->
+            entry is ReaderEntry.Page && entry.chapter.id == chapterId
+        }
+    }
+
+    fun firstPageEntryIndex(chapterId: String?): Int {
+        if (chapterId == null) return -1
+        return state.entries.indexOfFirst { entry ->
+            entry is ReaderEntry.Page &&
+                entry.chapter.id == chapterId &&
+                entry.pageIndex == 0
+        }
+    }
+
     fun goForward() {
-        if (pagerState.currentPage < totalItems - 1) {
-            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-        } else if (hasNext) {
+        val chapterId = state.currentChapter?.id
+        val nextInChapter = entryIndexForPage(chapterId, state.currentPage + 1)
+        if (nextInChapter >= 0) {
+            onResetZoom()
+            scope.launch { pagerState.animateScrollToPage(nextInChapter) }
+            return
+        }
+        if (!hasNext) return
+        val nextChapterId = state.nextChapter?.id
+        val nextFirst = firstPageEntryIndex(nextChapterId)
+        onResetZoom()
+        if (nextFirst >= 0) {
+            scope.launch { pagerState.animateScrollToPage(nextFirst) }
+        } else {
+            pendingNextJump = true
             onPreloadNextChapter()
             if (totalItems > 0) {
                 scope.launch { pagerState.animateScrollToPage(totalItems) }
@@ -372,10 +534,60 @@ private fun PagedReader(
     }
 
     fun goBackward() {
-        if (pagerState.currentPage == 0) {
-            if (state.hasPreviousChapter) onPreloadPreviousChapter()
+        val chapterId = state.currentChapter?.id
+        val previousInChapter = entryIndexForPage(chapterId, state.currentPage - 1)
+        if (previousInChapter >= 0) {
+            onResetZoom()
+            scope.launch { pagerState.animateScrollToPage(previousInChapter) }
+            return
+        }
+        if (!state.hasPreviousChapter) return
+        val previousChapterId = state.previousChapter?.id
+        val previousLast = lastPageEntryIndex(previousChapterId)
+        onResetZoom()
+        if (previousLast >= 0) {
+            scope.launch { pagerState.animateScrollToPage(previousLast) }
         } else {
-            scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+            pendingPreviousJump = true
+            onPreloadPreviousChapter()
+        }
+    }
+
+    LaunchedEffect(
+        state.entries,
+        state.chapters,
+        state.chapterIndex,
+        pendingPreviousJump,
+        state.isPreloadingPrevious,
+        state.error,
+    ) {
+        if (!pendingPreviousJump) return@LaunchedEffect
+        val previousId = state.previousChapter?.id
+        val previousLast = lastPageEntryIndex(previousId)
+        if (previousLast >= 0) {
+            pendingPreviousJump = false
+            pagerState.animateScrollToPage(previousLast)
+        } else if (!state.isPreloadingPrevious && state.error != null) {
+            pendingPreviousJump = false
+        }
+    }
+
+    LaunchedEffect(
+        state.entries,
+        state.chapters,
+        state.chapterIndex,
+        pendingNextJump,
+        state.isPreloadingNext,
+        state.error,
+    ) {
+        if (!pendingNextJump) return@LaunchedEffect
+        val nextId = state.nextChapter?.id
+        val nextFirst = firstPageEntryIndex(nextId)
+        if (nextFirst >= 0) {
+            pendingNextJump = false
+            pagerState.animateScrollToPage(nextFirst)
+        } else if (!state.isPreloadingNext && state.error != null) {
+            pendingNextJump = false
         }
     }
 
@@ -429,6 +641,7 @@ private fun PagedReader(
                     entry.pageIndex == page
             }
             if (target >= 0) {
+                onResetZoom()
                 scope.launch { pagerState.animateScrollToPage(target) }
             }
         }
@@ -466,6 +679,12 @@ private fun PagedReader(
     ) {
         val pageWidth = with(LocalDensity.current) { maxWidth.toPx() }
         ZoomableReader(
+            resetKey = ZoomResetKey(
+                chapterId = state.currentChapter?.id,
+                entryKey = state.entries.getOrNull(state.currentItemIndex)?.key,
+                windowVersion = state.windowVersion,
+                tick = zoomResetToken,
+            ),
             onZoomChanged = { zoomed = it },
             verticalPanEnabled = true,
             onTap = { tap ->
@@ -505,6 +724,10 @@ private fun PagedReader(
                             background = background,
                             foreground = foreground,
                             onBack = onBack,
+                            catalogFailed = state.catalogFailed,
+                            isLocalOnly = state.isLocalOnly,
+                            isCatalogLoading = state.isCatalogLoading,
+                            onRetryCatalog = onRetryCatalog,
                         )
                     }
                 } else {
@@ -532,6 +755,8 @@ private fun PagedReader(
                             foreground = foreground,
                             fillScreen = true,
                             customAccessibilityActions = accessibilityActions,
+                            isRefreshing = isRefreshingPages,
+                            refreshVersion = pageRefreshVersion,
                             onRetryPage = onRetryPage,
                         )
                     }
@@ -558,6 +783,11 @@ private fun VerticalReader(
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
     onRetryPage: () -> Unit,
+    onRetryCatalog: () -> Unit,
+    isRefreshingPages: Boolean,
+    pageRefreshVersion: Int,
+    zoomResetToken: Int,
+    onResetZoom: () -> Unit,
 ) {
     val totalItems = state.totalItems
     val listState = rememberLazyListState(
@@ -569,8 +799,10 @@ private fun VerticalReader(
 
     fun goForward() {
         if (listState.firstVisibleItemIndex < totalItems - 1) {
+            onResetZoom()
             scope.launch { listState.animateScrollToItem(listState.firstVisibleItemIndex + 1) }
         } else if (hasNext) {
+            onResetZoom()
             onPreloadNextChapter()
             scope.launch { listState.animateScrollToItem(totalItems) }
         }
@@ -580,6 +812,7 @@ private fun VerticalReader(
         if (listState.firstVisibleItemIndex == 0) {
             if (state.hasPreviousChapter) onPreloadPreviousChapter()
         } else {
+            onResetZoom()
             scope.launch { listState.animateScrollToItem(listState.firstVisibleItemIndex - 1) }
         }
     }
@@ -633,6 +866,7 @@ private fun VerticalReader(
                     entry.pageIndex == page
             }
             if (target >= 0) {
+                onResetZoom()
                 scope.launch { listState.animateScrollToItem(target) }
             }
         }
@@ -660,6 +894,12 @@ private fun VerticalReader(
     )
 
     ZoomableReader(
+        resetKey = ZoomResetKey(
+            chapterId = state.currentChapter?.id,
+            entryKey = state.entries.getOrNull(state.currentItemIndex)?.key,
+            windowVersion = state.windowVersion,
+            tick = zoomResetToken,
+        ),
         onZoomChanged = { zoomed = it },
         verticalPanEnabled = false,
         onTap = { onToggleChrome() },
@@ -695,6 +935,8 @@ private fun VerticalReader(
                         foreground = foreground,
                         fillScreen = false,
                         customAccessibilityActions = accessibilityActions,
+                        isRefreshing = isRefreshingPages,
+                        refreshVersion = pageRefreshVersion,
                         onRetryPage = onRetryPage,
                     )
                 }
@@ -716,6 +958,10 @@ private fun VerticalReader(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(360.dp),
+                        catalogFailed = state.catalogFailed,
+                        isLocalOnly = state.isLocalOnly,
+                        isCatalogLoading = state.isCatalogLoading,
+                        onRetryCatalog = onRetryCatalog,
                     )
                 }
             }
@@ -728,12 +974,18 @@ private fun ZoomableReader(
     onZoomChanged: (Boolean) -> Unit,
     verticalPanEnabled: Boolean,
     onTap: (Offset) -> Unit,
+    resetKey: Any? = null,
     content: @Composable () -> Unit,
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     val zoomed = scale > 1.01f
+
+    LaunchedEffect(resetKey) {
+        scale = 1f
+        offset = Offset.Zero
+    }
 
     fun clampOffset(candidate: Offset, newScale: Float): Offset {
         if (newScale <= 1.01f) return Offset.Zero
@@ -884,7 +1136,16 @@ private fun ChapterEndPage(
     foreground: Color,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    catalogFailed: Boolean = false,
+    isLocalOnly: Boolean = false,
+    isCatalogLoading: Boolean = false,
+    onRetryCatalog: (() -> Unit)? = null,
 ) {
+    val notice = chapterEndNotice(
+        catalogFailed = catalogFailed,
+        isCatalogLoading = isCatalogLoading,
+        isLocalOnly = isLocalOnly,
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -892,18 +1153,32 @@ private fun ChapterEndPage(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (isCatalogLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    color = foreground.copy(alpha = 0.7f),
+                    strokeWidth = 1.5.dp,
+                )
+                Spacer(Modifier.size(14.dp))
+            }
             Text(
-                text = "已经追上最新一话",
+                text = notice.title,
                 color = foreground,
                 fontFamily = BaimiaoSerif,
                 fontSize = 28.sp,
             )
             Spacer(Modifier.size(10.dp))
             Text(
-                text = "后面有新章节时会出现在这里。",
+                text = notice.subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = foreground.copy(alpha = 0.58f),
             )
+            if (notice.actionLabel != null && onRetryCatalog != null) {
+                Spacer(Modifier.size(14.dp))
+                TextButton(onClick = onRetryCatalog) {
+                    Text(notice.actionLabel, color = foreground)
+                }
+            }
             Spacer(Modifier.size(18.dp))
             TextButton(onClick = onBack) {
                 Text("返回", color = foreground.copy(alpha = 0.7f))

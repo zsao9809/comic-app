@@ -116,6 +116,23 @@ class LibraryViewModel(
         }
     }
 
+    fun remove(item: LibraryItem) = removeItems(listOf(item))
+
+    fun removeItems(items: List<LibraryItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            items.forEach { item ->
+                libraryRepository.remove(item.manga.sourceId, item.manga.id)
+            }
+            val message = if (items.size == 1) {
+                "已从书架移除《${items.single().manga.title}》，阅读记录保留"
+            } else {
+                "已从书架移除 ${items.size} 本作品，阅读记录保留"
+            }
+            _state.update { it.copy(notice = message, error = null) }
+        }
+    }
+
     fun dismissNotice() {
         _state.update { it.copy(notice = null, error = null) }
     }

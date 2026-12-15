@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,35 +74,44 @@ fun ReaderSettingsScreen(
                     selected = reader.mode,
                     onSelect = viewModel::setReaderMode,
                 )
-                Spacer(Modifier.height(18.dp))
-                OptionRow(
-                    label = "翻页方向",
-                    options = listOf(
-                        ReadingDirection.LEFT_TO_RIGHT to "从左到右",
-                        ReadingDirection.RIGHT_TO_LEFT to "从右到左",
-                    ),
-                    selected = reader.direction,
-                    onSelect = viewModel::setReadingDirection,
-                )
-                Spacer(Modifier.height(18.dp))
-                OptionRow(
-                    label = "预加载页数",
-                    options = listOf(
-                        0 to "不预加载",
-                        1 to "1 页",
-                        2 to "2 页",
-                        3 to "3 页",
-                        4 to "4 页",
-                    ),
-                    selected = reader.preloadPages,
-                    onSelect = viewModel::setPreloadPages,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "左右翻页时提前加载下一话之前的页面，网络慢时可以调高；流量有限时调低。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BaimiaoTheme.colors.inkFaint,
-                )
+                if (reader.mode == ReaderMode.PAGED) {
+                    Spacer(Modifier.height(18.dp))
+                    OptionRow(
+                        label = "翻页方向",
+                        options = listOf(
+                            ReadingDirection.LEFT_TO_RIGHT to "从左到右",
+                            ReadingDirection.RIGHT_TO_LEFT to "从右到左",
+                        ),
+                        selected = reader.direction,
+                        onSelect = viewModel::setReadingDirection,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    OptionRow(
+                        label = "预加载页数",
+                        options = listOf(
+                            0 to "不预加载",
+                            1 to "1 页",
+                            2 to "2 页",
+                            3 to "3 页",
+                            4 to "4 页",
+                        ),
+                        selected = reader.preloadPages,
+                        onSelect = viewModel::setPreloadPages,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "左右翻页时提前加载后续页面（含下一话预览），网络较慢时可以调高；流量有限时调低。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BaimiaoTheme.colors.inkFaint,
+                    )
+                } else {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "纵向滚动会自动预加载下一话，无需单独设置预加载页数。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BaimiaoTheme.colors.inkFaint,
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
             }
 
@@ -117,27 +127,31 @@ fun ReaderSettingsScreen(
                     selected = reader.background,
                     onSelect = viewModel::setReaderBackground,
                 )
-                Spacer(Modifier.height(18.dp))
-                OptionRow(
-                    label = "图片显示",
-                    options = listOf(
-                        ImageFit.WIDTH to "完整页面",
-                        ImageFit.HEIGHT to "填满高度",
-                    ),
-                    selected = reader.imageFit,
-                    onSelect = viewModel::setImageFit,
-                )
-                Spacer(Modifier.height(18.dp))
-                OptionRow(
-                    label = "页面间距",
-                    options = listOf(
-                        0 to "无缝",
-                        8 to "窄",
-                        16 to "宽",
-                    ),
-                    selected = reader.pageGap,
-                    onSelect = viewModel::setPageGap,
-                )
+                if (reader.mode == ReaderMode.PAGED) {
+                    Spacer(Modifier.height(18.dp))
+                    OptionRow(
+                        label = "图片显示",
+                        options = listOf(
+                            ImageFit.WIDTH to "完整页面",
+                            ImageFit.HEIGHT to "填满高度",
+                        ),
+                        selected = reader.imageFit,
+                        onSelect = viewModel::setImageFit,
+                    )
+                }
+                if (reader.mode == ReaderMode.VERTICAL) {
+                    Spacer(Modifier.height(18.dp))
+                    OptionRow(
+                        label = "页面间距",
+                        options = listOf(
+                            0 to "无缝",
+                            8 to "窄",
+                            16 to "宽",
+                        ),
+                        selected = reader.pageGap,
+                        onSelect = viewModel::setPageGap,
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
             }
 
@@ -150,6 +164,7 @@ fun ReaderSettingsScreen(
                 Hairline()
                 ToggleRow(
                     title = "使用省流图片",
+                    subtitle = "仅在使用 MangaDex 内容源时生效；咚漫及其他内容源会忽略此选项。",
                     checked = reader.dataSaver,
                     onCheckedChange = viewModel::setDataSaver,
                 )
@@ -181,7 +196,10 @@ private fun <T> OptionRow(
             color = BaimiaoTheme.colors.ink,
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             options.forEach { (value, text) ->
                 OptionChip(
                     label = text,
@@ -222,6 +240,7 @@ private fun ToggleRow(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -234,12 +253,21 @@ private fun ToggleRow(
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = BaimiaoTheme.colors.ink,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = BaimiaoTheme.colors.ink,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BaimiaoTheme.colors.inkFaint,
+                )
+            }
+        }
         Switch(
             checked = checked,
             onCheckedChange = null,

@@ -23,6 +23,8 @@ import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +35,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.abs
+
+enum class ReaderErrorContext {
+    INITIAL,
+    CHAPTER,
+    PAGE_REFRESH,
+    PRELOAD_NEXT,
+    PRELOAD_PREVIOUS,
+}
 
 data class ReaderUiState(
     val manga: Manga? = null,
@@ -46,13 +56,19 @@ data class ReaderUiState(
     val currentPage: Int = 0,
     val chapterIndex: Int = -1,
     val windowVersion: Int = 0,
+    val pageRefreshVersion: Int = 0,
+    val chapterLoadTargetId: String? = null,
     val isPreloadingNext: Boolean = false,
     val isPreloadingPrevious: Boolean = false,
     val isLoading: Boolean = true,
     val isChapterLoading: Boolean = false,
     val isRefreshingPages: Boolean = false,
     val isLocal: Boolean = false,
+    val catalogFailed: Boolean = false,
+    val isLocalOnly: Boolean = false,
+    val isCatalogLoading: Boolean = false,
     val error: SourceException? = null,
+    val errorContext: ReaderErrorContext? = null,
     val readerSettings: ReaderSettings = ReaderSettings(),
 ) {
     val hasNextChapter: Boolean get() = chapterIndex in 0 until chapters.lastIndex
@@ -90,6 +106,7 @@ class ReaderViewModel(
     private var lastReportedKey: String? = null
     private var pendingChapterId: String? = null
     private var chapterJob: Job? = null
+    private var catalogJob: Job? = null
     private var nextPreloadJob: Job? = null
     private var previousPreloadJob: Job? = null
     private val preloadMutex = Mutex()
@@ -108,6 +125,7 @@ class ReaderViewModel(
         val current = _state.value
         val target = pendingChapterId
         when {
+            current.errorContext == ReaderErrorContext.PAGE_REFRESH -> refreshPages()
             target != null -> openChapter(target, force = true)
             current.entries.isEmpty() -> loadInitial()
             current.error != null && current.currentChapter != null -> {
@@ -123,6 +141,34 @@ class ReaderViewModel(
                 }
             }
             else -> openChapter(current.currentChapter?.id ?: initialChapterId, force = true)
+        }
+    }
+
+    fun retryCatalog() {
+        if (_state.value.isCatalogLoading) return
+        _state.update { it.copy(isCatalogLoading = true) }
+        val fallbackChapterId = _state.value.currentChapter?.id ?: initialChapterId
+        val localMode = _state.value.isLocal || _state.value.isLocalOnly
+        catalogJob?.cancel()
+        catalogJob = viewModelScope.launch {
+            try {
+                fetchAndApplyCatalog(
+                    fallbackChapterId = fallbackChapterId,
+                    localMode = localMode,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (BuildConfig.DEBUG) Log.w(TAG, "Could not retry reader catalog", error)
+                _state.update {
+                    it.copy(
+                        isCatalogLoading = false,
+                        catalogFailed = true,
+                        error = error.asSourceException(),
+                        errorContext = ReaderErrorContext.INITIAL,
+                    )
+                }
+            }
         }
     }
 
@@ -144,7 +190,9 @@ class ReaderViewModel(
                     isRefreshingPages = false,
                     isPreloadingNext = false,
                     isPreloadingPrevious = false,
+                    chapterLoadTargetId = chapterId,
                     error = null,
+                    errorContext = null,
                 )
             }
             try {
@@ -203,8 +251,10 @@ class ReaderViewModel(
                         chapterIndex = it.chapters.indexOfFirst { candidate -> candidate.id == chapterId },
                         isChapterLoading = false,
                         isPreloadingNext = false,
+                        chapterLoadTargetId = null,
                         isLocal = local.isNotEmpty(),
                         error = null,
+                        errorContext = null,
                         windowVersion = it.windowVersion + 1,
                     )
                 }
@@ -219,7 +269,9 @@ class ReaderViewModel(
                 _state.update {
                     it.copy(
                         isChapterLoading = false,
+                        chapterLoadTargetId = null,
                         error = error.asSourceException(),
+                        errorContext = ReaderErrorContext.CHAPTER,
                     )
                 }
             }
@@ -268,7 +320,11 @@ class ReaderViewModel(
                     )
                     val beforeChapter = now.currentChapter?.id
                     _state.update {
-                        applySections(it, trimmed).copy(isPreloadingNext = false, error = null)
+                        applySections(it, trimmed).copy(
+                            isPreloadingNext = false,
+                            error = null,
+                            errorContext = null,
+                        )
                     }
                     if (beforeChapter != _state.value.currentChapter?.id) {
                         persistCurrentProgress()
@@ -279,7 +335,11 @@ class ReaderViewModel(
             } catch (error: Exception) {
                 if (BuildConfig.DEBUG) Log.w(TAG, "Could not preload next chapter", error)
                 _state.update {
-                    it.copy(isPreloadingNext = false, error = error.asSourceException())
+                    it.copy(
+                        isPreloadingNext = false,
+                        error = error.asSourceException(),
+                        errorContext = ReaderErrorContext.PRELOAD_NEXT,
+                    )
                 }
             }
         }
@@ -319,7 +379,11 @@ class ReaderViewModel(
                     )
                     val beforeChapter = now.currentChapter?.id
                     _state.update {
-                        applySections(it, trimmed).copy(isPreloadingPrevious = false, error = null)
+                        applySections(it, trimmed).copy(
+                            isPreloadingPrevious = false,
+                            error = null,
+                            errorContext = null,
+                        )
                     }
                     if (beforeChapter != _state.value.currentChapter?.id) {
                         persistCurrentProgress()
@@ -330,14 +394,18 @@ class ReaderViewModel(
             } catch (error: Exception) {
                 if (BuildConfig.DEBUG) Log.w(TAG, "Could not preload previous chapter", error)
                 _state.update {
-                    it.copy(isPreloadingPrevious = false, error = error.asSourceException())
+                    it.copy(
+                        isPreloadingPrevious = false,
+                        error = error.asSourceException(),
+                        errorContext = ReaderErrorContext.PRELOAD_PREVIOUS,
+                    )
                 }
             }
         }
     }
 
     fun dismissError() {
-        _state.update { it.copy(error = null) }
+        _state.update { it.copy(error = null, errorContext = null) }
     }
 
     /**
@@ -353,13 +421,16 @@ class ReaderViewModel(
         nextPreloadJob?.cancel()
         previousPreloadJob?.cancel()
         chapterJob?.cancel()
+        pendingChapterId = null
         val requestId = ++chapterRequestId
         _state.update {
             it.copy(
                 isRefreshingPages = true,
                 isPreloadingNext = false,
                 isPreloadingPrevious = false,
+                chapterLoadTargetId = null,
                 error = null,
+                errorContext = null,
             )
         }
         chapterJob = viewModelScope.launch {
@@ -401,6 +472,8 @@ class ReaderViewModel(
                         isRefreshingPages = false,
                         isLocal = local.isNotEmpty(),
                         error = null,
+                        errorContext = null,
+                        pageRefreshVersion = it.pageRefreshVersion + 1,
                         windowVersion = it.windowVersion + 1,
                     )
                 }
@@ -413,6 +486,7 @@ class ReaderViewModel(
                     it.copy(
                         isRefreshingPages = false,
                         error = error.asSourceException(),
+                        errorContext = ReaderErrorContext.PAGE_REFRESH,
                     )
                 }
             }
@@ -487,8 +561,19 @@ class ReaderViewModel(
     }
 
     private fun loadInitial() {
+        catalogJob?.cancel()
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null) }
+            _state.update {
+                it.copy(
+                    isLoading = true,
+                    error = null,
+                    errorContext = null,
+                    catalogFailed = false,
+                    isLocalOnly = false,
+                    isCatalogLoading = true,
+                    chapterLoadTargetId = null,
+                )
+            }
             try {
                 val localItem = downloadRepository.findDownload(sourceId, initialChapterId)
                 val localPages = downloadRepository.localPages(sourceId, initialChapterId)
@@ -540,68 +625,104 @@ class ReaderViewModel(
                             chapterIndex = effectiveLocalChapters.indexOfFirst { it.id == initialChapterId },
                             isLoading = false,
                             isLocal = true,
+                            isLocalOnly = true,
+                            catalogFailed = false,
+                            isCatalogLoading = true,
                             error = null,
+                            errorContext = null,
                             windowVersion = it.windowVersion + 1,
                         )
                     }
-                    enrichCatalogAfterLocalOpen(initialChapterId)
+                    catalogJob = viewModelScope.launch {
+                        try {
+                            fetchAndApplyCatalog(
+                                fallbackChapterId = initialChapterId,
+                                localMode = true,
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            if (BuildConfig.DEBUG) Log.w(TAG, "Could not enrich local reader catalog", error)
+                            _state.update {
+                                it.copy(
+                                    isCatalogLoading = false,
+                                    catalogFailed = true,
+                                    isLocalOnly = true,
+                                )
+                            }
+                        }
+                    }
                     return@launch
                 }
 
-                val mangaResult = runCatching {
-                    catalogRepository.manga(mangaId = mangaId, sourceId = sourceId)
-                }
-                val chaptersResult = runCatching { loadAllChapters() }
-                val manga = mangaResult.getOrNull() ?: Manga(
-                    sourceId = sourceId,
-                    id = mangaId,
-                    title = localItem?.mangaTitle ?: "阅读",
-                    coverUrl = localItem?.coverUrl,
-                )
-                val chapters = chaptersResult.getOrDefault(emptyList())
-                val pages = catalogRepository.pages(
-                    chapterId = initialChapterId,
-                    sourceId = sourceId,
-                    dataSaver = settingsRepository.current().reader.dataSaver,
-                )
-                if (pages.isEmpty()) throw SourceException.NotFound()
-                val chapter = chapters.firstOrNull { it.id == initialChapterId }
-                    ?: Chapter(
-                        sourceId = sourceId,
-                        id = initialChapterId,
-                        mangaId = mangaId,
-                        title = localItem?.chapterTitle ?: "当前章节",
-                        pageCount = pages.size,
-                    )
-                val sorted = sortChapters(chapters)
-                val effectiveChapters = sorted.ifEmpty { listOf(chapter) }
-                val resume = readingRepository.resumePage(sourceId, initialChapterId)
-                    .coerceIn(0, pages.lastIndex)
-                val sections = listOf(LoadedChapter(chapter, pages, isLocal = false))
-                val entries = buildEntries(sections)
-                val itemIndex = indexOfPage(entries, chapter.id, resume)
-                lastReportedKey = null
-                // Clear before exposing the reader: a chapter change triggered after the first
-                // screen must own pendingChapterId, not lose it to the initial load.
-                pendingChapterId = null
-                _state.update {
-                    it.copy(
-                        manga = manga,
-                        chapters = effectiveChapters,
-                        currentChapter = chapter,
-                        pages = pages,
-                        sections = sections,
-                        entries = entries,
-                        initialPage = itemIndex,
-                        currentItemIndex = itemIndex,
-                        currentPage = resume,
-                        chapterIndex = effectiveChapters.indexOfFirst { c -> c.id == chapter.id },
-                        isLoading = false,
-                        isChapterLoading = false,
-                        isLocal = false,
-                        error = null,
-                        windowVersion = it.windowVersion + 1,
-                    )
+                coroutineScope {
+                    // Prioritize pages so the first image is not blocked by metadata requests.
+                    val pagesDeferred = async {
+                        catalogRepository.pages(
+                            chapterId = initialChapterId,
+                            sourceId = sourceId,
+                            dataSaver = settingsRepository.current().reader.dataSaver,
+                        )
+                    }
+                    val metadataJob = launch {
+                        fetchAndApplyCatalog(
+                            fallbackChapterId = initialChapterId,
+                            localMode = false,
+                        )
+                    }
+                    catalogJob = metadataJob
+                    val pages = pagesDeferred.await()
+                    if (pages.isEmpty()) throw SourceException.NotFound()
+                    val resume = readingRepository.resumePage(sourceId, initialChapterId)
+                        .coerceIn(0, pages.lastIndex)
+                    lastReportedKey = null
+                    // Clear before exposing the reader: a chapter change triggered after the first
+                    // screen must own pendingChapterId, not lose it to the initial load.
+                    pendingChapterId = null
+                    _state.update { current ->
+                        val fallbackChapter = current.chapters.firstOrNull { it.id == initialChapterId }
+                            ?: Chapter(
+                                sourceId = sourceId,
+                                id = initialChapterId,
+                                mangaId = mangaId,
+                                title = localItem?.chapterTitle ?: "当前章节",
+                                pageCount = pages.size,
+                            )
+                        val baseChapters = current.chapters.ifEmpty { listOf(fallbackChapter) }
+                        val chapters = if (baseChapters.any { it.id == fallbackChapter.id }) {
+                            baseChapters
+                        } else {
+                            ChapterOrdering.dedupeAndSort(baseChapters + fallbackChapter)
+                        }
+                        val chapter = chapters.firstOrNull { it.id == initialChapterId } ?: fallbackChapter
+                        val sections = listOf(LoadedChapter(chapter, pages, isLocal = false))
+                        val entries = buildEntries(sections)
+                        val itemIndex = indexOfPage(entries, chapter.id, resume)
+                        current.copy(
+                            manga = current.manga ?: Manga(
+                                sourceId = sourceId,
+                                id = mangaId,
+                                title = localItem?.mangaTitle ?: "阅读",
+                                coverUrl = localItem?.coverUrl,
+                            ),
+                            chapters = chapters,
+                            currentChapter = chapter,
+                            pages = pages,
+                            sections = sections,
+                            entries = entries,
+                            initialPage = itemIndex,
+                            currentItemIndex = itemIndex,
+                            currentPage = resume,
+                            chapterIndex = chapters.indexOfFirst { c -> c.id == chapter.id },
+                            isLoading = false,
+                            isChapterLoading = false,
+                            chapterLoadTargetId = null,
+                            isLocal = false,
+                            error = null,
+                            errorContext = null,
+                            windowVersion = current.windowVersion + 1,
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -611,47 +732,90 @@ class ReaderViewModel(
                     it.copy(
                         isLoading = false,
                         isChapterLoading = false,
+                        isCatalogLoading = false,
                         error = error.asSourceException(),
+                        errorContext = ReaderErrorContext.INITIAL,
                     )
                 }
             }
         }
     }
 
-    private suspend fun enrichCatalogAfterLocalOpen(currentChapterIdToKeep: String) {
-        val onlineManga = try {
-            catalogRepository.manga(mangaId = mangaId, sourceId = sourceId)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
+    private suspend fun fetchAndApplyCatalog(
+        fallbackChapterId: String,
+        localMode: Boolean,
+    ) = coroutineScope {
+        val mangaDeferred = async {
+            runCatchingSource { catalogRepository.manga(mangaId = mangaId, sourceId = sourceId) }
         }
-        val onlineChapters = try {
-            loadAllChapters()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            emptyList()
+        val chaptersDeferred = async {
+            runCatchingSource { loadAllChapters() }
+        }
+        val mangaResult = mangaDeferred.await()
+        val chaptersResult = chaptersDeferred.await()
+        if (BuildConfig.DEBUG) {
+            chaptersResult.exceptionOrNull()?.let { Log.w(TAG, "Could not load reader chapters", it) }
         }
         _state.update { current ->
-            val activeId = current.currentChapter?.id ?: currentChapterIdToKeep
-            if (onlineChapters.isEmpty()) {
-                return@update if (onlineManga != null) current.copy(manga = onlineManga) else current
-            }
-            val currentChapter = current.currentChapter
-            val merged = if (currentChapter != null && onlineChapters.none { it.id == currentChapter.id }) {
-                onlineChapters + currentChapter
-            } else {
-                onlineChapters
-            }
-            val sorted = ChapterOrdering.dedupeAndSort(merged)
-            val index = sorted.indexOfFirst { it.id == activeId }
-            current.copy(
-                manga = onlineManga ?: current.manga,
-                chapters = if (index >= 0) sorted else current.chapters,
-                chapterIndex = if (index >= 0) index else current.chapterIndex,
+            applyCatalogResult(
+                current = current,
+                mangaResult = mangaResult,
+                chaptersResult = chaptersResult,
+                fallbackChapterId = fallbackChapterId,
+                localMode = localMode,
             )
         }
+    }
+
+    private suspend fun <T> runCatchingSource(block: suspend () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
+    private fun applyCatalogResult(
+        current: ReaderUiState,
+        mangaResult: Result<Manga>,
+        chaptersResult: Result<List<Chapter>>,
+        fallbackChapterId: String,
+        localMode: Boolean,
+    ): ReaderUiState {
+        val onlineManga = mangaResult.getOrNull()
+        val onlineChapters = chaptersResult.getOrNull()?.let { sortChapters(it) }
+        val usableOnline = onlineChapters?.takeIf { it.isNotEmpty() }
+        val chaptersFailed = chaptersResult.isFailure
+        val activeId = current.currentChapter?.id ?: fallbackChapterId
+        val currentChapter = current.currentChapter
+        val merged = when {
+            usableOnline != null -> {
+                if (currentChapter != null && usableOnline.none { it.id == currentChapter.id }) {
+                    usableOnline + currentChapter
+                } else {
+                    usableOnline
+                }
+            }
+            current.chapters.isNotEmpty() -> current.chapters
+            currentChapter != null -> listOf(currentChapter)
+            else -> emptyList()
+        }
+        val sorted = if (merged.isEmpty()) emptyList() else ChapterOrdering.dedupeAndSort(merged)
+        val index = sorted.indexOfFirst { it.id == activeId }
+        val localOnly = when {
+            chaptersFailed -> current.isLocalOnly || localMode
+            usableOnline == null -> current.isLocalOnly || localMode
+            else -> false
+        }
+        return current.copy(
+            manga = onlineManga ?: current.manga,
+            chapters = if (sorted.isNotEmpty()) sorted else current.chapters,
+            chapterIndex = if (index >= 0) index else current.chapterIndex,
+            catalogFailed = chaptersFailed,
+            isLocalOnly = localOnly,
+            isCatalogLoading = false,
+        )
     }
 
     private suspend fun loadChapter(chapter: Chapter): LoadedChapter {
