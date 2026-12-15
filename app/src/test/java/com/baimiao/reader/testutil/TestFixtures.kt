@@ -13,7 +13,9 @@ import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
 import com.baimiao.reader.data.source.SourceRegistry
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 
 class TestGraph(
     val time: TimeProvider = TimeProvider { 1_766_000_000_000L },
@@ -46,8 +48,13 @@ class TestGraph(
         return viewModel
     }
 
-    fun close() {
-        viewModels.forEach { it.viewModelScope.cancel() }
+    fun close() = runBlocking {
+        viewModels.forEach { viewModel ->
+            val scope = viewModel.viewModelScope
+            val job = scope.coroutineContext[Job]
+            scope.cancel()
+            job?.join()
+        }
         viewModels.clear()
         database.close()
     }
