@@ -187,7 +187,7 @@ fun MainNavigation(
                     val sourceId = entry.arguments
                         ?.getString(Destinations.ARG_SOURCE_ID)
                         ?.takeIf { it.isNotBlank() }
-                        ?: vm.state.value.sourceId
+                        .orEmpty()
                     DetailsScreen(
                         viewModel = vm,
                         onBack = { navController.popBackStack() },
