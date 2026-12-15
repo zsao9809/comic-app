@@ -159,6 +159,17 @@ class ReadingRepository(
         historyDao.delete(sourceId, mangaId)
     }
 
+    /**
+     * Removes the history row and all chapter progress for a single title so it disappears from
+     * history and read markers without touching the library or other titles.
+     */
+    suspend fun clearHistoryAndProgressForManga(sourceId: String, mangaId: String) {
+        database.withTransaction {
+            historyDao.delete(sourceId, mangaId)
+            progressDao.deleteForManga(sourceId, mangaId)
+        }
+    }
+
     fun observeStats(): Flow<ReadingStats> {
         val since = weekStartMillis()
         return combine(

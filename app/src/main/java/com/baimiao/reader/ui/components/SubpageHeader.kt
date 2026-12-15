@@ -22,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
@@ -41,7 +43,7 @@ fun SubpageHeader(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+        IconButton(onClick = onBack, modifier = Modifier.size(BaimiaoSpacing.touch)) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = "返回",
@@ -54,7 +56,9 @@ fun SubpageHeader(
             text = title,
             style = MaterialTheme.typography.titleLarge.copy(fontFamily = BaimiaoSerif),
             color = BaimiaoTheme.colors.ink,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
         )
         action?.invoke()
     }
@@ -75,7 +79,8 @@ fun SettingsSection(
         Text(
             text = title,
             style = MaterialTheme.typography.labelMedium,
-            color = BaimiaoTheme.colors.inkFaint,
+            color = BaimiaoTheme.colors.inkMuted,
+            modifier = Modifier.semantics { heading() },
         )
         Spacer(Modifier.height(6.dp))
         Box(

@@ -2,12 +2,16 @@ package com.baimiao.reader.ui.screens.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.baimiao.reader.core.model.asSourceException
 import com.baimiao.reader.core.model.LibraryItem
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.LibraryRepository
-import com.baimiao.reader.ui.screens.home.asSourceException
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +19,10 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+internal const val UPDATE_CHECK_CONCURRENCY = 3
 
 enum class LibraryFilter(val label: String) {
     ALL("全部"),
@@ -35,6 +43,8 @@ data class LibraryUiState(
     val sort: LibrarySort = LibrarySort.RECENT,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
+    val refreshCompleted: Int = 0,
+    val refreshTotal: Int = 0,
     val error: SourceException? = null,
     val notice: String? = null,
 )
@@ -45,6 +55,10 @@ class LibraryViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(LibraryUiState())
     val state: StateFlow<LibraryUiState> = _state.asStateFlow()
+
+    private var refreshJob: Job? = null
+    private var refreshGeneration = 0
+    private var cancelRequested = false
 
     init {
         libraryRepository.observeLibrary()
@@ -74,46 +88,94 @@ class LibraryViewModel(
 
     fun checkForUpdates() {
         if (_state.value.isRefreshing) return
-        viewModelScope.launch {
-            _state.update { it.copy(isRefreshing = true, error = null, notice = null) }
-            var updatedTitles = 0
-            var failedTitles = 0
-            var firstFailure: SourceException? = null
-            val snapshot = _state.value.allItems
-            for (item in snapshot) {
-                try {
-                    val fresh = catalogRepository.manga(
-                        mangaId = item.manga.id,
-                        sourceId = item.manga.sourceId,
-                    )
-                    val changed = fresh.latestChapter != null &&
-                        fresh.latestChapter != item.manga.latestChapter
-                    if (changed) updatedTitles++
-                    libraryRepository.updateMetadata(fresh)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    failedTitles++
-                    if (firstFailure == null) firstFailure = error.asSourceException()
+        val snapshot = _state.value.allItems
+        val generation = ++refreshGeneration
+        cancelRequested = false
+        _state.update {
+            it.copy(
+                isRefreshing = true,
+                refreshCompleted = 0,
+                refreshTotal = snapshot.size,
+                error = null,
+                notice = null,
+            )
+        }
+        refreshJob = viewModelScope.launch {
+            val completed = AtomicInteger(0)
+            val updated = AtomicInteger(0)
+            val failed = AtomicInteger(0)
+            val firstFailure = AtomicReference<SourceException?>(null)
+            try {
+                coroutineScope {
+                    val semaphore = Semaphore(UPDATE_CHECK_CONCURRENCY)
+                    snapshot.forEach { item ->
+                        launch {
+                            semaphore.withPermit {
+                                try {
+                                    val fresh = catalogRepository.manga(
+                                        mangaId = item.manga.id,
+                                        sourceId = item.manga.sourceId,
+                                    )
+                                    val changed = fresh.latestChapter != null &&
+                                        fresh.latestChapter != item.manga.latestChapter
+                                    if (changed) updated.incrementAndGet()
+                                    libraryRepository.updateMetadata(fresh)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    failed.incrementAndGet()
+                                    firstFailure.compareAndSet(null, error.asSourceException())
+                                } finally {
+                                    val done = completed.incrementAndGet()
+                                    if (generation == refreshGeneration) {
+                                        _state.update { it.copy(refreshCompleted = done) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-            _state.update {
-                it.copy(
-                    isRefreshing = false,
-                    error = if (failedTitles == snapshot.size && snapshot.isNotEmpty()) {
-                        firstFailure
-                    } else {
-                        null
-                    },
-                    notice = when {
-                        updatedTitles > 0 && failedTitles > 0 -> "发现 $updatedTitles 本有新章节，$failedTitles 本检查失败"
-                        updatedTitles > 0 -> "发现 $updatedTitles 本有新章节"
-                        failedTitles > 0 -> "已检查 ${snapshot.size - failedTitles} 本，$failedTitles 本暂时无法检查"
-                        else -> "书架已是最新"
-                    },
-                )
+                if (generation != refreshGeneration) return@launch
+                val updatedTitles = updated.get()
+                val failedTitles = failed.get()
+                _state.update {
+                    it.copy(
+                        isRefreshing = false,
+                        refreshCompleted = snapshot.size,
+                        error = if (failedTitles == snapshot.size && snapshot.isNotEmpty()) {
+                            firstFailure.get()
+                        } else {
+                            null
+                        },
+                        notice = when {
+                            updatedTitles > 0 && failedTitles > 0 -> "发现 $updatedTitles 本有新章节，$failedTitles 本检查失败"
+                            updatedTitles > 0 -> "发现 $updatedTitles 本有新章节"
+                            failedTitles > 0 -> "已检查 ${snapshot.size - failedTitles} 本，$failedTitles 本暂时无法检查"
+                            else -> "书架已是最新"
+                        },
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                if (generation == refreshGeneration) {
+                    _state.update {
+                        it.copy(
+                            isRefreshing = false,
+                            notice = if (cancelRequested) "已取消检查更新" else it.notice,
+                        )
+                    }
+                }
+                throw cancelled
             }
         }
+    }
+
+    fun cancelCheckForUpdates() {
+        if (!_state.value.isRefreshing) return
+        cancelRequested = true
+        refreshJob?.cancel()
+        // Invalidate callbacks from the cancelled job before allowing another run to start.
+        refreshGeneration++
+        _state.update { it.copy(isRefreshing = false, notice = "已取消检查更新") }
     }
 
     fun remove(item: LibraryItem) = removeItems(listOf(item))
@@ -134,7 +196,7 @@ class LibraryViewModel(
     }
 
     fun dismissNotice() {
-        _state.update { it.copy(notice = null, error = null) }
+        _state.update { it.copy(notice = null) }
     }
 
     private fun applyView(
@@ -148,7 +210,13 @@ class LibraryViewModel(
             LibraryFilter.UNREAD -> items.filter { it.lastReadChapterId == null }
         }
         return when (sort) {
-            LibrarySort.RECENT -> filtered.sortedByDescending { it.updatedAt }
+            LibrarySort.RECENT -> filtered.sortedWith(
+                compareBy<LibraryItem> { it.lastReadChapterId == null }
+                    .thenByDescending { item ->
+                        if (item.lastReadChapterId == null) item.addedAt else item.updatedAt
+                    }
+                    .thenByDescending { it.addedAt },
+            )
             LibrarySort.ADDED -> filtered.sortedByDescending { it.addedAt }
             LibrarySort.TITLE -> filtered.sortedBy { it.manga.title }
         }

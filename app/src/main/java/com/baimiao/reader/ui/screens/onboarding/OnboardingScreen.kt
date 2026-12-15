@@ -15,11 +15,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -66,9 +67,12 @@ import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.core.model.ReaderMode
 import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.ThemeMode
+import com.baimiao.reader.ui.components.BaimiaoOptionChip
+import com.baimiao.reader.ui.components.BaimiaoPageFrame
 import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.SealMark
 import com.baimiao.reader.ui.theme.BaimiaoSerif
+import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import android.app.Activity
 
@@ -108,48 +112,58 @@ fun OnboardingScreen(
 
     BackHandler(enabled = step == 1) { step = 0 }
 
-    AnimatedContent(
-        targetState = step,
-        transitionSpec = {
-            if (targetState > initialState) {
-                (slideInHorizontally(tween(320)) { it / 4 } + fadeIn(tween(260)))
-                    .togetherWith(slideOutHorizontally(tween(240)) { -it / 5 } + fadeOut(tween(160)))
-            } else {
-                (slideInHorizontally(tween(300)) { -it / 4 } + fadeIn(tween(240)))
-                    .togetherWith(slideOutHorizontally(tween(220)) { it / 5 } + fadeOut(tween(160)))
-            }
-        },
-        label = "onboarding-step",
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .testTag("onboarding_screen"),
-    ) { currentStep ->
-        if (currentStep == 0) {
-            WelcomeStep(
-                onNext = { step = 1 },
-                onSkip = onFinish,
-            )
-        } else {
-            SetupStep(
-                themeMode = themeMode,
-                readerMode = readerMode,
-                direction = direction,
-                onThemeSelected = {
-                    themeMode = it
-                    onThemeSelected(it)
+            .background(BaimiaoTheme.colors.paper),
+    ) {
+        BaimiaoPageFrame(modifier = Modifier.testTag("onboarding_screen")) {
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    if (targetState > initialState) {
+                        (slideInHorizontally(tween(320)) { it / 4 } + fadeIn(tween(260)))
+                            .togetherWith(
+                                slideOutHorizontally(tween(240)) { -it / 5 } + fadeOut(tween(160)),
+                            )
+                    } else {
+                        (slideInHorizontally(tween(300)) { -it / 4 } + fadeIn(tween(240)))
+                            .togetherWith(
+                                slideOutHorizontally(tween(220)) { it / 5 } + fadeOut(tween(160)),
+                            )
+                    }
                 },
-                onReaderModeSelected = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    readerMode = it
-                    onReaderModeSelected(it)
-                },
-                onDirectionSelected = {
-                    direction = it
-                    onDirectionSelected(it)
-                },
-                onFinish = onFinish,
-                onBack = { step = 0 },
-            )
+                label = "onboarding-step",
+                modifier = Modifier.fillMaxSize(),
+            ) { currentStep ->
+                if (currentStep == 0) {
+                    WelcomeStep(
+                        onNext = { step = 1 },
+                        onSkip = onFinish,
+                    )
+                } else {
+                    SetupStep(
+                        themeMode = themeMode,
+                        readerMode = readerMode,
+                        direction = direction,
+                        onThemeSelected = {
+                            themeMode = it
+                            onThemeSelected(it)
+                        },
+                        onReaderModeSelected = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            readerMode = it
+                            onReaderModeSelected(it)
+                        },
+                        onDirectionSelected = {
+                            direction = it
+                            onDirectionSelected(it)
+                        },
+                        onFinish = onFinish,
+                        onBack = { step = 0 },
+                    )
+                }
+            }
         }
     }
 }
@@ -203,7 +217,7 @@ private fun WelcomeStep(
                 Text(
                     text = "无账号 · 无广告 · 本地优先",
                     style = MaterialTheme.typography.labelSmall,
-                    color = BaimiaoTheme.colors.inkFaint,
+                    color = BaimiaoTheme.colors.inkMuted,
                 )
             }
         }
@@ -236,7 +250,10 @@ private fun SetupStep(
                 .padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(BaimiaoSpacing.touch),
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                     contentDescription = "返回上一步",
@@ -245,8 +262,9 @@ private fun SetupStep(
             }
             Row(
                 modifier = Modifier
-                    .clickable(onClick = onBack)
-                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                    .heightIn(min = BaimiaoSpacing.touch)
+                    .clickable(role = Role.Button, onClick = onBack)
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -258,7 +276,10 @@ private fun SetupStep(
                 SealMark(sizeDp = 10)
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onFinish) {
+            TextButton(
+                onClick = onFinish,
+                modifier = Modifier.heightIn(min = BaimiaoSpacing.touch),
+            ) {
                 Text(
                     text = "先逛逛",
                     style = MaterialTheme.typography.labelMedium,
@@ -274,7 +295,7 @@ private fun SetupStep(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "之后可以在设置里随时修改。",
+            text = "之后可以在「我的 → 设置」里随时修改。",
             style = MaterialTheme.typography.bodyMedium,
             color = BaimiaoTheme.colors.inkMuted,
         )
@@ -313,13 +334,16 @@ private fun SetupStep(
                 color = BaimiaoTheme.colors.ink,
             )
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DirectionChoice(
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BaimiaoOptionChip(
                     label = "从左到右",
                     selected = direction == ReadingDirection.LEFT_TO_RIGHT,
                     onClick = { onDirectionSelected(ReadingDirection.LEFT_TO_RIGHT) },
                 )
-                DirectionChoice(
+                BaimiaoOptionChip(
                     label = "从右到左（日漫常见）",
                     selected = direction == ReadingDirection.RIGHT_TO_LEFT,
                     onClick = { onDirectionSelected(ReadingDirection.RIGHT_TO_LEFT) },
@@ -329,7 +353,7 @@ private fun SetupStep(
 
         Spacer(Modifier.height(28.dp))
         Text(
-            text = "界面明暗",
+            text = "界面主题",
             style = MaterialTheme.typography.titleMedium,
             color = BaimiaoTheme.colors.ink,
         )
@@ -344,19 +368,25 @@ private fun SetupStep(
             )
             ThemeModeOption(
                 modifier = Modifier.weight(1f),
-                title = "日间",
+                title = "浅色",
                 selected = themeMode == ThemeMode.LIGHT,
                 onClick = { onThemeSelected(ThemeMode.LIGHT) },
                 paint = { drawLightTheme(this) },
             )
             ThemeModeOption(
                 modifier = Modifier.weight(1f),
-                title = "夜间",
+                title = "深色",
                 selected = themeMode == ThemeMode.DARK,
                 onClick = { onThemeSelected(ThemeMode.DARK) },
                 paint = { drawDarkTheme(this) },
             )
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "跟随系统会随设备的浅色 / 深色设置自动切换。",
+            style = MaterialTheme.typography.bodySmall,
+            color = BaimiaoTheme.colors.inkMuted,
+        )
 
         Spacer(Modifier.height(30.dp))
         Box(
@@ -392,7 +422,7 @@ private fun SetupStep(
             Text(
                 text = "第 2 步，共 2 步",
                 style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.inkFaint,
+                color = BaimiaoTheme.colors.inkMuted,
             )
         }
         Spacer(Modifier.height(26.dp))
@@ -469,33 +499,9 @@ private fun ReaderModeOption(
         Text(
             text = subtitle,
             style = MaterialTheme.typography.labelSmall,
-            color = BaimiaoTheme.colors.inkFaint,
+            color = BaimiaoTheme.colors.inkMuted,
         )
     }
-}
-
-@Composable
-private fun DirectionChoice(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(3.dp))
-            .background(if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paper)
-            .border(
-                0.8.dp,
-                if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
-                RoundedCornerShape(3.dp),
-            )
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-    )
 }
 
 @Composable
@@ -537,6 +543,8 @@ private fun ThemeModeOption(
             text = title,
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) BaimiaoTheme.colors.ink else BaimiaoTheme.colors.inkMuted,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
         )
     }
 }
@@ -658,7 +666,8 @@ private fun OnboardingArtwork(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
-                .padding(start = 12.dp, top = 66.dp),
+                .padding(start = 12.dp, top = 66.dp)
+                .heightIn(min = BaimiaoSpacing.touch),
         ) {
             Text(
                 text = "先逛逛  →",

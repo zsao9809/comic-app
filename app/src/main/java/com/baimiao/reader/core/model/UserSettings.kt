@@ -38,7 +38,12 @@ data class ReaderSettings(
     val dataSaver: Boolean = false,
     val showPageNumber: Boolean = true,
     val preloadPages: Int = 2,
+    /** Negative follows the system window brightness; 0..1 overrides it. */
+    val brightness: Float = -1f,
 )
+
+fun normalizeReaderBrightness(value: Float): Float =
+    if (value.isNaN() || value < 0f) -1f else value.coerceIn(0f, 1f)
 
 data class DownloadPreferences(
     val wifiOnly: Boolean = true,

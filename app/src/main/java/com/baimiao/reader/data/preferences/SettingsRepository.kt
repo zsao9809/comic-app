@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -17,6 +18,7 @@ import com.baimiao.reader.core.model.ReaderMode
 import com.baimiao.reader.core.model.ReaderSettings
 import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.ThemeMode
+import com.baimiao.reader.core.model.normalizeReaderBrightness
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -63,6 +65,7 @@ class SettingsRepository(
         it[Keys.DATA_SAVER] = settings.dataSaver
         it[Keys.SHOW_PAGE_NUMBER] = settings.showPageNumber
         it[Keys.PRELOAD_PAGES] = settings.preloadPages.coerceIn(0, 4)
+        it[Keys.READER_BRIGHTNESS] = normalizeReaderBrightness(settings.brightness)
     }
 
     suspend fun setReadingDirection(direction: ReadingDirection) = edit {
@@ -95,6 +98,10 @@ class SettingsRepository(
 
     suspend fun setPreloadPages(count: Int) = edit {
         it[Keys.PRELOAD_PAGES] = count.coerceIn(0, 4)
+    }
+
+    suspend fun setBrightness(brightness: Float) = edit {
+        it[Keys.READER_BRIGHTNESS] = normalizeReaderBrightness(brightness)
     }
 
     suspend fun setWifiOnly(enabled: Boolean) = edit {
@@ -132,6 +139,7 @@ class SettingsRepository(
             dataSaver = preferences[Keys.DATA_SAVER] ?: false,
             showPageNumber = preferences[Keys.SHOW_PAGE_NUMBER] ?: true,
             preloadPages = (preferences[Keys.PRELOAD_PAGES] ?: 2).coerceIn(0, 4),
+            brightness = normalizeReaderBrightness(preferences[Keys.READER_BRIGHTNESS] ?: -1f),
         )
         return AppSettings(
             themeMode = preferences[Keys.THEME_MODE].enumOrDefault(ThemeMode.SYSTEM),
@@ -162,6 +170,7 @@ class SettingsRepository(
         val DATA_SAVER = booleanPreferencesKey("data_saver")
         val SHOW_PAGE_NUMBER = booleanPreferencesKey("show_page_number")
         val PRELOAD_PAGES = intPreferencesKey("preload_pages")
+        val READER_BRIGHTNESS = floatPreferencesKey("reader_brightness")
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")

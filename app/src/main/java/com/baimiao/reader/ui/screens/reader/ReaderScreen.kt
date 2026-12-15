@@ -1,6 +1,7 @@
 package com.baimiao.reader.ui.screens.reader
 
 import android.app.Activity
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -18,9 +19,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,14 +81,17 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.core.model.Chapter
+import com.baimiao.reader.core.model.ImageFit
 import com.baimiao.reader.core.model.ReaderBackground
 import com.baimiao.reader.core.model.ReaderMode
 import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.SourceException
+import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 // Reader position is reported by entry identity so preloading cannot shift the page.
@@ -169,7 +176,7 @@ fun ReaderScreen(
     val controls = remember { ReaderControls() }
 
     var chromeVisible by rememberSaveable { mutableStateOf(true) }
-    var activeSheet by remember { mutableStateOf<ReaderSheet?>(null) }
+    var activeSheet by rememberSaveable { mutableStateOf<ReaderSheet?>(null) }
     var chromeInteraction by remember { mutableIntStateOf(0) }
     var isScrubbing by remember { mutableStateOf(false) }
     var zoomResetTick by remember { mutableIntStateOf(0) }
@@ -205,6 +212,26 @@ fun ReaderScreen(
         onDispose { view.keepScreenOn = false }
     }
 
+    DisposableEffect(activity, state.readerSettings.brightness) {
+        val window = activity?.window
+        val previousBrightness = window?.attributes?.screenBrightness
+        if (window != null) {
+            val params = window.attributes
+            params.screenBrightness = state.readerSettings.brightness
+                .takeIf { it >= 0f }
+                ?.coerceIn(0f, 1f)
+                ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            window.attributes = params
+        }
+        onDispose {
+            if (window != null && previousBrightness != null) {
+                val params = window.attributes
+                params.screenBrightness = previousBrightness
+                window.attributes = params
+            }
+        }
+    }
+
     LaunchedEffect(
         chromeVisible,
         activeSheet,
@@ -226,6 +253,7 @@ fun ReaderScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(background)
+            .displayCutoutPadding()
             .testTag("reader_screen"),
     ) {
         when {
@@ -275,7 +303,9 @@ fun ReaderScreen(
                             onBack = onBack,
                             onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
                             onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
-                            onRetryPage = viewModel::refreshPages,
+                            onRetryPage = { chapterId, pageIndex ->
+                                viewModel.refreshPages(chapterId, pageIndex)
+                            },
                             onRetryCatalog = viewModel::retryCatalog,
                             isRefreshingPages = state.isRefreshingPages,
                             pageRefreshVersion = state.pageRefreshVersion,
@@ -290,6 +320,7 @@ fun ReaderScreen(
                             zoomResetToken = zoomResetTick,
                             onResetZoom = resetZoom,
                             onEntryChanged = viewModel::onEntryChanged,
+                            onVerticalScrollPositionChanged = viewModel::onVerticalScrollPositionChanged,
                             onPreloadNextChapter = viewModel::preloadNextChapter,
                             onPreloadPreviousChapter = viewModel::preloadPreviousChapter,
                             onToggleChrome = { chromeVisible = !chromeVisible },
@@ -304,7 +335,9 @@ fun ReaderScreen(
                             onBack = onBack,
                             onOpenChapters = { activeSheet = ReaderSheet.CHAPTERS },
                             onOpenSettings = { activeSheet = ReaderSheet.SETTINGS },
-                            onRetryPage = viewModel::refreshPages,
+                            onRetryPage = { chapterId, pageIndex ->
+                                viewModel.refreshPages(chapterId, pageIndex)
+                            },
                             onRetryCatalog = viewModel::retryCatalog,
                             isRefreshingPages = state.isRefreshingPages,
                             pageRefreshVersion = state.pageRefreshVersion,
@@ -362,7 +395,7 @@ fun ReaderScreen(
                             Text(
                                 text = chapterTransitionMessage(state),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = foreground.copy(alpha = 0.62f),
+                                color = foreground.copy(alpha = 0.8f),
                             )
                         }
                     }
@@ -425,6 +458,11 @@ fun ReaderScreen(
                 onBackground = viewModel::setBackground,
                 onImageFit = viewModel::setImageFit,
                 onPreloadPages = viewModel::setPreloadPages,
+                onPageGap = viewModel::setPageGap,
+                onShowPageNumber = viewModel::setShowPageNumber,
+                onKeepScreenOn = viewModel::setKeepScreenOn,
+                onDataSaver = viewModel::setDataSaver,
+                onBrightness = viewModel::setBrightness,
                 onDismiss = { activeSheet = null },
             )
         }
@@ -442,7 +480,7 @@ private fun RowActions(
         horizontalArrangement = Arrangement.End,
     ) {
         TextButton(onClick = onDismiss) {
-            Text("关闭", color = foreground.copy(alpha = 0.55f))
+            Text("关闭", color = foreground.copy(alpha = 0.8f))
         }
         TextButton(onClick = onRetry) {
             Text("重试", color = foreground)
@@ -466,7 +504,7 @@ private fun PagedReader(
     onBack: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
-    onRetryPage: () -> Unit,
+    onRetryPage: (chapterId: String, pageIndex: Int) -> Unit,
     onRetryCatalog: () -> Unit,
     isRefreshingPages: Boolean,
     pageRefreshVersion: Int,
@@ -673,12 +711,12 @@ private fun PagedReader(
     }
 
     val accessibilityActions = listOf(
-        CustomAccessibilityAction("下一页") {
-            goForward()
-            true
-        },
         CustomAccessibilityAction("上一页") {
             goBackward()
+            true
+        },
+        CustomAccessibilityAction("下一页") {
+            goForward()
             true
         },
         CustomAccessibilityAction("打开章节列表") {
@@ -765,6 +803,8 @@ private fun PagedReader(
                         }
                         is ReaderEntry.Page -> ReaderPage(
                             page = entry.page,
+                            chapterId = entry.chapter.id,
+                            pageIndex = entry.pageIndex,
                             modifier = Modifier.testTag("reader_page_${pageIndex + 1}"),
                             pageNumber = entry.pageIndex + 1,
                             totalPages = state.chapterPageCount(entry.chapter.id),
@@ -793,6 +833,7 @@ private fun VerticalReader(
     controls: ReaderControls,
     initialPage: Int,
     onEntryChanged: (String) -> Unit,
+    onVerticalScrollPositionChanged: (Int, Int) -> Unit,
     onPreloadNextChapter: () -> Unit,
     onPreloadPreviousChapter: () -> Unit,
     onToggleChrome: () -> Unit,
@@ -801,7 +842,7 @@ private fun VerticalReader(
     onBack: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
-    onRetryPage: () -> Unit,
+    onRetryPage: (chapterId: String, pageIndex: Int) -> Unit,
     onRetryCatalog: () -> Unit,
     isRefreshingPages: Boolean,
     pageRefreshVersion: Int,
@@ -814,6 +855,8 @@ private fun VerticalReader(
     )
     val scope = rememberCoroutineScope()
     var zoomed by remember { mutableStateOf(false) }
+    var restoredWindowVersion by remember { mutableIntStateOf(-1) }
+    var handledWindowVersion by remember { mutableIntStateOf(-1) }
     val hasNext = state.hasNextChapter || state.isPreloadingNext
 
     fun goForward() {
@@ -836,7 +879,8 @@ private fun VerticalReader(
         }
     }
 
-    LaunchedEffect(listState, state.entries) {
+    LaunchedEffect(listState, state.entries, restoredWindowVersion) {
+        if (restoredWindowVersion != state.windowVersion) return@LaunchedEffect
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { index ->
@@ -901,23 +945,57 @@ private fun VerticalReader(
         }
     }
 
-    LaunchedEffect(state.windowVersion) {
-        if (totalItems > 0) {
-            listState.scrollToItem(state.currentItemIndex.coerceIn(0, totalItems - 1))
+    LaunchedEffect(
+        listState,
+        state.windowVersion,
+        state.entries,
+        state.restoreScrollKey,
+        state.restoreScrollOffset,
+        totalItems,
+    ) {
+        val restoreKey = state.restoreScrollKey
+        val restoreIndex = restoreKey?.let { key ->
+            state.entries.indexOfFirst { it.key == key }
+        }?.takeIf { it >= 0 }
+        val needsScroll = restoreIndex != null ||
+            handledWindowVersion != state.windowVersion ||
+            restoredWindowVersion != state.windowVersion
+        if (needsScroll && totalItems > 0) {
+            restoredWindowVersion = -1
+            if (restoreIndex != null) {
+                listState.scrollToItem(
+                    index = restoreIndex,
+                    scrollOffset = state.restoreScrollOffset.coerceAtLeast(0),
+                )
+            } else {
+                listState.scrollToItem(state.currentItemIndex.coerceIn(0, totalItems - 1))
+            }
+            handledWindowVersion = state.windowVersion
         }
+        restoredWindowVersion = state.windowVersion
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { (index, offset) ->
+                onVerticalScrollPositionChanged(index, offset)
+            }
     }
 
     val accessibilityActions = listOf(
-        CustomAccessibilityAction("上一话") {
-            if (state.hasPreviousChapter) onPreviousChapter()
+        CustomAccessibilityAction("向上翻页") {
+            goBackward()
             true
         },
-        CustomAccessibilityAction("下一话") {
-            if (state.hasNextChapter) onNextChapter()
+        CustomAccessibilityAction("向下翻页") {
+            goForward()
             true
         },
-        CustomAccessibilityAction("显示控制栏") {
-            onToggleChrome()
+        CustomAccessibilityAction("打开章节列表") {
+            onOpenChapters()
+            true
+        },
+        CustomAccessibilityAction("打开阅读设置") {
+            onOpenSettings()
             true
         },
     )
@@ -933,65 +1011,74 @@ private fun VerticalReader(
         verticalPanEnabled = false,
         onTap = { onToggleChrome() },
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("reader_pages"),
-            verticalArrangement = Arrangement.spacedBy(state.readerSettings.pageGap.dp),
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            itemsIndexed(
-                items = state.entries,
-                key = { _, entry -> entry.key },
-                contentType = { _, entry -> entry::class.java.name },
-            ) { index, entry ->
-                when (entry) {
-                    is ReaderEntry.Divider -> ChapterDivider(
-                        chapter = entry.chapter,
-                        background = background,
-                        foreground = foreground,
-                    )
-                    is ReaderEntry.Page -> ReaderPage(
-                        page = entry.page,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("reader_page_${index + 1}"),
-                        pageNumber = entry.pageIndex + 1,
-                        totalPages = state.chapterPageCount(entry.chapter.id),
-                        showPageNumber = state.readerSettings.showPageNumber,
-                        fit = state.readerSettings.imageFit,
-                        background = background,
-                        foreground = foreground,
-                        fillScreen = false,
-                        customAccessibilityActions = accessibilityActions,
-                        isRefreshing = isRefreshingPages,
-                        refreshVersion = pageRefreshVersion,
-                        onRetryPage = onRetryPage,
-                    )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+                    .testTag("reader_pages"),
+                verticalArrangement = Arrangement.spacedBy(state.readerSettings.pageGap.dp),
+            ) {
+                itemsIndexed(
+                    items = state.entries,
+                    key = { _, entry -> entry.key },
+                    contentType = { _, entry -> entry::class.java.name },
+                ) { index, entry ->
+                    when (entry) {
+                        is ReaderEntry.Divider -> ChapterDivider(
+                            chapter = entry.chapter,
+                            background = background,
+                            foreground = foreground,
+                        )
+                        is ReaderEntry.Page -> ReaderPage(
+                            page = entry.page,
+                            chapterId = entry.chapter.id,
+                            pageIndex = entry.pageIndex,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("reader_page_${index + 1}"),
+                            pageNumber = entry.pageIndex + 1,
+                            totalPages = state.chapterPageCount(entry.chapter.id),
+                            showPageNumber = state.readerSettings.showPageNumber,
+                            fit = ImageFit.WIDTH,
+                            background = background,
+                            foreground = foreground,
+                            fillScreen = false,
+                            customAccessibilityActions = accessibilityActions,
+                            isRefreshing = isRefreshingPages,
+                            refreshVersion = pageRefreshVersion,
+                            onRetryPage = onRetryPage,
+                        )
+                    }
                 }
-            }
-            item(key = "reader-tail:$totalItems") {
-                if (hasNext) {
-                    ChapterLoadingPage(
-                        background = background,
-                        foreground = foreground,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp),
-                    )
-                } else {
-                    ChapterEndPage(
-                        background = background,
-                        foreground = foreground,
-                        onBack = onBack,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(360.dp),
-                        catalogFailed = state.catalogFailed,
-                        isLocalOnly = state.isLocalOnly,
-                        isCatalogLoading = state.isCatalogLoading,
-                        onRetryCatalog = onRetryCatalog,
-                    )
+                item(key = "reader-tail:$totalItems") {
+                    if (hasNext) {
+                        ChapterLoadingPage(
+                            background = background,
+                            foreground = foreground,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp),
+                        )
+                    } else {
+                        ChapterEndPage(
+                            background = background,
+                            foreground = foreground,
+                            onBack = onBack,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(360.dp),
+                            catalogFailed = state.catalogFailed,
+                            isLocalOnly = state.isLocalOnly,
+                            isCatalogLoading = state.isCatalogLoading,
+                            onRetryCatalog = onRetryCatalog,
+                        )
+                    }
                 }
             }
         }
@@ -1125,7 +1212,7 @@ private fun ChapterDivider(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = foreground.copy(alpha = 0.58f),
+            color = foreground.copy(alpha = 0.78f),
             fontFamily = BaimiaoSerif,
         )
     }
@@ -1146,14 +1233,14 @@ private fun ChapterLoadingPage(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(
                 modifier = Modifier.size(24.dp),
-                color = foreground.copy(alpha = 0.7f),
+                color = foreground.copy(alpha = 0.85f),
                 strokeWidth = 1.5.dp,
             )
             Spacer(Modifier.size(12.dp))
             Text(
                 text = "正在加载下一话",
                 style = MaterialTheme.typography.bodySmall,
-                color = foreground.copy(alpha = 0.62f),
+                color = foreground.copy(alpha = 0.8f),
             )
         }
     }
@@ -1185,7 +1272,7 @@ private fun ChapterEndPage(
             if (isCatalogLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
-                    color = foreground.copy(alpha = 0.7f),
+                    color = foreground.copy(alpha = 0.85f),
                     strokeWidth = 1.5.dp,
                 )
                 Spacer(Modifier.size(14.dp))
@@ -1200,7 +1287,7 @@ private fun ChapterEndPage(
             Text(
                 text = notice.subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = foreground.copy(alpha = 0.58f),
+                color = foreground.copy(alpha = 0.78f),
             )
             if (notice.actionLabel != null && onRetryCatalog != null) {
                 Spacer(Modifier.size(14.dp))
@@ -1210,7 +1297,7 @@ private fun ChapterEndPage(
             }
             Spacer(Modifier.size(18.dp))
             TextButton(onClick = onBack) {
-                Text("返回", color = foreground.copy(alpha = 0.7f))
+                Text("返回", color = foreground.copy(alpha = 0.86f))
             }
         }
     }
@@ -1232,7 +1319,7 @@ private fun ReaderLoading(
             modifier = Modifier
                 .statusBarsPadding()
                 .padding(8.dp)
-                .size(44.dp),
+                .size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -1246,14 +1333,14 @@ private fun ReaderLoading(
         ) {
             Text(
                 text = "正在翻开",
-                color = foreground.copy(alpha = 0.7f),
+                color = foreground.copy(alpha = 0.86f),
                 fontFamily = BaimiaoSerif,
                 fontSize = 28.sp,
             )
             Spacer(Modifier.size(16.dp))
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = foreground.copy(alpha = 0.6f),
+                color = foreground.copy(alpha = 0.8f),
                 strokeWidth = 1.4.dp,
             )
         }
@@ -1279,7 +1366,7 @@ private fun ReaderFailure(
             modifier = Modifier
                 .statusBarsPadding()
                 .padding(8.dp)
-                .size(44.dp),
+                .size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
@@ -1305,7 +1392,7 @@ private fun ReaderFailure(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = foreground.copy(alpha = 0.55f),
+                color = foreground.copy(alpha = 0.8f),
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.size(22.dp))
@@ -1316,13 +1403,4 @@ private fun ReaderFailure(
     }
 }
 
-private fun readerErrorMessage(error: SourceException): String = when (error) {
-    is SourceException.Network -> "网络连接失败，已经下载的章节仍可离线阅读。"
-    is SourceException.Timeout -> "加载超时，请稍后再试。"
-    is SourceException.RateLimited -> "请求太频繁了，请休息一会儿。"
-    is SourceException.NotFound -> "这一话不存在或已经被移除。"
-    is SourceException.Http -> "内容源暂时不可用（${error.code}）。"
-    is SourceException.Parse -> "页面数据解析失败。"
-    is SourceException.Cancelled -> "加载已取消。"
-    is SourceException.Unknown -> "出现了意外问题，请稍后重试。"
-}
+private fun readerErrorMessage(error: SourceException): String = error.toUserMessage()

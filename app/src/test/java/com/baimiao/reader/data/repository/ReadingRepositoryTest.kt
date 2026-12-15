@@ -186,4 +186,24 @@ class ReadingRepositoryTest {
         // Removing a history entry should not destroy chapter progress or read markers.
         assertTrue(database.chapterProgressDao().find("test", "chapter-3")!!.completed == false)
     }
+
+    @Test
+    fun `clear history and progress removes only that title`() = runTest {
+        libraryRepository.add(manga)
+        val other = manga.copy(id = "manga-2", title = "另一本")
+        val otherChapter = chapter.copy(id = "chapter-2", mangaId = "manga-2")
+        repository.saveProgress(manga, chapter, pageIndex = 1, pageCount = 3)
+        repository.saveProgress(other, otherChapter, pageIndex = 1, pageCount = 3)
+
+        repository.clearHistoryAndProgressForManga("test", "manga-1")
+
+        val history = repository.observeHistory().first()
+        assertEquals(listOf("另一本"), history.map { it.manga.title })
+        assertNull(database.chapterProgressDao().find("test", "chapter-3"))
+        assertNull(repository.observeHistoryForManga("test", "manga-1").first())
+        assertTrue(repository.observeChapterStates("test", "manga-1").first().isEmpty())
+        assertEquals(0, repository.resumePage("test", "chapter-3"))
+        assertTrue(database.chapterProgressDao().find("test", "chapter-2") != null)
+        assertEquals(1, database.libraryDao().observeCount().first())
+    }
 }

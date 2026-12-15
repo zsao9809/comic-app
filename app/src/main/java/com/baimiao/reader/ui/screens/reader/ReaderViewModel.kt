@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.baimiao.reader.core.model.asSourceException
 import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.ChapterOrdering
 import com.baimiao.reader.BuildConfig
@@ -15,12 +16,12 @@ import com.baimiao.reader.core.model.ReaderMode
 import com.baimiao.reader.core.model.ReaderSettings
 import com.baimiao.reader.core.model.ReadingDirection
 import com.baimiao.reader.core.model.SourceException
+import com.baimiao.reader.core.model.normalizeReaderBrightness
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.DownloadReader
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.ui.navigation.Destinations
-import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -44,6 +45,11 @@ enum class ReaderErrorContext {
     PRELOAD_PREVIOUS,
 }
 
+private data class VerticalScrollPosition(
+    val entryKey: String,
+    val offset: Int,
+)
+
 data class ReaderUiState(
     val manga: Manga? = null,
     val chapters: List<Chapter> = emptyList(),
@@ -52,6 +58,9 @@ data class ReaderUiState(
     val sections: List<LoadedChapter> = emptyList(),
     val entries: List<ReaderEntry> = emptyList(),
     val initialPage: Int = 0,
+    /** Vertical-mode scroll target for the latest [windowVersion]. */
+    val restoreScrollKey: String? = null,
+    val restoreScrollOffset: Int = 0,
     val currentItemIndex: Int = 0,
     val currentPage: Int = 0,
     val chapterIndex: Int = -1,
@@ -105,12 +114,15 @@ class ReaderViewModel(
     private val saveMutex = Mutex()
     private var lastReportedKey: String? = null
     private var pendingChapterId: String? = null
+    private var pendingRefreshChapterId: String? = null
+    private var pendingRefreshPageIndex: Int? = null
     private var chapterJob: Job? = null
     private var catalogJob: Job? = null
     private var nextPreloadJob: Job? = null
     private var previousPreloadJob: Job? = null
     private val preloadMutex = Mutex()
     private var chapterRequestId = 0L
+    private val verticalScrollPositions = linkedMapOf<String, VerticalScrollPosition>()
 
     init {
         settingsRepository.settings
@@ -125,7 +137,8 @@ class ReaderViewModel(
         val current = _state.value
         val target = pendingChapterId
         when {
-            current.errorContext == ReaderErrorContext.PAGE_REFRESH -> refreshPages()
+            current.errorContext == ReaderErrorContext.PAGE_REFRESH ->
+                refreshPagesFor(pendingRefreshChapterId, pendingRefreshPageIndex)
             target != null -> openChapter(target, force = true)
             current.entries.isEmpty() -> loadInitial()
             current.error != null && current.currentChapter != null -> {
@@ -183,6 +196,8 @@ class ReaderViewModel(
         chapterJob?.cancel()
         val requestId = ++chapterRequestId
         pendingChapterId = chapterId
+        pendingRefreshChapterId = null
+        pendingRefreshPageIndex = null
         chapterJob = viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -238,6 +253,11 @@ class ReaderViewModel(
                 val sections = listOf(section)
                 val entries = buildEntries(sections)
                 val itemIndex = indexOfPage(entries, chapter.id, resume)
+                val restore = if (startAtEnd) {
+                    null
+                } else {
+                    restoreVerticalPosition(chapter.id, entries, resume)
+                }
                 lastReportedKey = null
                 _state.update {
                     it.copy(
@@ -246,6 +266,8 @@ class ReaderViewModel(
                         sections = sections,
                         entries = entries,
                         initialPage = itemIndex,
+                        restoreScrollKey = restore?.entryKey,
+                        restoreScrollOffset = restore?.offset ?: 0,
                         currentItemIndex = itemIndex,
                         currentPage = resume,
                         chapterIndex = it.chapters.indexOfFirst { candidate -> candidate.id == chapterId },
@@ -405,6 +427,10 @@ class ReaderViewModel(
     }
 
     fun dismissError() {
+        if (_state.value.errorContext == ReaderErrorContext.PAGE_REFRESH) {
+            pendingRefreshChapterId = null
+            pendingRefreshPageIndex = null
+        }
         _state.update { it.copy(error = null, errorContext = null) }
     }
 
@@ -412,9 +438,26 @@ class ReaderViewModel(
      * Re-fetches page URLs for the current chapter. MangaDex@Home URLs expire, so recreating only
      * the image request is not enough when a page token has gone stale.
      */
-    fun refreshPages() {
+    fun refreshPages() = refreshPagesFor(chapterId = null, pageIndex = null)
+
+    fun refreshPages(chapterId: String, pageIndex: Int) =
+        refreshPagesFor(chapterId = chapterId, pageIndex = pageIndex)
+
+    private fun refreshPagesFor(chapterId: String?, pageIndex: Int?) {
         val current = _state.value
-        val chapter = current.currentChapter ?: return
+        val targetId = chapterId ?: current.currentChapter?.id ?: return
+        val targetChapter = current.sections.firstOrNull { it.chapter.id == targetId }?.chapter
+            ?: current.currentChapter?.takeIf { it.id == targetId }
+        if (targetChapter == null) {
+            // The failed section was trimmed by continuous preloading. Clear the stale retry
+            // state instead of leaving a PAGE_REFRESH banner whose retry does nothing.
+            pendingRefreshChapterId = null
+            pendingRefreshPageIndex = null
+            if (current.errorContext == ReaderErrorContext.PAGE_REFRESH) {
+                _state.update { it.copy(error = null, errorContext = null) }
+            }
+            return
+        }
         if (current.isChapterLoading || current.isRefreshingPages) return
         // Use the same generation counter and job slot as a chapter switch so a late page refresh
         // can never overwrite a chapter the user has since opened.
@@ -422,6 +465,8 @@ class ReaderViewModel(
         previousPreloadJob?.cancel()
         chapterJob?.cancel()
         pendingChapterId = null
+        pendingRefreshChapterId = targetChapter.id
+        pendingRefreshPageIndex = pageIndex
         val requestId = ++chapterRequestId
         _state.update {
             it.copy(
@@ -435,46 +480,95 @@ class ReaderViewModel(
         }
         chapterJob = viewModelScope.launch {
             try {
-                val local = downloadRepository.localPages(sourceId, chapter.id)
+                val local = downloadRepository.localPages(sourceId, targetChapter.id)
                 val pages = if (local.isNotEmpty()) {
                     local
                 } else {
                     catalogRepository.pages(
-                        chapterId = chapter.id,
+                        chapterId = targetChapter.id,
                         sourceId = sourceId,
                         dataSaver = settingsRepository.current().reader.dataSaver,
                     )
                 }
                 if (pages.isEmpty()) throw SourceException.NotFound()
-                if (requestId != chapterRequestId || _state.value.currentChapter?.id != chapter.id) {
+                if (requestId != chapterRequestId) return@launch
+                val now = _state.value
+                val targetLoaded = now.sections.any { it.chapter.id == targetChapter.id } ||
+                    now.currentChapter?.id == targetChapter.id
+                if (!targetLoaded) {
+                    // The target section was trimmed while the request was in flight.
+                    pendingRefreshChapterId = null
+                    pendingRefreshPageIndex = null
+                    _state.update { it.copy(isRefreshingPages = false) }
                     return@launch
                 }
-                val current = _state.value
-                val page = current.currentPage.coerceIn(0, pages.lastIndex)
-                val sections = current.sections.map { section ->
-                    if (section.chapter.id == chapter.id) {
+                val updatedChapter = now.sections.firstOrNull { it.chapter.id == targetChapter.id }?.chapter
+                    ?: targetChapter
+                val sections = now.sections.map { section ->
+                    if (section.chapter.id == targetChapter.id) {
                         section.copy(pages = pages, isLocal = local.isNotEmpty())
                     } else {
                         section
                     }
                 }
                 val entries = buildEntries(sections)
-                val itemIndex = indexOfPage(entries, chapter.id, page)
+                val anchorEntry = now.entries.getOrNull(now.currentItemIndex)
+                val anchorKey = anchorEntry?.key
+                val anchorIndex = anchorKey?.let { key ->
+                    entries.indexOfFirst { it.key == key }
+                } ?: -1
+                val itemIndex = if (anchorIndex >= 0) {
+                    anchorIndex
+                } else {
+                    val fallbackChapterId = now.currentChapter?.id ?: updatedChapter.id
+                    val fallbackPage = if (now.currentChapter?.id == targetChapter.id && pageIndex != null) {
+                        pageIndex.coerceIn(0, pages.lastIndex)
+                    } else {
+                        now.currentPage.coerceAtLeast(0)
+                    }
+                    val found = findPageIndex(entries, fallbackChapterId, fallbackPage)
+                    if (found >= 0) {
+                        found
+                    } else {
+                        entries.indexOfFirst { it is ReaderEntry.Page }.takeIf { it >= 0 }
+                            ?: entries.lastIndex
+                    }
+                }
+                val anchoredEntry = entries.getOrNull(itemIndex)
+                val currentChapter = anchoredEntry?.chapter ?: now.currentChapter ?: updatedChapter
+                val currentPage = (anchoredEntry as? ReaderEntry.Page)?.pageIndex ?: 0
+                val currentSection = sections.firstOrNull { it.chapter.id == currentChapter.id }
+                val positionLost = anchorIndex < 0 || itemIndex != now.currentItemIndex
+                val savedOffset = if (positionLost) {
+                    verticalScrollPositions[currentChapter.id]
+                        ?.takeIf { it.entryKey == anchoredEntry?.key }
+                        ?.offset ?: 0
+                } else {
+                    0
+                }
+                pendingRefreshChapterId = null
+                pendingRefreshPageIndex = null
                 lastReportedKey = null
                 _state.update {
                     it.copy(
-                        pages = pages,
+                        pages = currentSection?.pages ?: it.pages,
                         sections = sections,
                         entries = entries,
                         initialPage = itemIndex,
+                        restoreScrollKey = if (positionLost) anchoredEntry?.key else null,
+                        restoreScrollOffset = if (positionLost) savedOffset else 0,
                         currentItemIndex = itemIndex,
-                        currentPage = page,
+                        currentChapter = currentChapter,
+                        currentPage = currentPage,
+                        chapterIndex = it.chapters.indexOfFirst { candidate ->
+                            candidate.id == currentChapter.id
+                        },
                         isRefreshingPages = false,
-                        isLocal = local.isNotEmpty(),
+                        isLocal = currentSection?.isLocal ?: it.isLocal,
                         error = null,
                         errorContext = null,
                         pageRefreshVersion = it.pageRefreshVersion + 1,
-                        windowVersion = it.windowVersion + 1,
+                        windowVersion = it.windowVersion + if (positionLost) 1 else 0,
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -490,6 +584,34 @@ class ReaderViewModel(
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Stores the vertical reader's first visible entry and pixel offset for the chapter containing
+     * it. The in-memory map covers chapter switches and the saved state entry survives process
+     * recreation without a database migration.
+     */
+    fun onVerticalScrollPositionChanged(itemIndex: Int, offset: Int) {
+        val current = _state.value
+        val entry = current.entries.getOrNull(itemIndex) ?: return
+        val chapterId = entry.chapter.id
+        val position = VerticalScrollPosition(
+            entryKey = entry.key,
+            offset = offset.coerceAtLeast(0),
+        )
+        val previous = verticalScrollPositions.remove(chapterId)
+        verticalScrollPositions[chapterId] = position
+        val shouldPersist = previous == null ||
+            previous.entryKey != position.entryKey ||
+            abs(previous.offset - position.offset) >= VERTICAL_SCROLL_PERSIST_STEP_PX
+        if (shouldPersist) {
+            savedStateHandle[verticalScrollKey(chapterId)] = "${position.offset}:${position.entryKey}"
+        }
+        while (verticalScrollPositions.size > MAX_VERTICAL_SCROLL_POSITIONS) {
+            val oldest = verticalScrollPositions.keys.firstOrNull() ?: break
+            verticalScrollPositions.remove(oldest)
+            savedStateHandle.remove<String>(verticalScrollKey(oldest))
         }
     }
 
@@ -513,6 +635,8 @@ class ReaderViewModel(
                 pages = section?.pages ?: it.pages,
                 chapterIndex = it.chapters.indexOfFirst { candidate -> candidate.id == chapter.id },
                 isLocal = section?.isLocal ?: it.isLocal,
+                restoreScrollKey = null,
+                restoreScrollOffset = 0,
             )
         }
         if (chapterChanged) {
@@ -550,6 +674,16 @@ class ReaderViewModel(
     fun setDataSaver(enabled: Boolean) = updateReader { it.copy(dataSaver = enabled) }
 
     fun setPreloadPages(count: Int) = updateReader { it.copy(preloadPages = count.coerceIn(0, 4)) }
+
+    fun setPageGap(gap: Int) = updateReader { it.copy(pageGap = gap.coerceIn(0, 24)) }
+
+    fun setKeepScreenOn(enabled: Boolean) = updateReader { it.copy(keepScreenOn = enabled) }
+
+    fun setShowPageNumber(enabled: Boolean) = updateReader { it.copy(showPageNumber = enabled) }
+
+    fun setBrightness(brightness: Float) = updateReader {
+        it.copy(brightness = normalizeReaderBrightness(brightness))
+    }
 
     private fun updateReader(transform: (ReaderSettings) -> ReaderSettings) {
         viewModelScope.launch {
@@ -605,6 +739,7 @@ class ReaderViewModel(
                     val sections = listOf(LoadedChapter(chapter, localPages, isLocal = true))
                     val entries = buildEntries(sections)
                     val itemIndex = indexOfPage(entries, chapter.id, resume)
+                    val restore = restoreVerticalPosition(chapter.id, entries, resume)
                     lastReportedKey = null
                     _state.update {
                         it.copy(
@@ -620,6 +755,8 @@ class ReaderViewModel(
                             sections = sections,
                             entries = entries,
                             initialPage = itemIndex,
+                            restoreScrollKey = restore?.entryKey,
+                            restoreScrollOffset = restore?.offset ?: 0,
                             currentItemIndex = itemIndex,
                             currentPage = resume,
                             chapterIndex = effectiveLocalChapters.indexOfFirst { it.id == initialChapterId },
@@ -698,6 +835,7 @@ class ReaderViewModel(
                         val sections = listOf(LoadedChapter(chapter, pages, isLocal = false))
                         val entries = buildEntries(sections)
                         val itemIndex = indexOfPage(entries, chapter.id, resume)
+                        val restore = restoreVerticalPosition(chapter.id, entries, resume)
                         current.copy(
                             manga = current.manga ?: Manga(
                                 sourceId = sourceId,
@@ -711,6 +849,8 @@ class ReaderViewModel(
                             sections = sections,
                             entries = entries,
                             initialPage = itemIndex,
+                            restoreScrollKey = restore?.entryKey,
+                            restoreScrollOffset = restore?.offset ?: 0,
                             currentItemIndex = itemIndex,
                             currentPage = resume,
                             chapterIndex = chapters.indexOfFirst { c -> c.id == chapter.id },
@@ -888,6 +1028,8 @@ class ReaderViewModel(
             entries = entries,
             currentItemIndex = itemIndex,
             initialPage = itemIndex,
+            restoreScrollKey = if (anchorLost) null else base.restoreScrollKey,
+            restoreScrollOffset = if (anchorLost) 0 else base.restoreScrollOffset,
             currentChapter = chapter,
             currentPage = pageIndex,
             pages = section?.pages ?: base.pages,
@@ -896,6 +1038,40 @@ class ReaderViewModel(
             windowVersion = base.windowVersion + if (anchorLost) 1 else 0,
         )
     }
+
+    private fun restoreVerticalPosition(
+        chapterId: String,
+        entries: List<ReaderEntry>,
+        pageIndex: Int,
+    ): VerticalScrollPosition? {
+        val saved = verticalScrollPositions[chapterId] ?: loadVerticalPosition(chapterId)?.also {
+            verticalScrollPositions[chapterId] = it
+        } ?: return null
+        val entry = entries.firstOrNull { it.key == saved.entryKey }
+        if (entry is ReaderEntry.Page && entry.chapter.id == chapterId) {
+            // Trust the in-memory/saved scroll target even when the persisted page index is stale
+            // (async progress write) or completed chapters reset resumePage to 0.
+            return saved.copy(offset = saved.offset.coerceAtLeast(0))
+        }
+        if (entry == null && saved.entryKey.startsWith("divider:$chapterId") && pageIndex == 0) {
+            val firstPage = entries.firstOrNull { it is ReaderEntry.Page && it.chapter.id == chapterId }
+            return firstPage?.let { VerticalScrollPosition(it.key, 0) }
+        }
+        return null
+    }
+
+    private fun loadVerticalPosition(chapterId: String): VerticalScrollPosition? {
+        val raw = savedStateHandle.get<String>(verticalScrollKey(chapterId)) ?: return null
+        val separator = raw.indexOf(':')
+        if (separator <= 0) return null
+        val offset = raw.substring(0, separator).toIntOrNull()?.coerceAtLeast(0) ?: return null
+        val entryKey = raw.substring(separator + 1)
+        if (entryKey.isEmpty()) return null
+        return VerticalScrollPosition(entryKey, offset)
+    }
+
+    private fun verticalScrollKey(chapterId: String): String =
+        "$KEY_VERTICAL_SCROLL_PREFIX$chapterId"
 
     private fun nearestPageIndex(
         entries: List<ReaderEntry>,
@@ -1012,6 +1188,9 @@ class ReaderViewModel(
     private companion object {
         const val TAG = "ReaderViewModel"
         const val KEY_CURRENT_CHAPTER = "reader_current_chapter"
+        const val KEY_VERTICAL_SCROLL_PREFIX = "reader_vertical_scroll_"
+        const val MAX_VERTICAL_SCROLL_POSITIONS = 12
+        const val VERTICAL_SCROLL_PERSIST_STEP_PX = 24
         const val MAX_CHAPTER_PAGES = 50
         const val MAX_LOADED_CHAPTERS = 3
         const val MAX_LOADED_PAGES = 600

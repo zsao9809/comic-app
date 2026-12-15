@@ -6,9 +6,11 @@ import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaListPage
 import com.baimiao.reader.core.model.MangaSort
+import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.core.model.SearchFilters
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
+import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.source.ComicSource
 import com.baimiao.reader.data.source.SourceRegistry
@@ -21,6 +23,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -315,21 +318,185 @@ class ExploreViewModelTest {
     }
 
     @Test
-    fun `explore user messages avoid raw codes and use context`() {
+    fun `explore user messages are context-free and avoid raw codes and parse jargon`() {
         val http = SourceException.Http(418)
-        assertEquals(
-            "加载失败，请稍后重试。",
-            http.toExploreUserMessage(ExploreErrorContext.SEARCH),
-        )
-        assertFalse(http.toExploreUserMessage(ExploreErrorContext.SEARCH).contains("418"))
-        assertFalse(http.toExploreUserMessage(ExploreErrorContext.SEARCH).contains("错误码"))
-        val parse = SourceException.Parse()
-        assertFalse(parse.toExploreUserMessage(ExploreErrorContext.SEARCH).contains("数据格式"))
-        val timeout = SourceException.Timeout()
-        assertTrue(timeout.toExploreUserMessage(ExploreErrorContext.SEARCH).contains("搜索"))
-        assertTrue(timeout.toExploreUserMessage(ExploreErrorContext.RANKING).contains("热门"))
-        assertTrue(timeout.toExploreUserMessage(ExploreErrorContext.LOAD_MORE).contains("加载更多"))
+        val httpMessage = http.toUserMessage()
+        assertEquals("加载失败，请稍后重试。", httpMessage)
+        assertFalse(httpMessage.contains("418"))
+        assertFalse(httpMessage.contains("错误码"))
+        val parse = SourceException.Parse().toUserMessage()
+        assertFalse(parse.contains("数据格式"))
+        assertTrue(parse.contains("稍后重试"))
+        val timeout = SourceException.Timeout().toUserMessage()
+        assertTrue(timeout.contains("超时"))
+        assertTrue(timeout.contains("稍后重试"))
     }
+
+    @Test
+    fun `sort-only selection is applied and counted instead of silently reset`() = runBlocking {
+        val viewModel = createViewModel()
+        withTimeout(5_000) { viewModel.state.first { !it.isInitialLoading } }
+
+        viewModel.applyFilters(SearchFilters(sort = MangaSort.LATEST))
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { it.hasSearched && !it.isSearching }
+        }
+        assertEquals(MangaSort.LATEST, state.filters.sort)
+        assertEquals(MangaSort.LATEST, graph.source.lastSearchFilters?.sort)
+        assertEquals(1, state.activeFilterCount)
+    }
+
+    @Test
+    fun `quick tag supports multi selection when the source supports multi tag filtering`() = runBlocking {
+        val viewModel = createViewModel()
+        withTimeout(5_000) { viewModel.state.first { it.tags.isNotEmpty() } }
+
+        viewModel.toggleQuickTag(graph.source.tags().first { it.id == "fantasy" })
+        withTimeout(5_000) { viewModel.state.first { it.hasSearched && !it.isSearching } }
+        viewModel.toggleQuickTag(graph.source.tags().first { it.id == "mystery" })
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { it.filters.tagIds == setOf("fantasy", "mystery") && !it.isSearching }
+        }
+        assertEquals(setOf("fantasy", "mystery"), graph.source.lastSearchFilters?.tagIds)
+        assertEquals(setOf("fantasy", "mystery"), state.filters.tagIds)
+    }
+
+    @Test
+    fun `source filter capabilities hide unsupported options and single-select tags`() = runBlocking {
+        val restricted = CapabilitySource(
+            id = "restricted",
+            supportsSortFilter = false,
+            supportsTagFilter = true,
+            supportsMultiTagFilter = false,
+            supportsStatusFilter = false,
+        )
+        val catalog = CatalogRepository(SourceRegistry(listOf(restricted)))
+        graph.settingsRepository.setActiveSource(restricted.id)
+        val viewModel = createViewModelWithCatalog(catalog)
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { it.sourceId == restricted.id && !it.isInitialLoading }
+        }
+        assertFalse(state.supportsSortFilter)
+        assertTrue(state.supportedSorts.isEmpty())
+        assertFalse(state.supportsStatusFilter)
+        assertTrue(state.supportsTagFilter)
+        assertFalse(state.supportsMultiTagFilter)
+
+        viewModel.toggleQuickTag(SourceTag("t1", "奇幻", "题材"))
+        withTimeout(5_000) { viewModel.state.first { it.hasSearched && !it.isSearching } }
+        viewModel.toggleQuickTag(SourceTag("t2", "悬疑", "题材"))
+        val single = withTimeout(5_000) {
+            viewModel.state.first { it.filters.tagIds == setOf("t2") && !it.isSearching }
+        }
+        assertFalse("t1" in single.filters.tagIds)
+        assertEquals(setOf("t2"), restricted.lastSearchFilters?.tagIds)
+
+        viewModel.applyFilters(
+            SearchFilters(
+                tagIds = setOf("t1", "t2"),
+                statuses = setOf(PublicationStatus.ONGOING),
+                sort = MangaSort.LATEST,
+            ),
+        )
+        val normalized = withTimeout(5_000) {
+            viewModel.state.first { it.filters.tagIds == setOf("t1") && !it.isSearching }
+        }
+        assertTrue(normalized.filters.statuses.isEmpty())
+        assertNotEquals(MangaSort.LATEST, normalized.filters.sort)
+    }
+
+    @Test
+    fun `clear filters also clears sort-only selection`() = runBlocking {
+        val viewModel = createViewModel()
+        withTimeout(5_000) { viewModel.state.first { !it.isInitialLoading } }
+        viewModel.applyFilters(SearchFilters(sort = MangaSort.LATEST))
+        withTimeout(5_000) { viewModel.state.first { it.hasSearched && !it.isSearching } }
+
+        viewModel.clearFilters()
+
+        val state = withTimeout(5_000) { viewModel.state.first { !it.hasSearched } }
+        assertEquals(MangaSort.POPULAR, state.filters.sort)
+        assertEquals(0, state.activeFilterCount)
+    }
+
+    @Test
+    fun `manual refresh clears refreshing flag after failure`() = runBlocking {
+        graph.source.failure = SourceException.Network()
+        val viewModel = createViewModel()
+        withTimeout(5_000) {
+            viewModel.state.first { !it.isInitialLoading && it.error != null }
+        }
+
+        graph.source.failure = null
+        viewModel.refresh()
+        val recovered = withTimeout(5_000) {
+            viewModel.state.first {
+                !it.isRefreshing && it.error == null && it.popular.isNotEmpty()
+            }
+        }
+        assertFalse(recovered.isRefreshing)
+    }
+
+    @Test
+    fun `filter draft saver round trips all filter fields`() {
+        val original = SearchFilters(
+            query = "山月",
+            tagIds = linkedSetOf("fantasy", "mystery"),
+            statuses = setOf(PublicationStatus.ONGOING, PublicationStatus.COMPLETED),
+            sort = MangaSort.YEAR,
+            translatedLanguage = "zh",
+        )
+        val restored = decodeSearchFilters(encodeSearchFilters(original))
+        assertEquals(original, restored)
+    }
+}
+
+private class CapabilitySource(
+    override val id: String,
+    override val supportsSortFilter: Boolean = true,
+    override val supportsTagFilter: Boolean = true,
+    override val supportsMultiTagFilter: Boolean = true,
+    override val supportsStatusFilter: Boolean = true,
+) : ComicSource {
+    override val name: String = "Capability $id"
+    override val description: String = "Capability source for tests"
+    override val websiteUrl: String = "https://example.invalid/$id"
+    override val supportsLatest: Boolean = true
+    override val supportedSorts: Set<MangaSort> =
+        if (supportsSortFilter) MangaSort.entries.toSet() else emptySet()
+
+    var lastSearchFilters: SearchFilters? = null
+
+    override suspend fun popular(limit: Int, offset: Int): MangaListPage =
+        MangaListPage(emptyList(), hasMore = false, total = 0)
+
+    override suspend fun latest(limit: Int, offset: Int): MangaListPage =
+        MangaListPage(emptyList(), hasMore = false, total = 0)
+
+    override suspend fun search(
+        filters: SearchFilters,
+        limit: Int,
+        offset: Int,
+    ): MangaListPage {
+        lastSearchFilters = filters
+        return MangaListPage(emptyList(), hasMore = false, total = 0)
+    }
+
+    override suspend fun manga(mangaId: String): Manga =
+        Manga(sourceId = id, id = mangaId, title = "Result")
+
+    override suspend fun chapters(mangaId: String, offset: Int, limit: Int): ChapterListPage =
+        ChapterListPage(emptyList(), hasMore = false, total = 0)
+
+    override suspend fun pages(chapterId: String, dataSaver: Boolean): List<ComicPage> = emptyList()
+
+    override suspend fun tags(): List<SourceTag> = listOf(
+        SourceTag("t1", "奇幻", "题材"),
+        SourceTag("t2", "悬疑", "题材"),
+    )
 }
 
 private class OtherFakeComicSource(override val id: String) : ComicSource {

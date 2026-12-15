@@ -28,7 +28,6 @@ data class SettingsUiState(
     val imageCacheBytes: Long = 0L,
     val isClearingCache: Boolean = false,
     val message: String? = null,
-    val sourceName: String = "内容源",
 )
 
 class SettingsViewModel(
@@ -36,25 +35,15 @@ class SettingsViewModel(
     private val imageLoader: ImageLoader,
     private val searchHistoryRepository: SearchHistoryRepository,
     private val readingRepository: ReadingRepository,
-    private val sources: SourceRegistry,
+    @Suppress("UNUSED_PARAMETER") sources: SourceRegistry,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(
-        SettingsUiState(
-            sourceName = runCatching { sources.default.name }.getOrDefault("内容源"),
-        ),
-    )
+    private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     init {
         settingsRepository.settings
             .onEach { settings ->
-                _state.update {
-                    it.copy(
-                        settings = settings,
-                        sourceName = runCatching { sources.get(settings.activeSourceId).name }
-                            .getOrDefault("内容源"),
-                    )
-                }
+                _state.update { it.copy(settings = settings) }
             }
             .launchIn(viewModelScope)
         refreshCacheSize()
@@ -90,6 +79,8 @@ class SettingsViewModel(
     fun setShowPageNumber(enabled: Boolean) = launchSetting { settingsRepository.setShowPageNumber(enabled) }
 
     fun setPreloadPages(count: Int) = launchSetting { settingsRepository.setPreloadPages(count) }
+
+    fun setBrightness(brightness: Float) = launchSetting { settingsRepository.setBrightness(brightness) }
 
     fun setWifiOnly(enabled: Boolean) = launchSetting { settingsRepository.setWifiOnly(enabled) }
 

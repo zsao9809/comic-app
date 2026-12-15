@@ -110,4 +110,23 @@ class SettingsRepositoryTest {
         repository.setLastUpdateCheck(1_766_000_000_000L)
         assertEquals(1_766_000_000_000L, repository.settings.first().lastUpdateCheck)
     }
+
+    @Test
+    fun `reader brightness defaults to system and persists clamped values`() = runTest {
+        assertEquals(-1f, repository.settings.first().reader.brightness, 0.0001f)
+
+        repository.setBrightness(0.4f)
+        assertEquals(0.4f, repository.settings.first().reader.brightness, 0.0001f)
+
+        repository.setBrightness(2f)
+        assertEquals(1f, repository.settings.first().reader.brightness, 0.0001f)
+
+        repository.setBrightness(-0.5f)
+        assertEquals(-1f, repository.settings.first().reader.brightness, 0.0001f)
+
+        repository.setReaderSettings(
+            com.baimiao.reader.core.model.ReaderSettings(brightness = 0.65f),
+        )
+        assertEquals(0.65f, repository.settings.first().reader.brightness, 0.0001f)
+    }
 }

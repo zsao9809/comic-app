@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -41,6 +43,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -57,6 +61,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -137,7 +144,7 @@ fun ReaderChrome(
                         onBack()
                     },
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .testTag("reader_back"),
                 ) {
                     Icon(
@@ -162,7 +169,7 @@ fun ReaderChrome(
                     Text(
                         text = state.currentChapter?.displayTitle.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = foreground.copy(alpha = 0.62f),
+                        color = foreground.copy(alpha = 0.8f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -171,7 +178,7 @@ fun ReaderChrome(
                     Text(
                         text = "离线",
                         style = MaterialTheme.typography.labelSmall,
-                        color = foreground.copy(alpha = 0.72f),
+                        color = foreground.copy(alpha = 0.86f),
                         modifier = Modifier
                             .padding(end = 4.dp)
                             .border(0.7.dp, foreground.copy(alpha = 0.22f), CircleShape)
@@ -184,7 +191,7 @@ fun ReaderChrome(
                         onOpenChapters()
                     },
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .testTag("reader_chapters"),
                 ) {
                     Icon(
@@ -200,7 +207,7 @@ fun ReaderChrome(
                         onOpenSettings()
                     },
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .testTag("reader_settings"),
                 ) {
                     Icon(
@@ -271,7 +278,7 @@ fun ReaderChrome(
                 Text(
                     text = state.currentChapter?.number?.let { "第 $it 话" }.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = foreground.copy(alpha = 0.74f),
+                    color = foreground.copy(alpha = 0.86f),
                 )
             }
             Spacer(Modifier.height(3.dp))
@@ -286,6 +293,7 @@ fun ReaderChrome(
                     )
                 }
                 var sliderScrubbing by remember { mutableStateOf(false) }
+                val scrubPage = (scrubValue.roundToInt() + 1).coerceIn(1, total)
                 Slider(
                     value = scrubValue,
                     onValueChange = { value ->
@@ -307,7 +315,11 @@ fun ReaderChrome(
                     valueRange = 0f..(controls.totalPages - 1).toFloat(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(30.dp),
+                        .height(30.dp)
+                        .semantics {
+                            contentDescription = "阅读进度"
+                            stateDescription = "第 $scrubPage 页，共 $total 页"
+                        },
                     colors = SliderDefaults.colors(
                         thumbColor = foreground,
                         activeTrackColor = foreground,
@@ -421,7 +433,7 @@ fun ReaderChapterSheet(
             Text(
                 text = "共 ${chapters.size} 话",
                 style = MaterialTheme.typography.labelSmall,
-                color = foreground.copy(alpha = 0.5f),
+                color = foreground.copy(alpha = 0.8f),
             )
         }
         if (catalogFailed || isLocalOnly) {
@@ -438,7 +450,7 @@ fun ReaderChapterSheet(
                         else -> "后续章节加载失败"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = foreground.copy(alpha = 0.72f),
+                    color = foreground.copy(alpha = 0.82f),
                     modifier = Modifier.weight(1f),
                 )
                 if (onRetryCatalog != null && !isCatalogLoading) {
@@ -475,7 +487,7 @@ fun ReaderChapterSheet(
                         Text(
                             text = chapter.displayTitle,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = if (selected) foreground else foreground.copy(alpha = 0.72f),
+                            color = if (selected) foreground else foreground.copy(alpha = 0.84f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -485,7 +497,7 @@ fun ReaderChapterSheet(
                                 chapter.pageCount.takeIf { it > 0 }?.let { "$it 页" },
                             ).joinToString("  "),
                             style = MaterialTheme.typography.labelSmall,
-                            color = foreground.copy(alpha = 0.38f),
+                            color = foreground.copy(alpha = 0.74f),
                             maxLines = 1,
                         )
                     }
@@ -522,6 +534,11 @@ fun ReaderSettingsSheet(
     onBackground: (ReaderBackground) -> Unit,
     onImageFit: (ImageFit) -> Unit,
     onPreloadPages: (Int) -> Unit,
+    onPageGap: (Int) -> Unit,
+    onShowPageNumber: (Boolean) -> Unit,
+    onKeepScreenOn: (Boolean) -> Unit,
+    onDataSaver: (Boolean) -> Unit,
+    onBrightness: (Float) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -544,7 +561,7 @@ fun ReaderSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 600.dp)
+                .heightIn(max = 640.dp)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 22.dp)
@@ -561,19 +578,22 @@ fun ReaderSettingsSheet(
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = "关闭",
-                        tint = foreground.copy(alpha = 0.62f),
+                        tint = foreground.copy(alpha = 0.82f),
                     )
                 }
             }
             Text(
                 text = "修改会立即生效，也会成为下次阅读的默认设置。",
                 style = MaterialTheme.typography.bodySmall,
-                color = foreground.copy(alpha = 0.48f),
+                color = foreground.copy(alpha = 0.8f),
             )
             Spacer(Modifier.height(22.dp))
             ReaderSettingLabel("阅读方式", foreground)
             Spacer(Modifier.height(9.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 ReaderChoice("纵向滚动", settings.mode == ReaderMode.VERTICAL, background, foreground) {
                     onMode(ReaderMode.VERTICAL)
                 }
@@ -585,7 +605,10 @@ fun ReaderSettingsSheet(
                 Spacer(Modifier.height(18.dp))
                 ReaderSettingLabel("翻页方向", foreground)
                 Spacer(Modifier.height(9.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     ReaderChoice("从左到右", settings.direction == ReadingDirection.LEFT_TO_RIGHT, background, foreground) {
                         onDirection(ReadingDirection.LEFT_TO_RIGHT)
                     }
@@ -593,37 +616,13 @@ fun ReaderSettingsSheet(
                         onDirection(ReadingDirection.RIGHT_TO_LEFT)
                     }
                 }
-            }
-            Spacer(Modifier.height(18.dp))
-            ReaderSettingLabel("阅读背景", foreground)
-            Spacer(Modifier.height(9.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReaderChoice("夜色", settings.background == ReaderBackground.NIGHT, background, foreground) {
-                    onBackground(ReaderBackground.NIGHT)
-                }
-                ReaderChoice("纸色", settings.background == ReaderBackground.PAPER, background, foreground) {
-                    onBackground(ReaderBackground.PAPER)
-                }
-                ReaderChoice("纯黑", settings.background == ReaderBackground.BLACK, background, foreground) {
-                    onBackground(ReaderBackground.BLACK)
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            ReaderSettingLabel("图片显示", foreground)
-            Spacer(Modifier.height(9.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReaderChoice("完整页面", settings.imageFit == ImageFit.WIDTH, background, foreground) {
-                    onImageFit(ImageFit.WIDTH)
-                }
-                ReaderChoice("填满高度", settings.imageFit == ImageFit.HEIGHT, background, foreground) {
-                    onImageFit(ImageFit.HEIGHT)
-                }
-            }
-            if (settings.mode == ReaderMode.PAGED) {
                 Spacer(Modifier.height(18.dp))
                 ReaderSettingLabel("预加载页数", foreground)
                 Spacer(Modifier.height(9.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     for (count in 0..4) {
                         ReaderChoice(
                             label = if (count == 0) "不预加载" else "$count 页",
@@ -635,12 +634,125 @@ fun ReaderSettingsSheet(
                         }
                     }
                 }
+            } else {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "纵向滚动会自动预加载下一话，无需单独设置预加载页数。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = foreground.copy(alpha = 0.8f),
+                )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
+            ReaderSettingLabel("阅读背景", foreground)
+            Spacer(Modifier.height(9.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ReaderChoice("夜色", settings.background == ReaderBackground.NIGHT, background, foreground) {
+                    onBackground(ReaderBackground.NIGHT)
+                }
+                ReaderChoice("纸色", settings.background == ReaderBackground.PAPER, background, foreground) {
+                    onBackground(ReaderBackground.PAPER)
+                }
+                ReaderChoice("纯黑", settings.background == ReaderBackground.BLACK, background, foreground) {
+                    onBackground(ReaderBackground.BLACK)
+                }
+            }
+            if (settings.mode == ReaderMode.PAGED) {
+                Spacer(Modifier.height(18.dp))
+                ReaderSettingLabel("图片显示", foreground)
+                Spacer(Modifier.height(9.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ReaderChoice("完整页面", settings.imageFit == ImageFit.WIDTH, background, foreground) {
+                        onImageFit(ImageFit.WIDTH)
+                    }
+                    ReaderChoice("填满高度", settings.imageFit == ImageFit.HEIGHT, background, foreground) {
+                        onImageFit(ImageFit.HEIGHT)
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(18.dp))
+                ReaderSettingLabel("页面间距", foreground)
+                Spacer(Modifier.height(9.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ReaderChoice("无缝", settings.pageGap == 0, background, foreground) {
+                        onPageGap(0)
+                    }
+                    ReaderChoice("窄", settings.pageGap == 8, background, foreground) {
+                        onPageGap(8)
+                    }
+                    ReaderChoice("宽", settings.pageGap == 16, background, foreground) {
+                        onPageGap(16)
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            ReaderSettingLabel("屏幕亮度", foreground)
+            Spacer(Modifier.height(9.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = readerBrightnessLabel(settings.brightness),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = foreground.copy(alpha = 0.84f),
+                    modifier = Modifier.weight(1f),
+                )
+                ReaderChoice(
+                    label = "跟随系统",
+                    selected = settings.brightness < 0f,
+                    background = background,
+                    foreground = foreground,
+                ) {
+                    onBrightness(-1f)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            ReaderBrightnessSlider(
+                brightness = settings.brightness,
+                thumbColor = foreground,
+                activeTrackColor = foreground,
+                inactiveTrackColor = foreground.copy(alpha = 0.26f),
+                onBrightnessChange = onBrightness,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(18.dp))
+            ReaderSettingLabel("阅读时", foreground)
+            ReaderToggleRow(
+                title = "保持屏幕常亮",
+                checked = settings.keepScreenOn,
+                background = background,
+                foreground = foreground,
+                onCheckedChange = onKeepScreenOn,
+            )
+            ReaderToggleRow(
+                title = "使用省流图片",
+                subtitle = "仅在使用 MangaDex 内容源时生效；咚漫及其他内容源会忽略此选项。",
+                checked = settings.dataSaver,
+                background = background,
+                foreground = foreground,
+                onCheckedChange = onDataSaver,
+            )
+            ReaderToggleRow(
+                title = "显示页码",
+                checked = settings.showPageNumber,
+                background = background,
+                foreground = foreground,
+                onCheckedChange = onShowPageNumber,
+            )
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = "提示：双击页面可放大，双指移动查看细节；再次双击还原。",
                 style = MaterialTheme.typography.labelSmall,
-                color = foreground.copy(alpha = 0.62f),
+                color = foreground.copy(alpha = 0.8f),
             )
         }
     }
@@ -651,8 +763,59 @@ private fun ReaderSettingLabel(label: String, foreground: Color) {
     Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
-        color = foreground.copy(alpha = 0.54f),
+        color = foreground.copy(alpha = 0.82f),
     )
+}
+
+@Composable
+private fun ReaderToggleRow(
+    title: String,
+    checked: Boolean,
+    background: Color,
+    foreground: Color,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = foreground,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = foreground.copy(alpha = 0.8f),
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = background,
+                checkedTrackColor = foreground,
+                uncheckedThumbColor = foreground.copy(alpha = 0.86f),
+                uncheckedTrackColor = foreground.copy(alpha = 0.2f),
+                uncheckedBorderColor = foreground.copy(alpha = 0.4f),
+            ),
+        )
+    }
 }
 
 @Composable
@@ -663,22 +826,27 @@ private fun ReaderChoice(
     foreground: Color,
     onClick: () -> Unit,
 ) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = if (selected) background else foreground.copy(alpha = 0.7f),
-        textAlign = TextAlign.Center,
+    Box(
         modifier = Modifier
+            .heightIn(min = 48.dp)
             .background(
                 if (selected) foreground else Color.Transparent,
                 RoundedCornerShape(3.dp),
             )
             .border(
                 0.8.dp,
-                if (selected) foreground else foreground.copy(alpha = 0.18f),
+                if (selected) foreground else foreground.copy(alpha = 0.24f),
                 RoundedCornerShape(3.dp),
             )
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp),
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) background else foreground.copy(alpha = 0.84f),
+            textAlign = TextAlign.Center,
+        )
+    }
 }

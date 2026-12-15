@@ -115,14 +115,19 @@ fun SectionHeader(
             }
         }
         if (actionLabel != null && onAction != null) {
-            Text(
-                text = actionLabel,
+            Box(
                 modifier = Modifier
+                    .heightIn(min = BaimiaoSpacing.touch)
                     .clickable(role = Role.Button, onClick = onAction)
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.labelLarge,
-                color = BaimiaoTheme.colors.indigo,
-            )
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = BaimiaoTheme.colors.indigo,
+                )
+            }
         }
     }
 }
@@ -179,7 +184,7 @@ fun BaimiaoTextButton(
 ) {
     TextButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.heightIn(min = BaimiaoSpacing.touch),
         colors = ButtonDefaults.textButtonColors(contentColor = BaimiaoTheme.colors.indigo),
     ) {
         Text(
@@ -258,6 +263,7 @@ fun ErrorState(
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = onRetry,
+                modifier = Modifier.heightIn(min = BaimiaoSpacing.touch),
                 shape = RoundedCornerShape(4.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BaimiaoTheme.colors.indigo,

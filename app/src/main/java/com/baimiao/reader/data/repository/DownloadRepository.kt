@@ -23,8 +23,10 @@ import com.baimiao.reader.data.local.DownloadDao
 import com.baimiao.reader.data.local.DownloadEntity
 import com.baimiao.reader.data.local.DownloadState
 import com.baimiao.reader.data.preferences.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -47,15 +49,30 @@ class DownloadRepository(
     private val availableBytesProvider: () -> Long = { availableBytes(context) },
     private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : DownloadReader {
+    private val observerJob: Job
+
     init {
         // Re-apply the current Wi-Fi-only policy to already queued chapters whenever the setting
         // changes so the summary and the actual WorkManager constraints stay in sync.
-        settingsRepository.settings
+        observerJob = settingsRepository.settings
             .map { it.downloads.wifiOnly }
             .distinctUntilChanged()
             .catch { }
-            .onEach { wifiOnly -> rescheduleQueued(wifiOnly) }
+            .onEach { wifiOnly ->
+                try {
+                    rescheduleQueued(wifiOnly)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A transient scheduling/DB failure should not crash the observer or app.
+                }
+            }
             .launchIn(backgroundScope)
+    }
+
+    /** Stops the settings observer; safe to call when the owner is torn down (for example tests). */
+    fun close() {
+        observerJob.cancel()
     }
 
     fun observeAll(): Flow<List<DownloadItem>> =

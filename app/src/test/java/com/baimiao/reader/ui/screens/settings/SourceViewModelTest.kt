@@ -47,18 +47,41 @@ class SourceViewModelTest {
 
     @Test
     fun `lists sources and persists selection`() = runBlocking {
-        val viewModel = graph.track(SourceViewModel(registry, settings))
+        val dongman = TestSource(id = "dongman", name = "咚漫")
+        val mangadex = TestSource(id = "mangadex", name = "MangaDex")
+        val viewModel = graph.track(
+            SourceViewModel(SourceRegistry(listOf(dongman, mangadex)), settings),
+        )
         withTimeout(5_000) {
-            viewModel.state.first { it.sources.isNotEmpty() && it.activeSourceId.isNotEmpty() }
+            viewModel.state.first { it.sources.isNotEmpty() && it.activeSourceId == "dongman" }
         }
 
-        viewModel.selectSource("fake")
+        viewModel.selectSource("mangadex")
 
         val state = withTimeout(5_000) {
-            viewModel.state.first { it.activeSourceId == "fake" }
+            viewModel.state.first { it.activeSourceId == "mangadex" && it.message != null }
         }
-        assertEquals(listOf("fake"), state.sources.map { it.id })
-        assertEquals("fake", settings.settings.first().activeSourceId)
+        assertEquals(listOf("dongman", "mangadex"), state.sources.map { it.id })
+        assertEquals("mangadex", settings.settings.first().activeSourceId)
+        assertEquals("已切换到「MangaDex」", state.message)
+    }
+
+    @Test
+    fun `selecting the current source confirms it without rewriting`() = runBlocking {
+        val dongman = TestSource(id = "dongman", name = "咚漫")
+        val viewModel = graph.track(
+            SourceViewModel(SourceRegistry(listOf(dongman)), settings),
+        )
+        withTimeout(5_000) {
+            viewModel.state.first { it.sources.isNotEmpty() && it.activeSourceId == "dongman" }
+        }
+
+        viewModel.selectSource("dongman")
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { it.message != null }
+        }
+        assertEquals("当前已是「咚漫」", state.message)
     }
 
     @Test
@@ -148,10 +171,34 @@ class SourceViewModelTest {
         viewModel.confirmAdultSource()
 
         val selected = withTimeout(5_000) {
-            viewModel.state.first { it.activeSourceId == "jmcomic" && it.pendingAdultSource == null }
+            viewModel.state.first {
+                it.activeSourceId == "jmcomic" &&
+                    it.pendingAdultSource == null &&
+                    it.message != null
+            }
         }
         assertTrue("jmcomic" in selected.confirmedAdultSourceIds)
         assertEquals("jmcomic", settings.settings.first().activeSourceId)
+        assertTrue(selected.message.orEmpty().contains("已切换到「JMComic」"))
+        assertTrue(selected.message.orEmpty().contains("已确认成人内容"))
+    }
+
+    @Test
+    fun `opening a website failure reports a nearby source-specific message`() = runBlocking {
+        val dongman = TestSource(id = "dongman", name = "咚漫", websiteUrl = "https://example.invalid")
+        val viewModel = graph.track(
+            SourceViewModel(SourceRegistry(listOf(dongman)), settings),
+        )
+        withTimeout(5_000) {
+            viewModel.state.first { it.sources.isNotEmpty() }
+        }
+
+        viewModel.reportOpenWebsiteFailed("dongman")
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { it.message != null }
+        }
+        assertEquals("无法打开「咚漫」的网站链接", state.message)
     }
 }
 

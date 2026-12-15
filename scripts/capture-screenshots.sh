@@ -164,16 +164,19 @@ capture "11-profile-light.png" || true
 tap_id "profile_settings" || true
 wait_for_id "settings_screen" || true
 capture "12-settings-light.png" || true
-# Scroll the settings page to the new privacy/licenses row.
-"${ADB[@]}" shell input swipe 540 1850 540 920 320
+# Profile is the hub for content/about/privacy; open About and its privacy entry.
+"${ADB[@]}" shell input keyevent 4
+wait_for_id "profile_screen" || true
+tap_id "profile_about" || true
+wait_for_id "about_screen" || true
 sleep 1
-tap_text "隐私与许可"
+tap_id "about_privacy" || true
 wait_for_id "privacy_screen"
 wait_for_text "留在本机"
 sleep 1
 capture "12b-privacy.png"
 "${ADB[@]}" shell input keyevent 4
-wait_for_id "settings_screen" || true
+wait_for_id "about_screen" || true
 "${ADB[@]}" shell input keyevent 4
 wait_for_id "profile_screen" || true
 tap_id "profile_history" || true

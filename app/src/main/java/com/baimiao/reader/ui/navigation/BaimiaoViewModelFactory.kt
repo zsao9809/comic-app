@@ -33,14 +33,23 @@ class BaimiaoViewModelFactory(
                 settingsRepository = container.settingsRepository,
             )
             modelClass.isAssignableFrom(ExploreViewModel::class.java) -> {
-                // MainNavigation writes the one-shot author query to the destination entry's
-                // savedStateHandle. That handle is a different instance from the one created for
-                // this ViewModel via Extras, so move the value across before the ViewModel reads
-                // (and removes) it in its constructor.
+                // Navigation hand-offs are written to the destination entry's savedStateHandle,
+                // which is a different instance from the one provided to the ViewModel via Extras.
+                // Move every one-shot key across before ExploreViewModel consumes them in init.
                 (extras[SAVED_STATE_REGISTRY_OWNER_KEY] as? NavBackStackEntry)
                     ?.savedStateHandle
-                    ?.remove<String>(Destinations.ARG_AUTHOR_QUERY)
-                    ?.let { query -> savedStateHandle[Destinations.ARG_AUTHOR_QUERY] = query }
+                    ?.let { entryHandle ->
+                        listOf(
+                            Destinations.ARG_AUTHOR_QUERY,
+                            Destinations.ARG_SEARCH_QUERY,
+                            Destinations.ARG_SEARCH_SOURCE_ID,
+                            Destinations.ARG_AUTHOR_SOURCE_ID,
+                            Destinations.ARG_FOCUS_SEARCH,
+                        ).forEach { key ->
+                            val value = entryHandle.remove<Any?>(key)
+                            if (value != null) savedStateHandle[key] = value
+                        }
+                    }
                 ExploreViewModel(
                     catalogRepository = container.catalogRepository,
                     settingsRepository = container.settingsRepository,

@@ -48,12 +48,17 @@ class SourceViewModel(
     }
 
     fun selectSource(sourceId: String) {
-        val source = _state.value.sources.firstOrNull { it.id == sourceId } ?: return
+        val state = _state.value
+        val source = state.sources.firstOrNull { it.id == sourceId } ?: return
         if (source.isAdultContent && !isAdultConfirmed(source.id)) {
             _state.update { it.copy(pendingAdultSource = source) }
             return
         }
-        viewModelScope.launch { settingsRepository.setActiveSource(sourceId) }
+        if (state.activeSourceId == sourceId) {
+            _state.update { it.copy(message = "当前已是「${source.name}」") }
+            return
+        }
+        switchTo(source, adultConfirmed = false)
     }
 
     fun confirmAdultSource() {
@@ -65,7 +70,7 @@ class SourceViewModel(
                 confirmedAdultSourceIds = it.confirmedAdultSourceIds + source.id,
             )
         }
-        viewModelScope.launch { settingsRepository.setActiveSource(source.id) }
+        switchTo(source, adultConfirmed = true)
     }
 
     fun dismissAdultConfirmation() {
@@ -95,8 +100,39 @@ class SourceViewModel(
         }
     }
 
+    fun reportOpenWebsiteFailed(sourceId: String) {
+        val source = _state.value.sources.firstOrNull { it.id == sourceId } ?: return
+        _state.update { it.copy(message = "无法打开「${source.name}」的网站链接") }
+    }
+
     fun dismissMessage() {
         _state.update { it.copy(message = null) }
+    }
+
+    private fun switchTo(source: ComicSource, adultConfirmed: Boolean) {
+        val successMessage = if (adultConfirmed || source.isAdultContent) {
+            "已切换到「${source.name}」（已确认成人内容）"
+        } else {
+            "已切换到「${source.name}」"
+        }
+        viewModelScope.launch {
+            val failure = try {
+                settingsRepository.setActiveSource(source.id)
+                null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                error
+            }
+            if (failure == null) {
+                _state.update { it.copy(activeSourceId = source.id, message = successMessage) }
+            } else {
+                val reason = failure.message?.takeIf { it.isNotBlank() }
+                    ?: failure::class.simpleName
+                    ?: "未知错误"
+                _state.update { it.copy(message = "切换到「${source.name}」失败：$reason") }
+            }
+        }
     }
 
     private fun isAdultConfirmed(sourceId: String): Boolean =

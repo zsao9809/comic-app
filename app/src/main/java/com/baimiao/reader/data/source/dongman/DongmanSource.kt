@@ -31,6 +31,9 @@ class DongmanSource internal constructor(
     override val description: String = "咚漫官方免费章节 · 简体中文条漫"
     override val websiteUrl: String = "https://www.dongmanmanhua.cn"
     override val supportsLatest: Boolean = true
+    override val supportedSorts: Set<MangaSort> = emptySet()
+    override val supportsTagFilter: Boolean = false
+    override val supportsMultiTagFilter: Boolean = false
 
     private data class CacheEntry<T>(val value: T, val fetchedAt: Long)
 

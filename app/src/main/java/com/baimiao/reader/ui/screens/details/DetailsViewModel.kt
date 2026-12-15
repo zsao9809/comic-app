@@ -3,6 +3,7 @@ package com.baimiao.reader.ui.screens.details
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.baimiao.reader.core.model.asSourceException
 import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.ChapterOrdering
 import com.baimiao.reader.core.model.ChapterReadState
@@ -19,7 +20,6 @@ import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.ui.navigation.Destinations
-import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -475,6 +475,13 @@ class DetailsViewModel(
             return historyChapter
         }
         val ascending = ChapterOrdering.sortedAscending(current.chapters)
+        // If history was hidden while progress was kept, continue at the most recently read
+        // unfinished chapter so the library/details entry points agree.
+        val latestInProgress = readStates.values
+            .filter { !it.completed }
+            .maxByOrNull { it.updatedAt }
+            ?.let { state -> ascending.firstOrNull { it.id == state.chapterId } }
+        if (latestInProgress != null) return latestInProgress
         return ascending.firstOrNull { readStates[it.id]?.completed != true } ?: ascending.firstOrNull()
     }
 
@@ -483,7 +490,11 @@ class DetailsViewModel(
         continueChapter: Chapter?,
         readStates: Map<String, ChapterReadState>,
     ): Int {
-        if (history == null || continueChapter == null) return 0
+        if (continueChapter == null) return 0
+        if (history == null) {
+            val state = readStates[continueChapter.id] ?: return 0
+            return if (state.completed) 0 else state.pageIndex.coerceAtLeast(0)
+        }
         if (continueChapter.id != history.chapter.id) return 0
         if (readStates[history.chapter.id]?.completed == true) return 0
         return history.pageIndex.coerceAtLeast(0)

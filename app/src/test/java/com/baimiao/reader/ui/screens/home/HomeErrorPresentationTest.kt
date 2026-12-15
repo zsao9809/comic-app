@@ -78,4 +78,18 @@ class HomeErrorPresentationTest {
 
         assertTrue(presentation.showOfflineBanner)
     }
+
+    @Test
+    fun `featured-only catalogue does not show empty state`() {
+        val presentation = homeErrorPresentation(
+            isLoading = false,
+            isOnline = true,
+            error = null,
+            hasCatalogSections = true,
+            hasLocalContent = false,
+        )
+
+        assertFalse(presentation.showEmptyCatalog)
+        assertFalse(presentation.showFullPageError)
+    }
 }

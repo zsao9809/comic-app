@@ -33,8 +33,8 @@
 | 作品详情 | 沉浸式封面、来源与章节数、收藏、章节正倒序、逐话下载、已读 / 进度标记 |
 | 阅读器 | 纵向 / 分页、方向、缩放、进度拖动、章节切换、自动隐藏控制栏、离线内容、阅读设置即时生效、页码开关 |
 | 离线 | WorkManager 下载、队列状态、暂停 / 继续 / 重试 / 删除、文件存在性与图片头校验、Wi-Fi 约束 |
-| 个人 | 阅读统计、历史、下载管理、内容源、主题与阅读设置、隐私与许可 |
-| 隐私 | 无账号、无分析 SDK、本地数据库、备份关闭、明文流量关闭、设置内隐私说明 |
+| 个人 | 阅读统计、历史、下载管理、内容源、设置入口、关于与隐私说明 |
+| 隐私 | 无账号、无分析 SDK、本地数据库、备份关闭、明文流量关闭、应用内隐私说明 |
 
 ## 内容源与版权
 
@@ -110,7 +110,7 @@ app/src/main/java/com/baimiao/reader/
 
 代码采用 [MIT License](LICENSE)。Baimiao Serif / Noto Serif SC 子集遵循 [SIL OFL 1.1](licenses/OFL-BaimiaoSerif.txt)，第三方通知见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。演示书库的画作、作品名与作者均为本项目原创的虚构内容；人物与故事纯属虚构。
 
-隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)，使用条款见 [docs/TERMS.md](docs/TERMS.md)，权利请求见 [docs/TAKEDOWN.md](docs/TAKEDOWN.md)。应用内“设置 → 隐私与许可”提供同一份说明。
+隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)，使用条款见 [docs/TERMS.md](docs/TERMS.md)，权利请求见 [docs/TAKEDOWN.md](docs/TAKEDOWN.md)。应用内“我的 → 关于白描 → 查看隐私与许可”提供同一份说明。
 
 ## 反馈
 

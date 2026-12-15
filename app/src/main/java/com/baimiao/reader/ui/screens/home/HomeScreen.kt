@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,14 +43,12 @@ import com.baimiao.reader.core.model.HomeSection
 import com.baimiao.reader.core.model.LibraryItem
 import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.core.model.SourceException
+import com.baimiao.reader.core.model.toUserMessage as resolveUserMessage
+import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.ContinueReadingCard
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.MangaCover
-import com.baimiao.reader.ui.components.MangaTile
-import com.baimiao.reader.ui.components.OfflineBanner
-import com.baimiao.reader.ui.LocalIsOnline
-import com.baimiao.reader.ui.components.SectionHeader
 import com.baimiao.reader.ui.components.TodayPickCard
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -82,6 +84,8 @@ fun HomeScreen(
         ) {
             item(key = "header") {
                 HomeHeader(
+                    canShuffle = state.canShuffleRecommendations,
+                    onShuffle = viewModel::shuffleRecommendations,
                     modifier = Modifier
                         .statusBarsPadding()
                         .padding(
@@ -92,15 +96,6 @@ fun HomeScreen(
                         ),
                     onSearch = onOpenExplore,
                 )
-            }
-
-            if (presentation.showOfflineBanner) {
-                item(key = "offline") {
-                    OfflineBanner(
-                        message = "离线模式 · 书架与阅读进度仍可用，联网后会更新推荐",
-                        modifier = Modifier.padding(horizontal = BaimiaoSpacing.page, vertical = 4.dp),
-                    )
-                }
             }
 
             if (presentation.showInlineError) {
@@ -146,14 +141,15 @@ fun HomeScreen(
                 }
             }
 
-            if (state.isLoading && state.sections.isEmpty()) {
+            if (state.isLoading && state.sections.isEmpty() && state.featured == null) {
                 item(key = "loading-sections") { HomeLoadingSkeleton() }
             }
 
             if (state.updates.isNotEmpty()) {
                 item(key = "updates-header") {
-                    SectionHeader(
-                        title = "书架",
+                    HomeSectionHeader(
+                        title = "书架更新",
+                        subtitle = "收藏中最近有动态的作品",
                         actionLabel = "全部",
                         onAction = onOpenLibrary,
                         modifier = Modifier.padding(
@@ -181,7 +177,7 @@ fun HomeScreen(
 
             state.sections.forEachIndexed { index, section ->
                 item(key = "section-header-${section.id}") {
-                    SectionHeader(
+                    HomeSectionHeader(
                         title = section.title,
                         modifier = Modifier.padding(
                             start = BaimiaoSpacing.page,
@@ -205,7 +201,7 @@ fun HomeScreen(
                 if (fatalError != null) {
                     item(key = "error-state") {
                         ErrorState(
-                            message = fatalError.toUserMessage(),
+                            message = fatalError.resolveUserMessage(),
                             onRetry = viewModel::refresh,
                             modifier = Modifier.padding(top = 36.dp),
                         )
@@ -221,28 +217,97 @@ fun HomeScreen(
                     )
                 }
             }
+        }
+    }
+}
 
+@Composable
+private fun HomeSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = BaimiaoTheme.colors.ink,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BaimiaoTheme.colors.inkMuted,
+                )
+            }
+        }
+        if (actionLabel != null && onAction != null) {
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = BaimiaoTheme.colors.indigo,
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun HomeHeader(
+    canShuffle: Boolean,
+    onShuffle: () -> Unit,
     modifier: Modifier = Modifier,
     onSearch: () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         BrandHeader(
             trailing = {
-                IconButton(
-                    onClick = onSearch,
-                    modifier = Modifier.testTag("home_search"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = "搜索漫画",
-                        tint = BaimiaoTheme.colors.ink,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (canShuffle) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("home_shuffle")
+                                .clickable(role = Role.Button, onClick = onShuffle)
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "换一批",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = BaimiaoTheme.colors.indigo,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onSearch,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("home_search"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = "搜索漫画",
+                            tint = BaimiaoTheme.colors.ink,
+                        )
+                    }
                 }
             },
         )
@@ -251,6 +316,7 @@ private fun HomeHeader(
             text = "今天，读点什么",
             style = MaterialTheme.typography.headlineMedium,
             color = BaimiaoTheme.colors.ink,
+            modifier = Modifier.semantics { heading() },
         )
     }
 }
@@ -268,7 +334,7 @@ private fun SectionGrid(
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { manga ->
-                    MangaTile(
+                    AccessibleMangaTile(
                         manga = manga,
                         onClick = { onOpenManga(manga.sourceId, manga.id) },
                         modifier = Modifier.weight(1f),
@@ -292,7 +358,7 @@ private fun SectionRail(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         items(section.items, key = { "${section.id}-${it.key.value}" }) { manga ->
-            MangaTile(
+            AccessibleMangaTile(
                 manga = manga,
                 onClick = { onOpenManga(manga.sourceId, manga.id) },
                 modifier = Modifier.width(126.dp),
@@ -311,13 +377,19 @@ private fun UpdateRailItem(
             .width(92.dp)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
-        MangaCover(
-            coverUrl = item.manga.coverUrl,
-            title = item.manga.title,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f),
-        )
+        ) {
+            MangaCover(
+                coverUrl = item.manga.coverUrl,
+                title = item.manga.title,
+                modifier = Modifier.fillMaxSize(),
+                contentDescription = null,
+                retryClickable = false,
+            )
+        }
         Spacer(Modifier.height(7.dp))
         Text(
             text = item.manga.title,
@@ -429,24 +501,29 @@ private fun InlineErrorBanner(
         modifier = modifier
             .fillMaxWidth()
             .background(BaimiaoTheme.colors.sealSoft, MaterialTheme.shapes.extraSmall)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = error.toUserMessage(),
+            text = error.resolveUserMessage(),
             style = MaterialTheme.typography.bodySmall,
             color = BaimiaoTheme.colors.seal,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = "重试",
-            style = MaterialTheme.typography.labelLarge,
-            color = BaimiaoTheme.colors.seal,
+        Box(
             modifier = Modifier
-                .padding(start = 12.dp)
-                .clickable(onClick = onRetry)
-                .padding(4.dp),
-        )
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClick = onRetry)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "重试",
+                style = MaterialTheme.typography.labelLarge,
+                color = BaimiaoTheme.colors.seal,
+            )
+        }
     }
 }
 
@@ -479,19 +556,4 @@ internal fun PublicationStatus.labelZh(): String = when (this) {
     PublicationStatus.HIATUS -> "休刊"
     PublicationStatus.CANCELLED -> "已取消"
     PublicationStatus.UNKNOWN -> "连载"
-}
-
-internal fun SourceException.toUserMessage(): String = when (this) {
-    is SourceException.Network -> "网络连接失败，请检查网络后再试。"
-    is SourceException.Timeout -> "这次加载有点慢，请稍后重试。"
-    is SourceException.RateLimited -> "请求太频繁了，休息一会儿再试。"
-    is SourceException.Http -> when (code) {
-        404 -> "这本漫画不存在或已经下架。"
-        in 500..599 -> "漫画源暂时不可用，请稍后重试。"
-        else -> "加载失败（错误码 $code）。"
-    }
-    is SourceException.NotFound -> "没有找到这本漫画。"
-    is SourceException.Parse -> "数据格式异常，请稍后重试。"
-    is SourceException.Cancelled -> "请求已取消。"
-    is SourceException.Unknown -> "出现了意外问题，请稍后重试。"
 }

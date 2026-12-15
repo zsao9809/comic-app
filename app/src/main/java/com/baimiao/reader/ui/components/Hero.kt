@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.baimiao.reader.core.model.HistoryItem
@@ -45,6 +46,7 @@ fun ContinueReadingCard(
 ) {
     HeroSurface(
         modifier = modifier.testTag("continue_reading"),
+        onClickLabel = "继续阅读 ${history.manga.title}",
         onClick = onClick,
     ) {
         HeroBody(
@@ -58,7 +60,6 @@ fun ContinueReadingCard(
                 null
             },
             progress = history.progress,
-            actionContentDescription = "继续阅读 ${history.manga.title}",
         )
     }
 }
@@ -69,7 +70,11 @@ fun TodayPickCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    HeroSurface(modifier = modifier.testTag("today_pick"), onClick = onClick) {
+    HeroSurface(
+        modifier = modifier.testTag("today_pick"),
+        onClickLabel = "查看 ${manga.title}",
+        onClick = onClick,
+    ) {
         HeroBody(
             coverUrl = manga.coverUrl,
             title = manga.title,
@@ -77,7 +82,6 @@ fun TodayPickCard(
             subtitle = null,
             detail = manga.author?.takeIf { it.isNotBlank() },
             progress = null,
-            actionContentDescription = "查看 ${manga.title}",
         )
     }
 }
@@ -85,6 +89,7 @@ fun TodayPickCard(
 @Composable
 private fun HeroSurface(
     modifier: Modifier = Modifier,
+    onClickLabel: String,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -93,7 +98,8 @@ private fun HeroSurface(
             .fillMaxWidth()
             .clip(RoundedCornerShape(5.dp))
             .background(EditorialIndigo)
-            .clickable(role = Role.Button, onClick = onClick),
+            .semantics(mergeDescendants = true) {}
+            .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick),
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val dot = 1.2.dp.toPx()
@@ -129,7 +135,6 @@ private fun HeroBody(
     subtitle: String?,
     detail: String?,
     progress: Float?,
-    actionContentDescription: String,
 ) {
     Row(
         modifier = Modifier
@@ -144,6 +149,8 @@ private fun HeroBody(
                 .width(94.dp)
                 .aspectRatio(2f / 3f),
             cornerDp = 2,
+            contentDescription = null,
+            retryClickable = false,
         )
         Spacer(Modifier.width(16.dp))
         Column(
@@ -214,7 +221,7 @@ private fun HeroBody(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = actionContentDescription,
+                        contentDescription = null,
                         tint = EditorialIndigo,
                         modifier = Modifier.size(18.dp),
                     )

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +17,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,15 +37,19 @@ import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,12 +66,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.core.model.LibraryItem
 import com.baimiao.reader.ui.LocalIsOnline
+import com.baimiao.reader.ui.components.BaimiaoSnackbarHost
 import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.OfflineBanner
-import com.baimiao.reader.ui.screens.home.toUserMessage
+import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 
@@ -75,10 +85,11 @@ fun LibraryScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isOnline = LocalIsOnline.current
+    val snackbarHostState = remember { SnackbarHostState() }
     var sortMenuOpen by rememberSaveable { mutableStateOf(false) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    var menuKey by remember { mutableStateOf<String?>(null) }
+    var menuKey by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRemovalKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val selectedSet = selectedKeys.toSet()
     val toggleSelection: (String) -> Unit = { key ->
@@ -87,13 +98,40 @@ fun LibraryScreen(
         selectionMode = next.isNotEmpty()
     }
 
-    PullToRefreshBox(
-        isRefreshing = state.isRefreshing,
-        onRefresh = viewModel::checkForUpdates,
+    LaunchedEffect(state.isLoading, state.allItems, selectedKeys, pendingRemovalKeys) {
+        if (state.isLoading) return@LaunchedEffect
+        val validKeys = state.allItems.map { it.manga.key.value }.toSet()
+        val prunedSelected = selectedKeys.filter { it in validKeys }
+        if (prunedSelected != selectedKeys) {
+            selectedKeys = prunedSelected
+            if (prunedSelected.isEmpty()) selectionMode = false
+        }
+        val prunedPending = pendingRemovalKeys.filter { it in validKeys }
+        if (prunedPending != pendingRemovalKeys) {
+            pendingRemovalKeys = prunedPending
+        }
+    }
+
+    LaunchedEffect(state.notice, state.error) {
+        val notice = state.notice ?: return@LaunchedEffect
+        if (state.error != null) {
+            viewModel.dismissNotice()
+            return@LaunchedEffect
+        }
+        snackbarHostState.showSnackbar(message = notice, duration = SnackbarDuration.Short)
+        viewModel.dismissNotice()
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .testTag("library_screen"),
+    ) {
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing && !selectionMode,
+        onRefresh = { if (!selectionMode) viewModel.checkForUpdates() },
+        modifier = Modifier.fillMaxSize(),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = when {
@@ -131,7 +169,10 @@ fun LibraryScreen(
                     } else {
                         LibraryHeader(
                             isRefreshing = state.isRefreshing,
+                            refreshCompleted = state.refreshCompleted,
+                            refreshTotal = state.refreshTotal,
                             onRefresh = viewModel::checkForUpdates,
+                            onCancel = viewModel::cancelCheckForUpdates,
                         )
                     }
                 }
@@ -142,9 +183,10 @@ fun LibraryScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
                             ) {
                                 LibraryFilter.entries.forEach { filter ->
                                     LibraryFilterTab(
@@ -157,7 +199,7 @@ fun LibraryScreen(
                             Box {
                                 IconButton(
                                     onClick = { sortMenuOpen = true },
-                                    modifier = Modifier.size(38.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.SwapVert,
@@ -188,6 +230,7 @@ fun LibraryScreen(
                                                 sortMenuOpen = false
                                                 viewModel.setSort(sort)
                                             },
+                                            modifier = Modifier.heightIn(min = 48.dp),
                                         )
                                     }
                                 }
@@ -210,21 +253,12 @@ fun LibraryScreen(
                 }
 
                 val error = state.error
-                val notice = state.notice
                 if (error != null) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "error") {
                         InlineNotice(
                             message = error.toUserMessage(),
                             actionLabel = "重试",
                             onAction = viewModel::checkForUpdates,
-                        )
-                    }
-                } else if (notice != null) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "notice") {
-                        InlineNotice(
-                            message = notice,
-                            actionLabel = "知道了",
-                            onAction = viewModel::dismissNotice,
                         )
                     }
                 }
@@ -310,6 +344,13 @@ fun LibraryScreen(
             }
         }
     }
+        BaimiaoSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = BaimiaoSpacing.page, vertical = 16.dp),
+        )
+    }
 
     if (pendingRemovalKeys.isNotEmpty()) {
         val pendingItems = state.allItems.filter { it.manga.key.value in pendingRemovalKeys }
@@ -329,11 +370,14 @@ fun LibraryScreen(
             },
             text = {
                 Text(
-                    if (pendingItems.size == 1) {
+                    text = if (pendingItems.size == 1) {
                         "将《${pendingItems.single().manga.title}》移出书架，阅读记录与已下载内容会保留。"
                     } else {
                         "将所选作品移出书架，阅读记录与已下载内容会保留。"
                     },
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
                 )
             },
             confirmButton = {
@@ -376,10 +420,17 @@ private fun LibrarySelectionHeader(
             color = BaimiaoTheme.colors.ink,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onCancel) {
+        TextButton(
+            onClick = onCancel,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text("取消", color = BaimiaoTheme.colors.inkMuted)
         }
-        TextButton(onClick = onRemove, enabled = selectedCount > 0) {
+        TextButton(
+            onClick = onRemove,
+            enabled = selectedCount > 0,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text("移除", color = BaimiaoTheme.colors.seal)
         }
     }
@@ -388,7 +439,10 @@ private fun LibrarySelectionHeader(
 @Composable
 private fun LibraryHeader(
     isRefreshing: Boolean,
+    refreshCompleted: Int,
+    refreshTotal: Int,
     onRefresh: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     Column {
         BrandHeader(
@@ -396,7 +450,7 @@ private fun LibraryHeader(
                 IconButton(
                     onClick = onRefresh,
                     enabled = !isRefreshing,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
@@ -413,6 +467,38 @@ private fun LibraryHeader(
             style = MaterialTheme.typography.displaySmall,
             color = BaimiaoTheme.colors.ink,
         )
+        if (isRefreshing) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("library_update_progress"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = BaimiaoTheme.colors.indigo,
+                    strokeWidth = 1.5.dp,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (refreshTotal > 0) {
+                        "正在检查更新 $refreshCompleted/$refreshTotal"
+                    } else {
+                        "正在检查更新"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BaimiaoTheme.colors.inkMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = onCancel,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("取消", color = BaimiaoTheme.colors.inkMuted)
+                }
+            }
+        }
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -426,8 +512,10 @@ private fun LibraryFilterTab(
     Column(
         modifier = Modifier
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = label,
@@ -466,7 +554,7 @@ private fun LibraryTile(
                     onClickLabel = if (selectionMode) {
                         if (selected) "取消选择" else "选择"
                     } else {
-                        "查看详情"
+                        "查看《${item.manga.title}》详情"
                     },
                     role = Role.Button,
                     onLongClickLabel = if (selectionMode) null else "更多操作",
@@ -481,6 +569,8 @@ private fun LibraryTile(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(2f / 3f),
+                    contentDescription = null,
+                    retryClickable = false,
                 )
                 if (selectionMode) {
                     Icon(
@@ -543,15 +633,19 @@ private fun LibraryTile(
                 overflow = TextOverflow.Ellipsis,
             )
             if (!selectionMode) {
-                Text(
-                    text = if (item.lastReadChapterId != null) "继续 ›" else "开始读 ›",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = BaimiaoTheme.colors.indigo,
+                Box(
                     modifier = Modifier
-                        .padding(top = 4.dp)
+                        .padding(top = 2.dp)
                         .clickable(role = Role.Button, onClick = onContinue)
-                        .padding(vertical = 2.dp),
-                )
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = if (item.lastReadChapterId != null) "继续 ›" else "开始读 ›",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BaimiaoTheme.colors.indigo,
+                    )
+                }
             }
         }
         DropdownMenu(
@@ -562,10 +656,12 @@ private fun LibraryTile(
             DropdownMenuItem(
                 text = { Text("从书架移除", color = BaimiaoTheme.colors.seal) },
                 onClick = onRemoveRequest,
+                modifier = Modifier.heightIn(min = 48.dp),
             )
             DropdownMenuItem(
                 text = { Text("选择多本") },
                 onClick = onStartSelection,
+                modifier = Modifier.heightIn(min = 48.dp),
             )
         }
     }
@@ -591,13 +687,15 @@ private fun InlineNotice(
             color = BaimiaoTheme.colors.ink,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = actionLabel,
-            style = MaterialTheme.typography.labelLarge,
-            color = BaimiaoTheme.colors.indigo,
-            modifier = Modifier
-                .clickable(role = Role.Button, onClick = onAction)
-                .padding(start = 10.dp, top = 4.dp, bottom = 4.dp),
-        )
+        TextButton(
+            onClick = onAction,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = BaimiaoTheme.colors.indigo,
+            )
+        }
     }
 }

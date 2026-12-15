@@ -2,6 +2,7 @@ package com.baimiao.reader.ui.screens.reader
 
 import androidx.compose.ui.graphics.Color
 import com.baimiao.reader.core.model.Chapter
+import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.ReaderBackground
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -66,6 +67,28 @@ class ReaderPresentationTest {
                     chapterLoadTargetId = chapterOne.id,
                 ),
             ),
+        )
+    }
+
+    @Test
+    fun `page placeholder aspect ratio uses metadata and taller vertical default`() {
+        assertEquals(
+            PAGED_PLACEHOLDER_ASPECT_RATIO,
+            pageInitialAspectRatio(ComicPage(0, "https://example.invalid/a.jpg"), fillScreen = true),
+            0.0001f,
+        )
+        assertEquals(
+            VERTICAL_PLACEHOLDER_ASPECT_RATIO,
+            pageInitialAspectRatio(ComicPage(0, "https://example.invalid/a.jpg"), fillScreen = false),
+            0.0001f,
+        )
+        assertEquals(
+            800f / 2400f,
+            pageInitialAspectRatio(
+                ComicPage(0, "https://example.invalid/long.jpg", width = 800, height = 2400),
+                fillScreen = false,
+            ),
+            0.0001f,
         )
     }
 

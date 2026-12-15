@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -128,7 +129,12 @@ class BaimiaoUiTest {
         composeRule.onNodeWithTag("profile_settings", useUnmergedTree = true).performClick()
         waitForTag("settings_screen")
         composeRule.onNodeWithTag("settings_screen", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("隐私与许可").performScrollTo().performClick()
+        composeRule.onNodeWithText("主题").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("返回").performClick()
+        waitForTag("profile_screen")
+        composeRule.onNodeWithTag("profile_about", useUnmergedTree = true).performClick()
+        waitForTag("about_screen")
+        composeRule.onNodeWithTag("about_privacy", useUnmergedTree = true).performClick()
         waitForTag("privacy_screen")
         composeRule.onNodeWithText("留在本机").assertIsDisplayed()
     }

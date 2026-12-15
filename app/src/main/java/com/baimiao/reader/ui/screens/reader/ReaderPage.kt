@@ -42,6 +42,8 @@ internal val ReaderErrorOverlayInk = Color(0xFFF3EFE5)
 @Composable
 fun ReaderPage(
     page: ComicPage,
+    chapterId: String,
+    pageIndex: Int,
     pageNumber: Int,
     totalPages: Int,
     showPageNumber: Boolean = true,
@@ -53,9 +55,11 @@ fun ReaderPage(
     customAccessibilityActions: List<CustomAccessibilityAction> = emptyList(),
     isRefreshing: Boolean = false,
     refreshVersion: Int = 0,
-    onRetryPage: (() -> Unit)? = null,
+    onRetryPage: ((chapterId: String, pageIndex: Int) -> Unit)? = null,
 ) {
-    var aspectRatio by remember(page.imageUrl, refreshVersion) { mutableFloatStateOf(0.72f) }
+    var aspectRatio by remember(chapterId, pageIndex, fillScreen, page.width, page.height) {
+        mutableFloatStateOf(pageInitialAspectRatio(page, fillScreen))
+    }
     var loadState by remember(page.imageUrl, refreshVersion) {
         mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty)
     }
@@ -115,7 +119,7 @@ fun ReaderPage(
                         onRetry = {
                             loadState = AsyncImagePainter.State.Loading(null)
                             retryNonce++
-                            onRetryPage?.invoke()
+                            onRetryPage?.invoke(chapterId, pageIndex)
                         },
                     )
                 }
@@ -144,7 +148,7 @@ private fun PageLoading(foreground: Color, pageNumber: Int, showPageNumber: Bool
                 Text(
                     text = "第 $pageNumber 页",
                     style = MaterialTheme.typography.labelSmall,
-                    color = foreground.copy(alpha = 0.55f),
+                    color = foreground.copy(alpha = 0.78f),
                 )
             }
         }
@@ -201,6 +205,22 @@ internal fun pageContentScale(fit: ImageFit): ContentScale = when (fit) {
     ImageFit.WIDTH -> ContentScale.Fit
     ImageFit.HEIGHT -> ContentScale.FillHeight
     ImageFit.ORIGINAL -> ContentScale.None
+}
+
+internal const val PAGED_PLACEHOLDER_ASPECT_RATIO = 0.72f
+internal const val VERTICAL_PLACEHOLDER_ASPECT_RATIO = 0.5f
+
+/**
+ * Reserves a sensible placeholder height before an image's intrinsic size is known. Long strip
+ * pages in vertical mode get a taller default so loading does not jump the scroll position.
+ */
+internal fun pageInitialAspectRatio(page: ComicPage, fillScreen: Boolean): Float {
+    val width = page.width
+    val height = page.height
+    if (width != null && height != null && width > 0 && height > 0) {
+        return (width.toFloat() / height.toFloat()).coerceIn(0.02f, 20f)
+    }
+    return if (fillScreen) PAGED_PLACEHOLDER_ASPECT_RATIO else VERTICAL_PLACEHOLDER_ASPECT_RATIO
 }
 
 internal val Size.isSpecified: Boolean

@@ -50,12 +50,95 @@ interface ComicSource {
     val supportsDownload: Boolean get() = true
 
     /**
+     * Which [MangaSort] values [search] actually honours.
+     *
+     * Sources that ignore sorting expose an empty set. This drives the sort options shown in the
+     * Explore filter sheet so the UI never offers a sort that silently does nothing.
+     */
+    val supportedSorts: Set<MangaSort>
+        get() = when (id) {
+            SOURCE_ID_DONGMAN,
+            SOURCE_ID_MANHUASHE,
+            SOURCE_ID_ZAIMANHUA,
+            SOURCE_ID_COPYMANGA -> emptySet()
+            SOURCE_ID_JMCOMIC -> setOf(MangaSort.POPULAR, MangaSort.LATEST)
+            else -> MangaSort.entries.toSet()
+        }
+
+    /** Whether sorting is supported at all. Derived from [supportedSorts]. */
+    val supportsSortFilter: Boolean get() = supportedSorts.isNotEmpty()
+
+    /**
      * Whether [SearchFilters.statuses] is honoured by this source.
      *
-     * Defaults to `true` so every existing source keeps its behaviour. A source without a
-     * publication-status filter can opt out; the UI then hides the "连载状态" section.
+     * The UI hides the "连载状态" section when this is false. Sources whose search endpoint ignores
+     * status filters opt out by id; unknown/custom sources default to supported.
      */
-    val supportsStatusFilter: Boolean get() = true
+    val supportsStatusFilter: Boolean
+        get() = when (id) {
+            SOURCE_ID_JMCOMIC,
+            SOURCE_ID_MANHUASHE,
+            SOURCE_ID_ZAIMANHUA,
+            SOURCE_ID_COPYMANGA -> false
+            else -> true
+        }
+
+    /**
+     * Whether [SearchFilters.statuses] is honoured together with a non-blank keyword query.
+     * Sources that only filter status on discover rankings expose false; the UI hides status
+     * options while a keyword is entered and clears stale status filters.
+     */
+    val supportsStatusWithQuery: Boolean
+        get() = when (id) {
+            SOURCE_ID_DONGMAN -> false
+            else -> true
+        }
+
+    /**
+     * Whether [SearchFilters.tagIds] is honoured together with a non-blank keyword query.
+     * Sources that only accept a tag/category in place of a keyword expose false.
+     */
+    val supportsTagWithQuery: Boolean
+        get() = when (id) {
+            SOURCE_ID_MANHUASHE,
+            SOURCE_ID_JMCOMIC -> false
+            else -> true
+        }
+
+    /**
+     * Whether [tags] exposes selectable tags and [SearchFilters.tagIds] is honoured by [search].
+     *
+     * A false value hides both quick tags and the tag groups in the filter sheet.
+     */
+    val supportsTagFilter: Boolean
+        get() = when (id) {
+            SOURCE_ID_DONGMAN,
+            SOURCE_ID_ZAIMANHUA,
+            SOURCE_ID_COPYMANGA -> false
+            else -> true
+        }
+
+    /**
+     * Whether more than one [SearchFilters.tagIds] entry can be selected at once.
+     *
+     * Multi-tag filtering uses AND semantics: a result must match every selected tag (as MangaDex
+     * implements via `includedTagsMode=AND`). Sources that only honour the first tag id or combine
+     * tags as OR must expose `false`; the filter sheet then keeps a single-tag selection.
+     */
+    val supportsMultiTagFilter: Boolean
+        get() = when (id) {
+            SOURCE_ID_MANGADEX -> true
+            SOURCE_ID_DONGMAN,
+            SOURCE_ID_JMCOMIC,
+            SOURCE_ID_MANHUASHE,
+            SOURCE_ID_ZAIMANHUA,
+            SOURCE_ID_COPYMANGA,
+            SOURCE_ID_DEMO -> false
+            else -> true
+        }
+
+    /** Alias kept for callers that prefer the shorter capability name. */
+    val supportsMultiTag: Boolean get() = supportsMultiTagFilter
 
     /**
      * Whether the current search API can look up works by author name.
@@ -107,5 +190,9 @@ interface ComicSource {
         const val SOURCE_ID_DONGMAN = "dongman"
         const val SOURCE_ID_MANGADEX = "mangadex"
         const val SOURCE_ID_JMCOMIC = "jmcomic"
+        const val SOURCE_ID_MANHUASHE = "manhuashe"
+        const val SOURCE_ID_ZAIMANHUA = "zaimanhua"
+        const val SOURCE_ID_COPYMANGA = "copymanga"
+        const val SOURCE_ID_DEMO = "demo"
     }
 }

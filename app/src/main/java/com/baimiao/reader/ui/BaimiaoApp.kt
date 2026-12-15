@@ -37,9 +37,7 @@ fun BaimiaoApp(container: AppContainer) {
     val settings by container.settingsRepository.settings.collectAsStateWithLifecycle(
         initialValue = null,
     )
-    val isOnline by container.networkMonitor.isOnline.collectAsStateWithLifecycle(
-        initialValue = true,
-    )
+    val isOnline by container.networkMonitor.isOnline.collectAsStateWithLifecycle()
     val factory = remember(container) { BaimiaoViewModelFactory(container) }
     val scope = rememberCoroutineScope()
     val currentSettings = settings

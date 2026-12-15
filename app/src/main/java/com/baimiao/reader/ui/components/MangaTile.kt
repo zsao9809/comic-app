@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.baimiao.reader.core.model.Manga
@@ -28,6 +29,7 @@ fun MangaTile(
     Column(
         modifier = modifier
             .testTag("manga_${manga.id}")
+            .semantics(mergeDescendants = true) {}
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         MangaCover(
@@ -36,6 +38,8 @@ fun MangaTile(
             modifier = Modifier
                 .fillMaxWidth(coverWidthFraction)
                 .aspectRatio(2f / 3f),
+            contentDescription = null,
+            retryClickable = false,
         )
         Spacer(Modifier.height(8.dp))
         Text(

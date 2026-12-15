@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -78,6 +79,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -95,7 +97,8 @@ import com.baimiao.reader.core.AuthorSearch
 import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.DownloadItem
 import com.baimiao.reader.core.model.DownloadStatus
-import com.baimiao.reader.core.model.SourceException
+import com.baimiao.reader.core.model.PublicationStatus
+import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.ExpandableTitleText
@@ -105,7 +108,6 @@ import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.OfflineBanner
 import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.screens.explore.normalizeTagQuery
-import com.baimiao.reader.ui.screens.home.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import kotlinx.coroutines.delay
@@ -185,8 +187,7 @@ fun DetailsScreen(
                     onDownloads = onDownloads,
                 )
                 ErrorState(
-                    message = state.detailsError
-                        ?.toDetailsUserMessage(DetailsErrorContext.DETAILS)
+                    message = state.detailsError?.toUserMessage()
                         ?: "没有找到这本作品。",
                     onRetry = viewModel::retryDetails,
                     modifier = Modifier.padding(top = 60.dp),
@@ -258,6 +259,19 @@ fun DetailsScreen(
                 item(key = "chapter-header") {
                     ChapterHeader(state = state)
                 }
+                if (!state.supportsDownload) {
+                    item(key = "download-unsupported") {
+                        Text(
+                            text = DOWNLOAD_UNSUPPORTED_HINT,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BaimiaoTheme.colors.inkMuted,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = BaimiaoSpacing.page)
+                                .padding(top = 10.dp),
+                        )
+                    }
+                }
                 if (state.chaptersLoading) {
                     item(key = "chapter-loading") {
                         InlineLoading(label = "正在排好章节")
@@ -265,7 +279,7 @@ fun DetailsScreen(
                 } else if (state.chaptersError != null && state.chapters.isEmpty()) {
                     item(key = "chapter-error") {
                         ErrorState(
-                            message = state.chaptersError!!.toDetailsUserMessage(DetailsErrorContext.CHAPTERS),
+                            message = state.chaptersError!!.toUserMessage(),
                             onRetry = viewModel::retryChapters,
                         )
                     }
@@ -320,8 +334,7 @@ fun DetailsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = state.chaptersError
-                                    ?.toDetailsUserMessage(DetailsErrorContext.CHAPTERS)
+                                text = state.chaptersError?.toUserMessage()
                                     ?: "更多章节加载失败，请稍后重试。",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = BaimiaoTheme.colors.inkFaint,
@@ -508,7 +521,8 @@ private fun DetailIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .minimumInteractiveComponentSize()
+            .size(48.dp)
             .clip(CircleShape)
             .background(background)
             .clickable(role = Role.Button, onClick = onClick),
@@ -560,9 +574,7 @@ private fun MangaHero(
                     .padding(bottom = 26.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                MangaCover(
-                    coverUrl = manga.coverUrl,
-                    title = manga.title,
+                Box(
                     modifier = Modifier
                         .width(112.dp)
                         .height(168.dp)
@@ -571,7 +583,14 @@ private fun MangaHero(
                             Color(0xFFF4F1E8).copy(alpha = 0.3f),
                             RoundedCornerShape(3.dp),
                         ),
-                )
+                ) {
+                    MangaCover(
+                        coverUrl = manga.coverUrl,
+                        title = manga.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentDescription = null,
+                    )
+                }
                 Spacer(Modifier.width(18.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     ExpandableTitleText(
@@ -736,10 +755,26 @@ private fun DescriptionSection(
     val manga = state.manga ?: return
     var expanded by rememberSaveable(manga.id) { mutableStateOf(false) }
     val description = manga.description?.trim().orEmpty()
+    val metadata = state.detailMetadataItems()
     Column(
         modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
     ) {
         Spacer(Modifier.height(16.dp))
+        if (metadata.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
+            ) {
+                metadata.forEach { item ->
+                    Text(
+                        text = item,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BaimiaoTheme.colors.inkMuted,
+                    )
+                }
+            }
+        }
         if (description.isNotBlank()) {
             Text(
                 text = description,
@@ -749,15 +784,20 @@ private fun DescriptionSection(
                 overflow = TextOverflow.Ellipsis,
             )
             if (description.length > 110 || description.lines().size > 4) {
-                Text(
-                    text = if (expanded) "收起" else "展开简介",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = BaimiaoTheme.colors.indigo,
+                Box(
                     modifier = Modifier
-                        .padding(top = 8.dp)
-                        .clickable { expanded = !expanded }
-                        .padding(vertical = 4.dp),
-                )
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) { expanded = !expanded }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = if (expanded) "收起" else "展开简介",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BaimiaoTheme.colors.indigo,
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -806,6 +846,7 @@ private fun ChapterHeader(state: DetailsUiState) {
                 text = "章节",
                 style = MaterialTheme.typography.headlineSmall,
                 color = BaimiaoTheme.colors.ink,
+                modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(2.dp))
             Text(
@@ -841,17 +882,17 @@ private fun ChapterPager(
     onLast: () -> Unit,
     onJump: () -> Unit,
 ) {
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = BaimiaoSpacing.page, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
     ) {
         IconButton(
             onClick = onFirst,
             enabled = page > 0,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.FirstPage,
@@ -863,7 +904,7 @@ private fun ChapterPager(
         IconButton(
             onClick = onPrevious,
             enabled = page > 0,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.ChevronLeft,
@@ -876,11 +917,12 @@ private fun ChapterPager(
             text = "${page + 1} / $pageCount",
             style = MaterialTheme.typography.labelMedium,
             color = BaimiaoTheme.colors.inkMuted,
+            modifier = Modifier.padding(horizontal = 8.dp),
         )
         IconButton(
             onClick = onNext,
             enabled = page < pageCount - 1,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.ChevronRight,
@@ -892,7 +934,7 @@ private fun ChapterPager(
         IconButton(
             onClick = onLast,
             enabled = page < pageCount - 1,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.LastPage,
@@ -903,7 +945,7 @@ private fun ChapterPager(
         }
         IconButton(
             onClick = onJump,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Numbers,
@@ -928,6 +970,7 @@ private fun ChapterRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = BaimiaoSpacing.page)
             .padding(vertical = 13.dp),
@@ -990,14 +1033,17 @@ private fun ChapterRow(
 private fun DownloadAction(download: DownloadItem?, onClick: () -> Unit) {
     when (download?.state) {
         DownloadStatus.COMPLETED -> {
-            Icon(
-                imageVector = Icons.Outlined.Check,
-                contentDescription = "已下载",
-                tint = BaimiaoTheme.colors.indigo,
-                modifier = Modifier
-                    .padding(8.dp)
-                    .size(18.dp),
-            )
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = "已下载",
+                    tint = BaimiaoTheme.colors.indigo,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
             Box(
@@ -1052,22 +1098,23 @@ private fun chapterMeta(chapter: Chapter, readState: com.baimiao.reader.core.mod
     return parts.joinToString("  ")
 }
 
-internal enum class DetailsErrorContext {
-    DETAILS,
-    CHAPTERS,
+internal const val DOWNLOAD_UNSUPPORTED_HINT = "该内容源暂不支持下载，章节仅支持在线阅读。"
+
+internal fun DetailsUiState.detailMetadataItems(): List<String> = buildList {
+    if (sourceName.isNotBlank()) add("来源 $sourceName")
+    val current = manga ?: return@buildList
+    if (current.status != PublicationStatus.UNKNOWN) {
+        add("状态 ${statusLabel(current.status)}")
+    }
+    current.year?.let { add("年份 $it") }
+    current.altTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { add("别名 $it") }
+    current.artist?.trim()?.takeIf { it.isNotEmpty() }?.let { add("画师 $it") }
 }
 
-internal fun SourceException.toDetailsUserMessage(context: DetailsErrorContext): String = when (this) {
-    is SourceException.Timeout -> when (context) {
-        DetailsErrorContext.DETAILS -> "作品详情加载超时，请稍后重试。"
-        DetailsErrorContext.CHAPTERS -> "章节列表加载超时，请稍后重试。"
-    }
-    is SourceException.Http -> when (code) {
-        404 -> toUserMessage()
-        429 -> "请求太频繁了，请稍等一会儿再试。"
-        in 500..599 -> toUserMessage()
-        else -> "加载失败，请稍后重试。"
-    }
-    is SourceException.Parse -> "内容暂时无法读取，请稍后重试。"
-    else -> toUserMessage()
+private fun statusLabel(status: PublicationStatus): String = when (status) {
+    PublicationStatus.ONGOING -> "连载中"
+    PublicationStatus.COMPLETED -> "已完结"
+    PublicationStatus.HIATUS -> "休刊"
+    PublicationStatus.CANCELLED -> "已取消"
+    PublicationStatus.UNKNOWN -> "未知"
 }

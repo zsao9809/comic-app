@@ -12,9 +12,11 @@ import com.baimiao.reader.core.model.ChapterListPage
 import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaListPage
+import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.core.model.SearchFilters
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
+import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.data.local.BaimiaoDatabase
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
@@ -145,20 +147,62 @@ class DetailsViewModelTest {
     }
 
     @Test
-    fun `details error messages are contextual and hide raw codes and parse jargon`() {
+    fun `details error messages hide raw codes and parse jargon`() {
         assertEquals(
-            "作品详情加载超时，请稍后重试。",
-            SourceException.Timeout().toDetailsUserMessage(DetailsErrorContext.DETAILS),
+            "加载超时，请稍后重试。",
+            SourceException.Timeout().toUserMessage(),
         )
-        assertEquals(
-            "章节列表加载超时，请稍后重试。",
-            SourceException.Timeout().toDetailsUserMessage(DetailsErrorContext.CHAPTERS),
-        )
-        val httpMessage = SourceException.Http(418).toDetailsUserMessage(DetailsErrorContext.DETAILS)
+        val httpMessage = SourceException.Http(418).toUserMessage()
+        assertEquals("加载失败，请稍后重试。", httpMessage)
         assertFalse(httpMessage.contains("418"))
         assertFalse(httpMessage.contains("错误码"))
-        val parseMessage = SourceException.Parse().toDetailsUserMessage(DetailsErrorContext.CHAPTERS)
+        val parseMessage = SourceException.Parse().toUserMessage()
         assertFalse(parseMessage.contains("数据格式"))
+    }
+
+    @Test
+    fun `details metadata exposes compact source status year alias and artist`() {
+        val state = DetailsUiState(
+            sourceName = "咚漫",
+            manga = Manga(
+                sourceId = "dongman",
+                id = "m1",
+                title = "标题",
+                altTitle = "Alias",
+                artist = "画师甲",
+                status = PublicationStatus.ONGOING,
+                year = 2026,
+            ),
+        )
+        assertEquals(
+            listOf("来源 咚漫", "状态 连载中", "年份 2026", "别名 Alias", "画师 画师甲"),
+            state.detailMetadataItems(),
+        )
+    }
+
+    @Test
+    fun `metadata omits unavailable fields`() {
+        val state = DetailsUiState(
+            sourceName = "MangaDex",
+            manga = Manga(sourceId = "mangadex", id = "m1", title = "标题"),
+        )
+        assertEquals(listOf("来源 MangaDex"), state.detailMetadataItems())
+    }
+
+    @Test
+    fun `source without download support is exposed in details state`() = runBlocking {
+        val source = PagedComicSource(totalChapters = 4, downloadSupported = false)
+        val harness = DetailsHarness(source)
+        try {
+            val viewModel = harness.createViewModel(source.id, "m1")
+            val state = withTimeout(5_000) {
+                viewModel.state.first { it.manga != null && !it.chaptersLoading }
+            }
+            assertFalse(state.supportsDownload)
+            assertTrue(DOWNLOAD_UNSUPPORTED_HINT.contains("暂不支持下载"))
+        } finally {
+            harness.close()
+        }
     }
 
     private class DetailsHarness(source: ComicSource) {
@@ -213,12 +257,16 @@ class DetailsViewModelTest {
         }
     }
 
-    private class PagedComicSource(private val totalChapters: Int) : ComicSource {
+    private class PagedComicSource(
+        private val totalChapters: Int,
+        private val downloadSupported: Boolean = true,
+    ) : ComicSource {
         override val id: String = "paged"
         override val name: String = "Paged source"
         override val description: String = "Long chapter source for tests"
         override val websiteUrl: String = "https://example.invalid"
         override val supportsLatest: Boolean = true
+        override val supportsDownload: Boolean get() = downloadSupported
 
         val chapterRequests = mutableListOf<Int>()
         private var failedOnce = false

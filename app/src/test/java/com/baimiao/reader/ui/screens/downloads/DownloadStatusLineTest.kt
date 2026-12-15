@@ -58,4 +58,26 @@ class DownloadStatusLineTest {
 
         assertEquals(reason, line)
     }
+
+    @Test
+    fun `failed item falls back to a retry hint when the persisted reason is blank`() {
+        val line = downloadStatusLine(
+            item(DownloadStatus.FAILED, error = "  "),
+            isOnline = true,
+            wifiOnly = true,
+        )
+
+        assertTrue(line.contains("重试"))
+    }
+
+    @Test
+    fun `downloading item reports page progress`() {
+        val line = downloadStatusLine(
+            item(DownloadStatus.DOWNLOADING).copy(downloadedPages = 4, pageCount = 10),
+            isOnline = true,
+            wifiOnly = true,
+        )
+
+        assertEquals("正在下载 4/10 页", line)
+    }
 }

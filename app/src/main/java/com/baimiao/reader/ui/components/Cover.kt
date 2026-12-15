@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,7 +56,10 @@ fun MangaCover(
     modifier: Modifier = Modifier,
     cornerDp: Int = 3,
     contentScale: ContentScale = ContentScale.Crop,
+    contentDescription: String? = "《$title》封面",
+    retryClickable: Boolean = true,
 ) {
+    val fallbackDescription = contentDescription
     val color = remember(title) {
         placeholderPalette[title.fold(0) { acc, ch -> acc + ch.code }.absoluteValue % placeholderPalette.size]
     }
@@ -97,7 +101,7 @@ fun MangaCover(
             key(retryNonce) {
                 AsyncImage(
                     model = coverUrl,
-                    contentDescription = "《$title》封面",
+                    contentDescription = if (failed) null else fallbackDescription,
                     contentScale = contentScale,
                     modifier = Modifier.fillMaxSize(),
                     onState = { state ->
@@ -105,34 +109,44 @@ fun MangaCover(
                     },
                 )
             }
-            if (failed) {
+            if (failed && retryClickable) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(BaimiaoTheme.colors.ink.copy(alpha = 0.6f))
-                        .clickable {
+                        .size(48.dp)
+                        .clickable(role = Role.Button) {
                             failed = false
                             retryNonce++
                         }
-                        .semantics { contentDescription = "重新加载封面" },
-                    contentAlignment = Alignment.Center,
+                        .semantics { this.contentDescription = "重新加载《$title》封面" },
+                    contentAlignment = Alignment.BottomEnd,
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = null,
-                        tint = BaimiaoTheme.colors.paperRaised,
-                        modifier = Modifier.size(15.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(BaimiaoTheme.colors.ink.copy(alpha = 0.6f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = null,
+                            tint = BaimiaoTheme.colors.paperRaised,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                 }
             }
         } else {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .clearAndSetSemantics { contentDescription = "《$title》封面" },
+                    .clearAndSetSemantics {
+                        if (fallbackDescription != null) {
+                            this.contentDescription = fallbackDescription
+                        }
+                    },
             )
         }
     }

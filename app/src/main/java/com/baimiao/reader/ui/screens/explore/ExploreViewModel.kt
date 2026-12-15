@@ -3,6 +3,7 @@ package com.baimiao.reader.ui.screens.explore
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.baimiao.reader.core.model.asSourceException
 import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.PublicationStatus
@@ -15,7 +16,6 @@ import com.baimiao.reader.data.repository.SearchHistoryRepository
 import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.settings.AdultContentGate
-import com.baimiao.reader.ui.screens.home.asSourceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -31,11 +31,25 @@ import kotlinx.coroutines.launch
 internal fun normalizeTagQuery(rawTag: String): String =
     rawTag.trim().trimStart('#').trim()
 
+private const val KEY_FOCUS_SEARCH_REQUEST = "explore_focus_search_request"
+
+internal fun defaultSortFor(query: String, supportedSorts: Set<MangaSort>): MangaSort {
+    val preferred = if (query.isBlank()) {
+        listOf(MangaSort.POPULAR, MangaSort.LATEST)
+    } else {
+        listOf(MangaSort.RELEVANCE, MangaSort.POPULAR, MangaSort.LATEST)
+    }
+    if (supportedSorts.isEmpty()) return preferred.first()
+    return preferred.firstOrNull { it in supportedSorts }
+        ?: supportedSorts.firstOrNull()
+        ?: preferred.first()
+}
+
 data class ExploreUiState(
     val sourceId: String = "dongman",
     val query: String = "",
     val activeQuery: String = "",
-    val filters: SearchFilters = SearchFilters(),
+    val filters: SearchFilters = SearchFilters(sort = MangaSort.POPULAR),
     val tags: List<SourceTag> = emptyList(),
     val popular: List<Manga> = emptyList(),
     val results: List<Manga> = emptyList(),
@@ -51,26 +65,52 @@ data class ExploreUiState(
     val isRefreshing: Boolean = false,
     val error: SourceException? = null,
     val supportsStatusFilter: Boolean = true,
+    val supportsStatusWithQuery: Boolean = true,
     val focusSearchRequest: Int = 0,
+    val supportsSortFilter: Boolean = true,
+    val supportedSorts: Set<MangaSort> = MangaSort.entries.toSet(),
+    val supportsTagFilter: Boolean = true,
+    val supportsTagWithQuery: Boolean = true,
+    val supportsMultiTagFilter: Boolean = true,
 ) {
     val activeFilterCount: Int
-        get() = filters.tagIds.size + filters.statuses.size
+        get() {
+            val defaultSort = defaultSortFor(activeQuery, supportedSorts)
+            val sortCount = if (supportsSortFilter && filters.sort != defaultSort) 1 else 0
+            return filters.tagIds.size + filters.statuses.size + sortCount
+        }
 }
 
 class ExploreViewModel(
     private val catalogRepository: CatalogRepository,
     private val settingsRepository: SettingsRepository,
     private val searchHistoryRepository: SearchHistoryRepository,
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private data class PendingSearch(val query: String, val sourceId: String?)
+    private data class FilterCapabilities(
+        val supportsStatus: Boolean,
+        val supportsStatusWithQuery: Boolean,
+        val supportedSorts: Set<MangaSort>,
+        val supportsTag: Boolean,
+        val supportsTagWithQuery: Boolean,
+        val supportsMultiTag: Boolean,
+    )
 
-    private val _state = MutableStateFlow(ExploreUiState())
+    private val _state = MutableStateFlow(
+        ExploreUiState(
+            focusSearchRequest = savedStateHandle[KEY_FOCUS_SEARCH_REQUEST] ?: 0,
+        ),
+    )
     val state: StateFlow<ExploreUiState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
     private var initialJob: Job? = null
     private var popularJob: Job? = null
+    private var searchGeneration = 0L
+    private var initialGeneration = 0L
+    private var popularGeneration = 0L
+    private var refreshGeneration = 0L
     private var lastSourceId: String? = null
     private var pendingSearch: PendingSearch? = null
 
@@ -96,17 +136,6 @@ class ExploreViewModel(
         if (savedStateHandle.remove<Boolean>(Destinations.ARG_FOCUS_SEARCH) == true) {
             requestFocusSearch()
         }
-        savedStateHandle.getStateFlow(Destinations.ARG_FOCUS_SEARCH, false)
-            .onEach { requested ->
-                if (requested) {
-                    requestFocusSearch()
-                    savedStateHandle.remove<Boolean>(Destinations.ARG_FOCUS_SEARCH)
-                }
-            }
-            .launchIn(viewModelScope)
-        // getStateFlow materializes the key with its initial value; keep the one-shot hand-off
-        // absent from the saved state so recreation cannot focus twice.
-        savedStateHandle.remove<Boolean>(Destinations.ARG_FOCUS_SEARCH)
 
         searchHistoryRepository.observeRecent(8)
             .onEach { history -> _state.update { it.copy(searchHistory = history) } }
@@ -135,12 +164,24 @@ class ExploreViewModel(
                     searchJob?.cancel()
                     initialJob?.cancel()
                     popularJob?.cancel()
+                    searchGeneration++
+                    initialGeneration++
+                    popularGeneration++
+                    refreshGeneration++
                     val focusRequest = _state.value.focusSearchRequest
+                    val capabilities = capabilitiesFor(settings.activeSourceId)
                     _state.value = ExploreUiState(
                         sourceId = settings.activeSourceId,
-                        supportsStatusFilter = catalogRepository.availableSources
-                            .firstOrNull { it.id == settings.activeSourceId }
-                            ?.supportsStatusFilter ?: true,
+                        filters = SearchFilters(
+                            sort = defaultSortFor("", capabilities.supportedSorts),
+                        ),
+                        supportsSortFilter = capabilities.supportedSorts.isNotEmpty(),
+                        supportedSorts = capabilities.supportedSorts,
+                        supportsStatusFilter = capabilities.supportsStatus,
+                        supportsStatusWithQuery = capabilities.supportsStatusWithQuery,
+                        supportsTagFilter = capabilities.supportsTag,
+                        supportsTagWithQuery = capabilities.supportsTagWithQuery,
+                        supportsMultiTagFilter = capabilities.supportsMultiTag,
                         focusSearchRequest = focusRequest,
                     )
                     loadInitial(settings.activeSourceId)
@@ -174,7 +215,28 @@ class ExploreViewModel(
             resetToDiscover()
             return
         }
-        _state.update { it.copy(query = query, activeQuery = clean) }
+        val current = _state.value
+        val previousDefault = defaultSortFor(current.activeQuery, current.supportedSorts)
+        val nextDefault = defaultSortFor(clean, current.supportedSorts)
+        val nextSort = if (current.filters.sort == previousDefault) {
+            nextDefault
+        } else {
+            current.filters.sort
+        }
+        val keepStatuses = clean.isEmpty() || current.supportsStatusWithQuery
+        val keepTags = clean.isEmpty() || current.supportsTagWithQuery
+        _state.update {
+            it.copy(
+                query = query,
+                activeQuery = clean,
+                filters = it.filters.copy(
+                    query = clean,
+                    sort = nextSort,
+                    statuses = if (keepStatuses) it.filters.statuses else emptySet(),
+                    tagIds = if (keepTags) it.filters.tagIds else emptySet(),
+                ),
+            )
+        }
         search(reset = true)
     }
 
@@ -233,20 +295,45 @@ class ExploreViewModel(
 
     fun applyFilters(filters: SearchFilters) {
         pendingSearch = null
-        val cleanQuery = _state.value.query.trim()
-        val normalized = filters.copy(
-            query = cleanQuery,
-            statuses = if (_state.value.supportsStatusFilter) filters.statuses else emptySet<PublicationStatus>(),
-        )
-        val hasConstraints = normalized.tagIds.isNotEmpty() || normalized.statuses.isNotEmpty()
+        val current = _state.value
+        val cleanQuery = current.query.trim()
+        val supportedSorts = current.supportedSorts
+        val defaultSort = defaultSortFor(cleanQuery, supportedSorts)
+        var normalized = filters.copy(query = cleanQuery)
+        if (!current.supportsStatusFilter ||
+            (cleanQuery.isNotBlank() && !current.supportsStatusWithQuery)
+        ) {
+            normalized = normalized.copy(statuses = emptySet())
+        }
+        if (!current.supportsTagFilter ||
+            (cleanQuery.isNotBlank() && !current.supportsTagWithQuery)
+        ) {
+            normalized = normalized.copy(tagIds = emptySet())
+        } else if (!current.supportsMultiTagFilter && normalized.tagIds.size > 1) {
+            normalized = normalized.copy(tagIds = setOf(normalized.tagIds.first()))
+        }
+        val sort = when {
+            supportedSorts.isEmpty() -> defaultSort
+            normalized.sort !in supportedSorts -> defaultSort
+            cleanQuery.isBlank() &&
+                normalized.sort == MangaSort.RELEVANCE &&
+                MangaSort.POPULAR in supportedSorts -> MangaSort.POPULAR
+            else -> normalized.sort
+        }
+        normalized = normalized.copy(sort = sort)
+        val hasSortConstraint = current.supportsSortFilter && normalized.sort != defaultSort
+        val hasConstraints = normalized.tagIds.isNotEmpty() ||
+            normalized.statuses.isNotEmpty() ||
+            hasSortConstraint ||
+            cleanQuery.isNotBlank()
         _state.update {
             it.copy(
                 filters = normalized,
                 activeQuery = cleanQuery,
-                query = _state.value.query,
+                query = current.query,
             )
         }
-        if (hasConstraints || cleanQuery.isNotBlank()) {
+        if (hasConstraints) {
             search(reset = true)
         } else {
             resetToDiscover()
@@ -255,10 +342,11 @@ class ExploreViewModel(
 
     fun toggleQuickTag(tag: SourceTag) {
         val current = _state.value
-        val updated = if (tag.id in current.filters.tagIds) {
-            current.filters.tagIds - tag.id
-        } else {
-            current.filters.tagIds + tag.id
+        if (!current.supportsTagFilter) return
+        val updated = when {
+            tag.id in current.filters.tagIds -> current.filters.tagIds - tag.id
+            current.supportsMultiTagFilter -> current.filters.tagIds + tag.id
+            else -> setOf(tag.id)
         }
         applyFilters(current.filters.copy(tagIds = updated))
     }
@@ -266,11 +354,12 @@ class ExploreViewModel(
     fun clearFilters() {
         pendingSearch = null
         val current = _state.value
+        val defaultSort = defaultSortFor(current.activeQuery, current.supportedSorts)
         _state.update {
             it.copy(
                 filters = SearchFilters(
                     query = current.activeQuery,
-                    sort = if (current.activeQuery.isBlank()) MangaSort.POPULAR else MangaSort.RELEVANCE,
+                    sort = defaultSort,
                 ),
             )
         }
@@ -284,6 +373,13 @@ class ExploreViewModel(
     fun requestFocusSearch() {
         pendingSearch = null
         searchJob?.cancel()
+        searchGeneration++
+        popularJob?.cancel()
+        popularGeneration++
+        invalidateRefreshIndicator()
+        val defaultSort = defaultSortFor("", _state.value.supportedSorts)
+        val nextFocusRequest = _state.value.focusSearchRequest + 1
+        savedStateHandle[KEY_FOCUS_SEARCH_REQUEST] = nextFocusRequest
         _state.update { current ->
             current.copy(
                 query = "",
@@ -294,10 +390,11 @@ class ExploreViewModel(
                 totalResults = null,
                 isSearching = false,
                 isLoadingMore = false,
+                isLoadingMorePopular = false,
                 isRefreshing = false,
                 error = null,
-                filters = SearchFilters(sort = MangaSort.POPULAR),
-                focusSearchRequest = current.focusSearchRequest + 1,
+                filters = SearchFilters(sort = defaultSort),
+                focusSearchRequest = nextFocusRequest,
             )
         }
         val current = _state.value
@@ -323,12 +420,16 @@ class ExploreViewModel(
     /** Pull-to-refresh: reloads the ranking or repeats the current search. */
     fun refresh() {
         val current = _state.value
-        if (current.isRefreshing) return
+        val token = ++refreshGeneration
         catalogRepository.availableSources
             .filterIsInstance<DongmanSource>()
             .forEach { it.clearTransientCache() }
-        _state.update { it.copy(isRefreshing = true) }
-        if (current.hasSearched) search(reset = true) else loadInitial(current.sourceId)
+        _state.update { it.copy(isRefreshing = true, error = null) }
+        if (current.hasSearched) {
+            search(reset = true, refreshToken = token)
+        } else {
+            loadInitial(current.sourceId, refreshToken = token)
+        }
     }
 
     fun loadMore() {
@@ -343,18 +444,21 @@ class ExploreViewModel(
             current.hasSearched ||
             !current.popularHasMore ||
             current.isInitialLoading ||
+            current.isRefreshing ||
             current.isLoadingMorePopular
         ) {
             return
         }
-        _state.update { it.copy(isLoadingMorePopular = true, error = null) }
+        val generation = ++popularGeneration
         popularJob?.cancel()
+        _state.update { it.copy(isLoadingMorePopular = true, error = null) }
         popularJob = viewModelScope.launch {
             try {
                 val page = catalogRepository.popular(
                     sourceId = current.sourceId,
                     offset = current.popular.size,
                 )
+                if (generation != popularGeneration) return@launch
                 _state.update { state ->
                     if (state.sourceId != current.sourceId || state.hasSearched) {
                         state.copy(isLoadingMorePopular = false)
@@ -370,11 +474,13 @@ class ExploreViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.update {
-                    it.copy(
-                        isLoadingMorePopular = false,
-                        error = error.asSourceException(),
-                    )
+                if (generation == popularGeneration) {
+                    _state.update {
+                        it.copy(
+                            isLoadingMorePopular = false,
+                            error = error.asSourceException(),
+                        )
+                    }
                 }
             }
         }
@@ -396,13 +502,28 @@ class ExploreViewModel(
     private fun isKnownSource(sourceId: String): Boolean =
         catalogRepository.availableSources.any { it.id == sourceId }
 
+    private fun capabilitiesFor(sourceId: String): FilterCapabilities {
+        val source = catalogRepository.availableSources.firstOrNull { it.id == sourceId }
+        val supportsTag = source?.supportsTagFilter ?: true
+        val supportsStatus = source?.supportsStatusFilter ?: true
+        return FilterCapabilities(
+            supportsStatus = supportsStatus,
+            supportsStatusWithQuery = source?.supportsStatusWithQuery ?: true,
+            supportedSorts = source?.supportedSorts ?: MangaSort.entries.toSet(),
+            supportsTag = supportsTag,
+            supportsTagWithQuery = source?.supportsTagWithQuery ?: true,
+            supportsMultiTag = (source?.supportsMultiTagFilter ?: true) && supportsTag,
+        )
+    }
+
     private fun performExactSearch(query: String) {
+        val defaultSort = defaultSortFor(query, _state.value.supportedSorts)
         // Update synchronously: search(reset = true) reads the latest state value.
         _state.update {
             it.copy(
                 query = query,
                 activeQuery = query,
-                filters = SearchFilters(query = query, sort = MangaSort.RELEVANCE),
+                filters = SearchFilters(query = query, sort = defaultSort),
             )
         }
         search(reset = true)
@@ -410,6 +531,11 @@ class ExploreViewModel(
 
     private fun resetToDiscover() {
         searchJob?.cancel()
+        searchGeneration++
+        popularJob?.cancel()
+        popularGeneration++
+        invalidateRefreshIndicator()
+        val defaultSort = defaultSortFor("", _state.value.supportedSorts)
         _state.update {
             it.copy(
                 hasSearched = false,
@@ -419,24 +545,50 @@ class ExploreViewModel(
                 totalResults = null,
                 isSearching = false,
                 isLoadingMore = false,
+                isLoadingMorePopular = false,
                 isRefreshing = false,
                 error = null,
-                filters = SearchFilters(sort = MangaSort.POPULAR),
+                filters = SearchFilters(sort = defaultSort),
             )
         }
     }
 
-    private fun loadInitial(sourceId: String) {
+    private fun invalidateRefreshIndicator() {
+        refreshGeneration++
+        if (_state.value.isRefreshing) {
+            _state.update { it.copy(isRefreshing = false) }
+        }
+    }
+
+    private fun loadInitial(sourceId: String, refreshToken: Long? = null) {
+        if (refreshToken == null) invalidateRefreshIndicator()
+        val generation = ++initialGeneration
         initialJob?.cancel()
         popularJob?.cancel()
+        popularGeneration++
         initialJob = viewModelScope.launch {
-            _state.update { it.copy(isInitialLoading = it.popular.isEmpty(), isLoadingMorePopular = false, error = null) }
+            _state.update {
+                it.copy(
+                    isInitialLoading = it.popular.isEmpty(),
+                    isLoadingMorePopular = false,
+                    error = null,
+                    isRefreshing = refreshToken != null && refreshToken == refreshGeneration,
+                )
+            }
             try {
+                val capabilities = capabilitiesFor(sourceId)
                 val (popular, tags) = coroutineScope {
                     val popularDeferred = async { catalogRepository.popular(sourceId = sourceId, offset = 0) }
-                    val tagsDeferred = async { runCatching { catalogRepository.tags(sourceId) }.getOrDefault(emptyList()) }
+                    val tagsDeferred = async {
+                        if (capabilities.supportsTag) {
+                            runCatching { catalogRepository.tags(sourceId) }.getOrDefault(emptyList())
+                        } else {
+                            emptyList()
+                        }
+                    }
                     popularDeferred.await() to tagsDeferred.await()
                 }
+                if (generation != initialGeneration) return@launch
                 _state.update {
                     it.copy(
                         popular = popular.items,
@@ -450,26 +602,46 @@ class ExploreViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.update {
-                    it.copy(isInitialLoading = false, isRefreshing = false, error = error.asSourceException())
+                if (generation == initialGeneration) {
+                    _state.update {
+                        it.copy(
+                            isInitialLoading = false,
+                            isRefreshing = false,
+                            error = error.asSourceException(),
+                        )
+                    }
+                }
+            } finally {
+                if (refreshToken != null && refreshToken == refreshGeneration) {
+                    _state.update { it.copy(isRefreshing = false) }
                 }
             }
         }
     }
 
-    private fun search(reset: Boolean) {
+    private fun search(reset: Boolean, refreshToken: Long? = null) {
+        if (refreshToken == null) invalidateRefreshIndicator()
         val current = _state.value
+        val generation = ++searchGeneration
         searchJob?.cancel()
+        if (reset) {
+            initialJob?.cancel()
+            initialGeneration++
+            popularJob?.cancel()
+            popularGeneration++
+        }
         searchJob = viewModelScope.launch {
             val offset = if (reset) 0 else current.results.size
             _state.update {
                 it.copy(
                     isSearching = reset,
                     isLoadingMore = !reset,
+                    isLoadingMorePopular = if (reset) false else it.isLoadingMorePopular,
                     hasSearched = true,
                     results = if (reset) emptyList() else it.results,
                     totalResults = if (reset) null else it.totalResults,
                     hasMore = if (reset) false else it.hasMore,
+                    isRefreshing = refreshToken != null && refreshToken == refreshGeneration,
                     error = null,
                 )
             }
@@ -480,6 +652,7 @@ class ExploreViewModel(
                     offset = offset,
                     sourceId = current.sourceId,
                 )
+                if (generation != searchGeneration) return@launch
                 _state.update { state ->
                     state.copy(
                         filters = filters,
@@ -498,13 +671,19 @@ class ExploreViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.update {
-                    it.copy(
-                        isSearching = false,
-                        isLoadingMore = false,
-                        isRefreshing = false,
-                        error = error.asSourceException(),
-                    )
+                if (generation == searchGeneration) {
+                    _state.update {
+                        it.copy(
+                            isSearching = false,
+                            isLoadingMore = false,
+                            isRefreshing = false,
+                            error = error.asSourceException(),
+                        )
+                    }
+                }
+            } finally {
+                if (refreshToken != null && refreshToken == refreshGeneration) {
+                    _state.update { it.copy(isRefreshing = false) }
                 }
             }
         }

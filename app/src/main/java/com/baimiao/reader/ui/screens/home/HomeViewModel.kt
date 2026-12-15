@@ -7,10 +7,12 @@ import com.baimiao.reader.core.model.HistoryItem
 import com.baimiao.reader.core.model.LibraryItem
 import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.SourceException
+import com.baimiao.reader.core.model.asSourceException
 import com.baimiao.reader.data.preferences.SettingsRepository
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
+import com.baimiao.reader.data.source.dongman.DongmanSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -32,6 +34,7 @@ data class HomeUiState(
     val featured: Manga? = null,
     val error: SourceException? = null,
     val sourceId: String = "dongman",
+    val canShuffleRecommendations: Boolean = false,
 )
 
 class HomeViewModel(
@@ -45,7 +48,11 @@ class HomeViewModel(
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
+    private var loadGeneration = 0L
     private var lastLoadedSource: String? = null
+    private var latestPool: List<Manga> = emptyList()
+    private var popularPool: List<Manga> = emptyList()
+    private var recommendationRotation = 0
 
     init {
         readingRepository.observeHistory(limit = 5)
@@ -57,7 +64,7 @@ class HomeViewModel(
         libraryRepository.observeLibrary()
             .onEach { items ->
                 _state.update {
-                    it.copy(updates = items.filter { item -> !item.manga.latestChapter.isNullOrBlank() })
+                    it.copy(updates = updateFeed(items))
                 }
             }
             .launchIn(viewModelScope)
@@ -66,7 +73,7 @@ class HomeViewModel(
             .onEach { settings ->
                 if (settings.activeSourceId != lastLoadedSource) {
                     lastLoadedSource = settings.activeSourceId
-                    load(manual = false)
+                    load(manual = false, requestedSourceId = settings.activeSourceId)
                 }
             }
             .launchIn(viewModelScope)
@@ -74,78 +81,145 @@ class HomeViewModel(
 
     fun refresh() = load(manual = true)
 
-    private fun load(manual: Boolean) {
+    /** Rotates the locally cached recommendation pool without issuing a network request. */
+    fun shuffleRecommendations() {
+        val candidates = recommendationCandidates()
+        if (candidates.size <= 1) return
+        recommendationRotation = (recommendationRotation + 1) % candidates.size
+        applyCatalogPools(sourceId = _state.value.sourceId, fromLoad = false)
+    }
+
+    private fun updateFeed(items: List<LibraryItem>): List<LibraryItem> = items.filter { item ->
+        val latest = item.manga.latestChapter?.trim().orEmpty()
+        if (latest.isEmpty()) return@filter false
+        val lastRead = item.lastReadChapterTitle?.trim().orEmpty()
+        // Keep titles that have a visible latest chapter and are not already read up to it.
+        lastRead != latest
+    }
+
+    private fun load(manual: Boolean, requestedSourceId: String? = null) {
+        val generation = ++loadGeneration
         loadJob?.cancel()
+        if (manual) {
+            catalogRepository.availableSources
+                .filterIsInstance<DongmanSource>()
+                .forEach { it.clearTransientCache() }
+            _state.update { it.copy(isRefreshing = true, error = null) }
+        }
         loadJob = viewModelScope.launch {
-            _state.update {
-                it.copy(
-                    isLoading = it.sections.isEmpty() && !manual,
-                    isRefreshing = manual,
-                    error = null,
-                )
-            }
             try {
-                val sourceId = settingsRepository.current().activeSourceId
+                val sourceId = requestedSourceId ?: settingsRepository.current().activeSourceId
+                val previous = _state.value
+                val sourceChanged = previous.sourceId != sourceId
+                if (sourceChanged) {
+                    latestPool = emptyList()
+                    popularPool = emptyList()
+                    recommendationRotation = 0
+                }
+                _state.update { current ->
+                    current.copy(
+                        sourceId = sourceId,
+                        sections = if (sourceChanged) emptyList() else current.sections,
+                        featured = if (sourceChanged) null else current.featured,
+                        canShuffleRecommendations = if (sourceChanged) {
+                            false
+                        } else {
+                            current.canShuffleRecommendations
+                        },
+                        isLoading = sourceChanged ||
+                            (current.sections.isEmpty() && current.featured == null),
+                        isRefreshing = manual,
+                        error = null,
+                    )
+                }
                 val (latest, popular) = coroutineScope {
                     val latestDeferred = async { catalogRepository.latest(sourceId = sourceId, offset = 0) }
                     val popularDeferred = async { catalogRepository.popular(sourceId = sourceId, offset = 0) }
                     latestDeferred.await() to popularDeferred.await()
                 }
-                val featured = latest.items.firstOrNull() ?: popular.items.firstOrNull()
-                val latestItems = latest.items
-                    .filterNot { featured != null && it.key == featured.key }
-                    .take(9)
-                val popularItems = popular.items
-                    .filterNot { featured != null && it.key == featured.key }
-                    .take(12)
-                val sections = buildList {
-                    if (latestItems.isNotEmpty()) {
-                        add(
-                            HomeSection(
-                                id = "latest",
-                                title = if (sourceId == "demo") "今夜上新" else "最近更新",
-                                items = latestItems,
-                            ),
-                        )
-                    }
-                    if (popularItems.isNotEmpty()) {
-                        add(
-                            HomeSection(
-                                id = "popular",
-                                title = if (sourceId == "demo") "值得再读" else "热门作品",
-                                items = popularItems,
-                            ),
-                        )
-                    }
-                }
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        sections = sections,
-                        featured = featured,
-                        sourceId = sourceId,
-                        error = null,
-                    )
-                }
+                if (generation != loadGeneration) return@launch
+                latestPool = latest.items
+                popularPool = popular.items
+                recommendationRotation = 0
+                applyCatalogPools(sourceId = sourceId, fromLoad = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        error = error.asSourceException(),
-                    )
+                if (generation == loadGeneration) {
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            error = error.asSourceException(),
+                        )
+                    }
+                }
+            } finally {
+                if (generation == loadGeneration) {
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                        )
+                    }
                 }
             }
         }
     }
-}
 
-internal fun Throwable.asSourceException(): SourceException = when (this) {
-    is SourceException -> this
-    is java.net.SocketTimeoutException -> SourceException.Timeout(this)
-    is java.io.IOException -> SourceException.Network(this)
-    else -> SourceException.Unknown(this)
+    private fun recommendationCandidates(): List<Manga> =
+        (latestPool + popularPool).distinctBy { it.key }
+
+    private fun applyCatalogPools(sourceId: String, fromLoad: Boolean) {
+        val candidates = recommendationCandidates()
+        val featured = if (candidates.isEmpty()) {
+            null
+        } else {
+            candidates[recommendationRotation.mod(candidates.size)]
+        }
+        val latestItems = latestPool
+            .filterNot { featured != null && it.key == featured.key }
+            .rotated(recommendationRotation)
+            .take(9)
+        val popularItems = popularPool
+            .filterNot { featured != null && it.key == featured.key }
+            .rotated(recommendationRotation)
+            .take(12)
+        val sections = buildList {
+            if (latestItems.isNotEmpty()) {
+                add(
+                    HomeSection(
+                        id = "latest",
+                        title = if (sourceId == "demo") "今夜上新" else "最近更新",
+                        items = latestItems,
+                    ),
+                )
+            }
+            if (popularItems.isNotEmpty()) {
+                add(
+                    HomeSection(
+                        id = "popular",
+                        title = if (sourceId == "demo") "值得再读" else "热门作品",
+                        items = popularItems,
+                    ),
+                )
+            }
+        }
+        _state.update { current ->
+            current.copy(
+                isLoading = if (fromLoad) false else current.isLoading,
+                isRefreshing = if (fromLoad) false else current.isRefreshing,
+                sections = sections,
+                featured = featured,
+                canShuffleRecommendations = candidates.size > 1,
+                sourceId = sourceId,
+                error = if (fromLoad) null else current.error,
+            )
+        }
+    }
+
+    private fun <T> List<T>.rotated(offset: Int): List<T> {
+        if (isEmpty()) return this
+        val start = offset.mod(size)
+        return drop(start) + take(start)
+    }
 }

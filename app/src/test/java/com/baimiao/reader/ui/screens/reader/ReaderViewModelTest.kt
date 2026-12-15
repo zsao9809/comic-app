@@ -532,6 +532,226 @@ class ReaderViewModelTest {
         assertEquals("m1-c2", refreshed.currentChapter?.id)
     }
 
+    @Test
+    fun `page retry targets failed adjacent chapter and keeps current position`() = runBlocking {
+        val controllable = ControllableSource(source)
+        val viewModel = createViewModelWithSource(controllable)
+        val initial = withTimeout(10_000) {
+            viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading && it.chapters.size == 4 }
+        }
+        viewModel.onPageChanged(1)
+        withTimeout(10_000) { viewModel.state.first { it.currentPage == 1 } }
+        viewModel.preloadNextChapter()
+        val withNext = withTimeout(10_000) { viewModel.state.first { it.sections.size == 2 } }
+        val c2Before = withNext.sections.first { it.chapter.id == "m1-c2" }.pages.map { it.imageUrl }
+        val c3Before = withNext.sections.first { it.chapter.id == "m1-c3" }.pages.map { it.imageUrl }
+        val version = withNext.pageRefreshVersion
+        val itemIndex = withNext.currentItemIndex
+        controllable.pageRequests.clear()
+        controllable.pagesRewrite = { chapterId, pages ->
+            if (chapterId == "m1-c3") {
+                pages.map { it.copy(imageUrl = it.imageUrl + "?retry=1") }
+            } else {
+                pages
+            }
+        }
+
+        viewModel.refreshPages("m1-c3", 1)
+
+        val refreshed = withTimeout(10_000) {
+            viewModel.state.first {
+                it.pageRefreshVersion == version + 1 && !it.isRefreshingPages
+            }
+        }
+        assertEquals(listOf("m1-c3"), controllable.pageRequests)
+        assertEquals("m1-c2", refreshed.currentChapter?.id)
+        assertEquals(itemIndex, refreshed.currentItemIndex)
+        assertEquals(1, refreshed.currentPage)
+        assertEquals(
+            c2Before,
+            refreshed.sections.first { it.chapter.id == "m1-c2" }.pages.map { it.imageUrl },
+        )
+        val c3Pages = refreshed.sections.first { it.chapter.id == "m1-c3" }.pages.map { it.imageUrl }
+        assertTrue(c3Pages.isNotEmpty())
+        assertTrue(c3Pages.all { it.endsWith("?retry=1") })
+        assertTrue(c3Pages != c3Before)
+        assertEquals(initial.chapters.size, refreshed.chapters.size)
+    }
+
+    @Test
+    fun `failed adjacent page retry retries the same chapter`() = runBlocking {
+        val controllable = ControllableSource(source)
+        val viewModel = createViewModelWithSource(controllable)
+        withTimeout(10_000) {
+            viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading && it.chapters.size == 4 }
+        }
+        viewModel.preloadNextChapter()
+        val withNext = withTimeout(10_000) { viewModel.state.first { it.sections.size == 2 } }
+        val version = withNext.pageRefreshVersion
+        controllable.pageRequests.clear()
+        controllable.failPages = SourceException.Network()
+
+        viewModel.refreshPages("m1-c3", 2)
+        val failed = withTimeout(10_000) {
+            viewModel.state.first {
+                it.errorContext == ReaderErrorContext.PAGE_REFRESH && !it.isRefreshingPages
+            }
+        }
+        assertEquals("m1-c2", failed.currentChapter?.id)
+        assertEquals(listOf("m1-c3"), controllable.pageRequests)
+
+        controllable.failPages = null
+        controllable.pageRequests.clear()
+        controllable.pagesRewrite = { chapterId, pages ->
+            if (chapterId == "m1-c3") {
+                pages.map { it.copy(imageUrl = it.imageUrl + "?retry=1") }
+            } else {
+                pages
+            }
+        }
+        viewModel.retry()
+        val recovered = withTimeout(10_000) {
+            viewModel.state.first { it.error == null && it.pageRefreshVersion == version + 1 }
+        }
+        assertEquals(listOf("m1-c3"), controllable.pageRequests)
+        assertEquals("m1-c2", recovered.currentChapter?.id)
+        assertTrue(
+            recovered.sections.first { it.chapter.id == "m1-c3" }.pages
+                .all { it.imageUrl.endsWith("?retry=1") },
+        )
+    }
+
+    @Test
+    fun `page retry reloads local chapter section without network`() = runBlocking {
+        val chapter = source.chapterList.first { it.id == "m1-c3" }
+        downloadReader.local = mapOf(
+            chapter.id to listOf(
+                ComicPage(0, "file:///old-1.jpg"),
+                ComicPage(1, "file:///old-2.jpg"),
+                ComicPage(2, "file:///old-3.jpg"),
+            ),
+        )
+        val controllable = ControllableSource(source)
+        val viewModel = createViewModelWithSource(controllable)
+        withTimeout(10_000) {
+            viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading && it.chapters.size == 4 }
+        }
+        viewModel.preloadNextChapter()
+        val withNext = withTimeout(10_000) { viewModel.state.first { it.sections.size == 2 } }
+        assertTrue(withNext.sections.first { it.chapter.id == "m1-c3" }.isLocal)
+        val version = withNext.pageRefreshVersion
+        controllable.pageRequests.clear()
+        downloadReader.local = mapOf(
+            chapter.id to listOf(
+                ComicPage(0, "file:///new-1.jpg"),
+                ComicPage(1, "file:///new-2.jpg"),
+                ComicPage(2, "file:///new-3.jpg"),
+            ),
+        )
+
+        viewModel.refreshPages("m1-c3", 1)
+
+        val refreshed = withTimeout(10_000) {
+            viewModel.state.first { it.pageRefreshVersion == version + 1 && !it.isRefreshingPages }
+        }
+        assertTrue(controllable.pageRequests.isEmpty())
+        val c3 = refreshed.sections.first { it.chapter.id == "m1-c3" }
+        assertTrue(c3.isLocal)
+        assertTrue(c3.pages.all { it.imageUrl.contains("/new-") })
+        assertEquals("m1-c2", refreshed.currentChapter?.id)
+    }
+
+    @Test
+    fun `vertical scroll offset is restored on chapter return and process recreation`() = runBlocking {
+        val handle = SavedStateHandle(
+            mapOf(
+                Destinations.ARG_SOURCE_ID to "fake",
+                Destinations.ARG_MANGA_ID to "m1",
+                Destinations.ARG_CHAPTER_ID to "m1-c2",
+            ),
+        )
+        val viewModel = createViewModel(handle)
+        withTimeout(10_000) {
+            viewModel.state.first { it.entries.isNotEmpty() && !it.isLoading }
+        }
+        viewModel.onPageChanged(1)
+        val pageOneIndex = withTimeout(10_000) {
+            viewModel.state.first { it.currentPage == 1 }.entries.indexOfFirst { entry ->
+                entry is ReaderEntry.Page &&
+                    entry.chapter.id == "m1-c2" &&
+                    entry.pageIndex == 1
+            }
+        }
+        withTimeout(10_000) {
+            while (database.chapterProgressDao().find("fake", "m1-c2")?.pageIndex != 1) {
+                delay(20)
+            }
+        }
+        assertEquals(1, pageOneIndex)
+        viewModel.onVerticalScrollPositionChanged(pageOneIndex, 180)
+
+        viewModel.nextChapter()
+        withTimeout(10_000) {
+            viewModel.state.first {
+                it.currentChapter?.id == "m1-c3" && it.pages.isNotEmpty() && !it.isChapterLoading
+            }
+        }
+        viewModel.openChapter("m1-c2")
+        val reopened = withTimeout(10_000) {
+            viewModel.state.first {
+                it.currentChapter?.id == "m1-c2" &&
+                    it.pages.isNotEmpty() &&
+                    !it.isChapterLoading &&
+                    !it.isLoading
+            }
+        }
+        assertEquals("page:m1-c2:1", reopened.restoreScrollKey)
+        assertEquals(180, reopened.restoreScrollOffset)
+
+        val restored = createViewModel(handle)
+        val state = withTimeout(10_000) {
+            restored.state.first {
+                it.currentChapter?.id == "m1-c2" && it.pages.isNotEmpty() && !it.isLoading
+            }
+        }
+        assertEquals("page:m1-c2:1", state.restoreScrollKey)
+        assertEquals(180, state.restoreScrollOffset)
+    }
+
+    @Test
+    fun `reader display settings update state and persist`() = runBlocking {
+        val viewModel = createViewModel()
+        withTimeout(10_000) { viewModel.state.first { it.pages.isNotEmpty() } }
+
+        viewModel.setBrightness(0.4f)
+        withTimeout(5_000) {
+            viewModel.state.first { it.readerSettings.brightness == 0.4f }
+        }
+        viewModel.setKeepScreenOn(false)
+        withTimeout(5_000) {
+            viewModel.state.first { !it.readerSettings.keepScreenOn }
+        }
+        viewModel.setPageGap(16)
+        withTimeout(5_000) {
+            viewModel.state.first { it.readerSettings.pageGap == 16 }
+        }
+        viewModel.setShowPageNumber(false)
+        withTimeout(5_000) {
+            viewModel.state.first { !it.readerSettings.showPageNumber }
+        }
+        viewModel.setDataSaver(true)
+        withTimeout(5_000) {
+            viewModel.state.first { it.readerSettings.dataSaver }
+        }
+
+        val persisted = settingsRepository.current().reader
+        assertEquals(0.4f, persisted.brightness, 0.0001f)
+        assertFalse(persisted.keepScreenOn)
+        assertEquals(16, persisted.pageGap)
+        assertFalse(persisted.showPageNumber)
+        assertTrue(persisted.dataSaver)
+    }
+
     private class ControllableSource(
         private val delegate: FakeComicSource,
     ) : ComicSource by delegate {
@@ -539,10 +759,18 @@ class ReaderViewModelTest {
         var failChapters: SourceException? = null
 
         @Volatile
+        var failPages: SourceException? = null
+
+        @Volatile
         var chaptersGate: CompletableDeferred<Unit>? = null
 
         @Volatile
         var pagesGate: CompletableDeferred<Unit>? = null
+
+        @Volatile
+        var pagesRewrite: ((String, List<ComicPage>) -> List<ComicPage>)? = null
+
+        val pageRequests = mutableListOf<String>()
 
         override suspend fun chapters(mangaId: String, offset: Int, limit: Int): ChapterListPage {
             chaptersGate?.await()
@@ -552,7 +780,10 @@ class ReaderViewModelTest {
 
         override suspend fun pages(chapterId: String, dataSaver: Boolean): List<ComicPage> {
             pagesGate?.await()
-            return delegate.pages(chapterId, dataSaver)
+            pageRequests += chapterId
+            failPages?.let { throw it }
+            val pages = delegate.pages(chapterId, dataSaver)
+            return pagesRewrite?.invoke(chapterId, pages) ?: pages
         }
     }
 

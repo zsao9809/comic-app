@@ -9,6 +9,7 @@ import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.SearchFilters
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
+import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.source.ComicSource
 import com.baimiao.reader.data.source.SourceRegistry
@@ -167,19 +168,14 @@ class ExploreViewModelHandoffTest {
     }
 
     @Test
-    fun `explore error messages vary by context and hide raw codes and parse jargon`() {
-        assertEquals(
-            "搜索响应超时，请稍后重试。",
-            SourceException.Timeout().toExploreUserMessage(ExploreErrorContext.SEARCH),
-        )
-        assertEquals(
-            "热门作品加载超时，请稍后重试。",
-            SourceException.Timeout().toExploreUserMessage(ExploreErrorContext.RANKING),
-        )
-        val httpMessage = SourceException.Http(418).toExploreUserMessage(ExploreErrorContext.LOAD_MORE)
+    fun `explore error messages hide raw codes and parse jargon`() {
+        val timeout = SourceException.Timeout().toUserMessage()
+        assertTrue(timeout.contains("超时"))
+        val httpMessage = SourceException.Http(418).toUserMessage()
+        assertEquals("加载失败，请稍后重试。", httpMessage)
         assertFalse(httpMessage.contains("418"))
         assertFalse(httpMessage.contains("错误码"))
-        val parseMessage = SourceException.Parse().toExploreUserMessage(ExploreErrorContext.SEARCH)
+        val parseMessage = SourceException.Parse().toUserMessage()
         assertFalse(parseMessage.contains("数据格式"))
     }
 
