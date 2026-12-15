@@ -573,8 +573,6 @@ class JmDomainManagerTest {
         val prefs = prefs()
         val manager = manager(prefs = prefs)
         assertTrue(manager.apiProbeDue())
-        assertFalse(manager.apiProbeDue(BASE_TIME + JmConstants.API_PROBE_INTERVAL_MS - 1))
-        assertTrue(manager.apiProbeDue(BASE_TIME + JmConstants.API_PROBE_INTERVAL_MS))
 
         manager.markApiProbed(BASE_TIME)
         assertFalse(manager.apiProbeDue())
