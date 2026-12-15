@@ -101,6 +101,8 @@ class AppContainer(context: Context) {
     }
 
     private val jmApiClient: OkHttpClient = baseOkHttpClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .cookieJar(jmCookieJar)
         .connectTimeout(JmConstants.API_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .readTimeout(JmConstants.API_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)

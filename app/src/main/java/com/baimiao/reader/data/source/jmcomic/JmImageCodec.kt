@@ -46,7 +46,9 @@ internal object JmImageCodec {
         return when {
             bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte() -> true
             bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
-                bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() -> true
+                bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte() &&
+                bytes[4] == 0x0D.toByte() && bytes[5] == 0x0A.toByte() &&
+                bytes[6] == 0x1A.toByte() && bytes[7] == 0x0A.toByte() -> true
             bytes.matchesAscii(0, "GIF87a") || bytes.matchesAscii(0, "GIF89a") -> true
             bytes.matchesAscii(0, "RIFF") && bytes.matchesAscii(8, "WEBP") -> true
             bytes.matchesAscii(4, "ftyp") -> true

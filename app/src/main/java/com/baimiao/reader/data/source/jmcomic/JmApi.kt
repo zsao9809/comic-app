@@ -185,22 +185,25 @@ internal class JmApi(
                 tried += host
                 attempts++
 
-                val ts = nowSeconds()
-                val (token, tokenParam) = JmCrypto.token(ts, secret)
-                val request = Request.Builder()
-                    .url(urlFor(host, path))
-                    .header("user-agent", JmConstants.USER_AGENT)
-                    .header("token", token)
-                    .header("tokenparam", tokenParam)
-                    .header("accept", "*/*")
-                    .build()
-
-                val outcomePair: Pair<JmTextResponse, Long>? = try {
+                val outcomePair: ApiOutcome? = try {
                     apiConcurrency.withPermit {
                         apiLimiter.acquire()
+                        val ts = nowSeconds()
+                        val (token, tokenParam) = JmCrypto.token(ts, secret)
+                        val request = Request.Builder()
+                            .url(urlFor(host, path))
+                            .header("user-agent", JmConstants.USER_AGENT)
+                            .header("token", token)
+                            .header("tokenparam", tokenParam)
+                            .header("accept", "*/*")
+                            .build()
                         val startedAt = clock()
                         val response = client.newCall(request).awaitText()
-                        response to (clock() - startedAt).coerceAtLeast(0L)
+                        ApiOutcome(
+                            response = response,
+                            elapsedMs = (clock() - startedAt).coerceAtLeast(0L),
+                            ts = ts,
+                        )
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -208,10 +211,16 @@ internal class JmApi(
                     lastError = asSourceError(error)
                     if (reportHealth) domains.markApiFailure(host)
                     null
+                } catch (error: IllegalArgumentException) {
+                    lastError = SourceException.Parse(error)
+                    if (reportHealth) domains.markApiFailure(host)
+                    null
                 }
                 if (outcomePair == null) continue
 
-                val (response, elapsedMs) = outcomePair
+                val response = outcomePair.response
+                val elapsedMs = outcomePair.elapsedMs
+                val ts = outcomePair.ts
                 when {
                     response.code in 200..299 -> {
                         val parsed = try {
@@ -257,13 +266,14 @@ internal class JmApi(
      */
     internal suspend fun probeApiHosts() {
         val hosts = domains.apiCandidates()
-        try {
-            coroutineScope {
-                val gate = Semaphore(JmConstants.API_PROBE_CONCURRENCY)
-                hosts.map { host ->
-                    async {
-                        gate.withPermit {
-                            if (domains.isCoolingApi(host)) return@withPermit
+        coroutineScope {
+            val gate = Semaphore(JmConstants.API_PROBE_CONCURRENCY)
+            hosts.map { host ->
+                async {
+                    gate.withPermit {
+                        if (domains.isCoolingApi(host)) return@withPermit
+                        val startedAt = clock()
+                        val ok = try {
                             val ts = nowSeconds()
                             val (token, tokenParam) = JmCrypto.token(ts, JmConstants.TOKEN_SECRET)
                             val request = Request.Builder()
@@ -273,29 +283,27 @@ internal class JmApi(
                                 .header("tokenparam", tokenParam)
                                 .header("accept", "*/*")
                                 .build()
-                            val startedAt = clock()
-                            val ok = try {
-                                val response = withTimeoutOrNull(JmConstants.API_PROBE_TIMEOUT_MS) {
-                                    client.newCall(request).awaitText()
-                                }
-                                response != null && response.code in 200..299 && response.body.isNotBlank()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Throwable) {
-                                false
+                            val response = withTimeoutOrNull(JmConstants.API_PROBE_TIMEOUT_MS) {
+                                client.newCall(request).awaitText()
                             }
-                            if (ok) {
-                                domains.markApiSuccess(host, (clock() - startedAt).coerceAtLeast(0L))
-                            } else {
-                                domains.markApiFailure(host)
-                            }
+                            response != null && response.code in 200..299 && response.body.isNotBlank()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        if (ok) {
+                            domains.markApiSuccess(host, (clock() - startedAt).coerceAtLeast(0L))
+                        } else {
+                            domains.markApiFailure(host)
                         }
                     }
-                }.awaitAll()
-            }
-        } finally {
-            domains.markApiProbed(clock())
+                }
+            }.awaitAll()
         }
+        // Only retire the probe window after every host has been attempted; a cancelled probe
+        // must stay due so the next call can retry it.
+        domains.markApiProbed(clock())
     }
 
     private fun parseObject(text: String): JsonObject =
@@ -303,6 +311,12 @@ internal class JmApi(
             ?: throw SourceException.Parse()
 
     internal data class RawText(val text: String, val ts: Long)
+
+    private data class ApiOutcome(
+        val response: JmTextResponse,
+        val elapsedMs: Long,
+        val ts: Long,
+    )
 
     private class Outcome<T>(val value: T)
 
