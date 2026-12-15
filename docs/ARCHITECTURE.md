@@ -78,7 +78,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 ### 各页面数据来源
 
 - **首页**：并发请求 `latest` 和 `popular`（各 20 条，`CatalogRepository.PAGE_SIZE=20`），分别展示前 6 / 9 条；继续阅读取最近 5 条历史中的第 1 条；书架 rail 取库中所有有 `latestChapter` 的条目（`HomeViewModel.kt:51-140`）。
-- **发现**：初始加载 `popular` + tags；搜索每页 20 条，滚动触底自动加载，按 `MangaKey` 去重；搜索历史存 20 条、界面显示最近 8 条（`ExploreViewModel.kt:188-260`、`SearchHistoryRepository`）。
+- **发现**：初始加载 `popular` + tags；搜索每页 20 条，滚动触底自动加载，按 `MangaKey` 去重；搜索历史存 20 条、界面显示最近 5 条（`ExploreViewModel.kt:188-260`、`SearchHistoryRepository`）。
 - **书架**：本地库 + 进度合并；筛选（全部/在读/未开始）和排序（最近阅读/最近加入/标题）在内存完成；检查更新逐本请求 `manga` 并更新元数据，失败只影响该本（`LibraryViewModel.kt:75-117`）。
 - **详情**：并发请求作品与章节第一页，章节每页 100 条，按 `ChapterOrdering` 在内存排序；“加载更多章节”按当前原始 offset 再取 100 条，客户端没有固定总上限（`DetailsViewModel.kt:124-238`）。
 - **历史页**：最多 60 条；删除某条历史只删 `history` 行，不清除 `chapter_progress`（`HistoryViewModel.kt` / `ReadingRepository.removeHistoryForManga`）。
@@ -158,7 +158,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 
 - 正式可发布物目前是 **固定非生产预览签名的技术预览**：`release` 构建 `isMinifyEnabled=false`、`isShrinkResources=false`；CI 发布的是 `app-debug.apk`，不是 AAB/生产签名包。详见 [RELEASE.md](RELEASE.md)。
 - 没有跨设备同步、推送通知、CBZ/EPUB 导入、WebDAV、账号、评论或广告；没有自定义源导入、来源/标签屏蔽或 deep link。
-- 阅读器与详情最多加载 50 页章节（MangaDex 每页 100 条原始记录；咚漫一次解析完整目录后在进程内切分）；搜索每页 20 条；首页热门/最新展示 9/12 条；历史页最多 60 条；搜索历史存 20 条、显示 8 条。
+- 阅读器与详情最多加载 50 页章节（MangaDex 每页 100 条原始记录；咚漫一次解析完整目录后在进程内切分）；搜索每页 20 条；首页热门/最新展示 9/12 条；历史页最多 60 条；搜索历史存 20 条、显示 5 条。
 - 单次 MangaDex 请求 `limit` 上限 100（`MAX_LIMIT/MAX_CHAPTER_LIMIT`）；超过 100 话只能靠分页，429 归一化为可重试错误。MangaDex 章节 feed 使用 `zh / zh-hk`，按话号去重时优先简体中文；详情和阅读器最多加载 50 页章节。
 - 平板/折叠屏只有 760dp 内容上限和网格列数变化，没有双栏/支架模式；没有动态色。
 - 测试只在 API 30 x86_64 emulator 上跑；`minSdk 26` 与 `targetSdk 35` 没有真机矩阵。见 [TESTING.md](TESTING.md)。

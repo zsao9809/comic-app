@@ -225,8 +225,12 @@ object AuthorSearch {
 详情页点击作者
   │
   ├─ navController.navigate("explore") {
-  │      popUpTo("home") { inclusive = false }   // 清掉 details（以及中间的 explore/library）
+  │      popUpTo("home") {
+  │          inclusive = false
+  │          saveState = false
+  │      }                                      // 清掉 details（以及中间的 explore/library）
   │      launchSingleTop = true
+  │      restoreState = false
   │  }
   │
   ├─ navController.getBackStackEntry("explore")
@@ -243,6 +247,8 @@ ExploreViewModel 创建（目的地作用域）
   → 返回键 → home（不会回到详情页）
   → 底部栏显示，"发现"Tab 高亮
 ```
+
+**顶级页面切换**：底部栏四个 Tab（首页/发现/书架/我的）以及首页搜索、各页“去发现”入口都走同一套顶级切换逻辑：回到 `home` 且 `saveState = false`、`restoreState = false`，并清除旧保存栈。因此任何 Tab 切换都不会恢复详情页、阅读器或此前压入的发现搜索页。
 
 **为什么不用路由可选参数**（`explore?author=...`）：
 

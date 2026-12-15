@@ -302,7 +302,7 @@ private fun HistoryRow(
                 text = item.manga.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = BaimiaoTheme.colors.ink,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(3.dp))
@@ -310,7 +310,7 @@ private fun HistoryRow(
                 text = item.chapter.displayTitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = BaimiaoTheme.colors.inkMuted,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
@@ -342,6 +342,8 @@ private fun HistoryRow(
                     text = "第 ${item.pageIndex + 1} 页 / 共 ${item.pageCount} 页 · ${relativeTime(item.updatedAt, now)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = BaimiaoTheme.colors.inkFaint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
             }

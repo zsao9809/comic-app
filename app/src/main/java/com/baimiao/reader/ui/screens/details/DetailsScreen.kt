@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -73,7 +74,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -87,10 +90,14 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.core.AuthorSearch
@@ -803,7 +810,7 @@ private fun DescriptionSection(
         }
         if (manga.tags.isNotEmpty()) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 manga.tags.take(8).forEach { tag ->
@@ -815,13 +822,11 @@ private fun DescriptionSection(
                             style = MaterialTheme.typography.labelSmall,
                             color = BaimiaoTheme.colors.inkMuted,
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(BaimiaoTheme.colors.paperRaised)
-                                .border(0.6.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(3.dp))
-                                .clickable(role = Role.Button) { onSearchTag(tag) }
-                                .semantics { contentDescription = "搜索标签 $label" }
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "搜索标签 $label",
+                                ) { onSearchTag(tag) }
+                                .padding(horizontal = 1.dp, vertical = 2.dp),
                         )
                     }
                 }
@@ -882,78 +887,134 @@ private fun ChapterPager(
     onLast: () -> Unit,
     onJump: () -> Unit,
 ) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = BaimiaoSpacing.page, vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        IconButton(
-            onClick = onFirst,
-            enabled = page > 0,
-            modifier = Modifier.size(48.dp),
+    val canGoBack = page > 0
+    val canGoForward = page < pageCount - 1
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        // Keep the five 48dp touch targets on one line; narrow screens give the spare width
+        // to the page indicator instead of wrapping the controls.
+        val horizontalPadding = if (maxWidth < 360.dp) 0.dp else BaimiaoSpacing.page
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.FirstPage,
-                contentDescription = "首页",
-                tint = if (page > 0) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
-                modifier = Modifier.size(19.dp),
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PagerIconButton(
+                    icon = Icons.Outlined.FirstPage,
+                    description = "首页",
+                    iconSize = 19.dp,
+                    enabled = canGoBack,
+                    onClick = onFirst,
+                )
+                PagerIconButton(
+                    icon = Icons.Outlined.ChevronLeft,
+                    description = "上一页",
+                    iconSize = 21.dp,
+                    enabled = canGoBack,
+                    onClick = onPrevious,
+                )
+            }
+            PagerIndicator(
+                text = "${page + 1} / $pageCount",
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 2.dp)
+                    .testTag("chapter_pager_indicator"),
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PagerIconButton(
+                    icon = Icons.Outlined.ChevronRight,
+                    description = "下一页",
+                    iconSize = 21.dp,
+                    enabled = canGoForward,
+                    onClick = onNext,
+                )
+                PagerIconButton(
+                    icon = Icons.Outlined.LastPage,
+                    description = "尾页",
+                    iconSize = 19.dp,
+                    enabled = canGoForward,
+                    onClick = onLast,
+                )
+                PagerIconButton(
+                    icon = Icons.Outlined.Numbers,
+                    description = "跳转页",
+                    iconSize = 19.dp,
+                    enabled = true,
+                    onClick = onJump,
+                )
+            }
         }
-        IconButton(
-            onClick = onPrevious,
-            enabled = page > 0,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.ChevronLeft,
-                contentDescription = "上一页",
-                tint = if (page > 0) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
-                modifier = Modifier.size(21.dp),
-            )
+    }
+}
+
+@Composable
+private fun PagerIconButton(
+    icon: ImageVector,
+    description: String,
+    iconSize: Dp,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = if (enabled) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+private fun PagerIndicator(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    val baseStyle = MaterialTheme.typography.labelMedium
+    val color = BaimiaoTheme.colors.inkMuted
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val maxWidthPx = constraints.maxWidth
+        val fontScale = LocalDensity.current.fontScale
+        val textMeasurer = rememberTextMeasurer()
+        val fittedStyle = remember(text, baseStyle, maxWidthPx, fontScale) {
+            val baseFontSize = baseStyle.fontSize.value
+            val baseLineHeight = baseStyle.lineHeight.value
+            var fontSize = baseFontSize
+            var style = baseStyle
+            if (maxWidthPx > 0) {
+                while (true) {
+                    style = baseStyle.copy(
+                        fontSize = fontSize.sp,
+                        lineHeight = (baseLineHeight * fontSize / baseFontSize).sp,
+                    )
+                    val measuredWidth = textMeasurer.measure(
+                        text = AnnotatedString(text),
+                        style = style,
+                        maxLines = 1,
+                        softWrap = false,
+                    ).size.width
+                    if (measuredWidth <= maxWidthPx || fontSize <= 8f) break
+                    fontSize -= 0.5f
+                }
+            }
+            style
         }
         Text(
-            text = "${page + 1} / $pageCount",
-            style = MaterialTheme.typography.labelMedium,
-            color = BaimiaoTheme.colors.inkMuted,
-            modifier = Modifier.padding(horizontal = 8.dp),
+            text = text,
+            style = fittedStyle,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
-        IconButton(
-            onClick = onNext,
-            enabled = page < pageCount - 1,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.ChevronRight,
-                contentDescription = "下一页",
-                tint = if (page < pageCount - 1) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
-                modifier = Modifier.size(21.dp),
-            )
-        }
-        IconButton(
-            onClick = onLast,
-            enabled = page < pageCount - 1,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.LastPage,
-                contentDescription = "尾页",
-                tint = if (page < pageCount - 1) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-        IconButton(
-            onClick = onJump,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Numbers,
-                contentDescription = "跳转页",
-                tint = BaimiaoTheme.colors.inkMuted,
-                modifier = Modifier.size(19.dp),
-            )
-        }
     }
 }
 
@@ -967,6 +1028,7 @@ private fun ChapterRow(
     supportsDownload: Boolean = true,
 ) {
     val completed = readState?.completed == true
+    val meta = chapterMeta(chapter, readState)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1013,14 +1075,16 @@ private fun ChapterRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = chapterMeta(chapter, readState),
-                style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.inkFaint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (meta.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BaimiaoTheme.colors.inkFaint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (supportsDownload) {
             Spacer(Modifier.width(8.dp))

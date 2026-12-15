@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -72,11 +71,9 @@ fun MainNavigation(
     val route = backStackEntry?.destination?.route
     val showBottomBar = route in Destinations.topLevel
     val isOnline = LocalIsOnline.current
-    // Library keeps its more specific local offline banner; the other top-level pages share this
-    // global one so Home/Explore don't duplicate it.
-    val showGlobalOfflineBanner = !isOnline &&
-        route in Destinations.topLevel &&
-        route != Destinations.LIBRARY
+    // Every top-level page shares the same global banner/inset so their brand headers stay
+    // aligned offline as well as online.
+    val showGlobalOfflineBanner = !isOnline && route in Destinations.topLevel
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -203,7 +200,6 @@ fun MainNavigation(
                             onSettings = { navController.navigate(Destinations.SETTINGS) },
                             onSource = { navController.navigate(Destinations.SOURCE_INFO) },
                             onAbout = { navController.navigate(Destinations.ABOUT) },
-                            onPrivacy = { navController.navigate(Destinations.PRIVACY) },
                         )
                     }
                 }
@@ -325,13 +321,49 @@ fun MainNavigation(
     }
 }
 
+private val savedStateRoutes = listOf(
+    Destinations.HOME,
+    Destinations.EXPLORE,
+    Destinations.LIBRARY,
+    Destinations.PROFILE,
+    Destinations.DETAILS,
+    Destinations.READER,
+    Destinations.DOWNLOADS,
+    Destinations.HISTORY,
+    Destinations.SETTINGS,
+    Destinations.READER_SETTINGS,
+    Destinations.SOURCE_INFO,
+    Destinations.ABOUT,
+    Destinations.PRIVACY,
+)
+
+private fun NavHostController.clearStaleSavedState() {
+    // Old tab switches popped with saveState = true and could restore Details/Explore stacks.
+    // Drop all such saved stacks so top-level navigation always starts clean.
+    savedStateRoutes.forEach { route -> clearBackStack(route) }
+}
+
 private fun NavHostController.switchTopLevel(route: String) {
+    clearStaleSavedState()
+    if (currentDestination?.route == route) return
+    if (route == Destinations.HOME) {
+        navigate(Destinations.HOME) {
+            popUpTo(Destinations.HOME) {
+                inclusive = true
+                saveState = false
+            }
+            launchSingleTop = true
+            restoreState = false
+        }
+        return
+    }
     navigate(route) {
-        popUpTo(graph.findStartDestination().id) {
-            saveState = true
+        popUpTo(Destinations.HOME) {
+            inclusive = false
+            saveState = false
         }
         launchSingleTop = true
-        restoreState = true
+        restoreState = false
     }
 }
 
@@ -344,9 +376,9 @@ private fun NavHostController.openExplore(focusSearch: Boolean) {
 }
 
 private fun NavHostController.openExploreSearch(query: String, sourceId: String) {
-    // Push Explore above the details page instead of clearing back to Home, so Back returns to
-    // the work the search was started from and preserves the originating tab's state.
-    navigate(Destinations.EXPLORE)
+    // Author/tag searches open a fresh Explore stack [Home, Explore]: no Details underneath, so
+    // Back returns to Home and later tab switches cannot restore an old pushed Explore page.
+    switchTopLevel(Destinations.EXPLORE)
     getBackStackEntry(Destinations.EXPLORE).savedStateHandle.apply {
         this[Destinations.ARG_SEARCH_QUERY] = query
         if (sourceId.isNotBlank()) {

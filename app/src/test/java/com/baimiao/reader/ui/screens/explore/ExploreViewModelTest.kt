@@ -441,6 +441,68 @@ class ExploreViewModelTest {
     }
 
     @Test
+    fun `source switch preserves recent search history`() = runBlocking {
+        val other = OtherFakeComicSource("other")
+        val catalog = CatalogRepository(SourceRegistry(listOf(graph.source, other)))
+        val viewModel = createViewModelWithCatalog(catalog)
+        withTimeout(5_000) {
+            viewModel.state.first { it.sourceId == graph.source.id && !it.isInitialLoading }
+        }
+        viewModel.submitQuery("山月")
+        withTimeout(5_000) {
+            viewModel.state.first { it.hasSearched && !it.isSearching && it.results.isNotEmpty() }
+        }
+        withTimeout(5_000) {
+            viewModel.state.first { it.searchHistory.contains("山月") }
+        }
+
+        graph.settingsRepository.setActiveSource(other.id)
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { it.sourceId == other.id && !it.isInitialLoading }
+        }
+        assertEquals(listOf("山月"), state.searchHistory)
+    }
+
+    @Test
+    fun `recreated view model restores persisted search history`() = runBlocking {
+        graph.searchHistoryRepository.record("山月")
+
+        val viewModel = createViewModel()
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { !it.isInitialLoading && it.searchHistory.contains("山月") }
+        }
+        assertEquals(listOf("山月"), state.searchHistory)
+    }
+
+    @Test
+    fun `attempted search is recorded even when the request fails`() = runBlocking {
+        val viewModel = createViewModel()
+        withTimeout(5_000) { viewModel.state.first { !it.isInitialLoading } }
+        graph.source.failure = SourceException.Network()
+
+        viewModel.submitQuery("山月")
+
+        withTimeout(5_000) {
+            viewModel.state.first { it.hasSearched && !it.isSearching && it.error != null }
+        }
+        val history = withTimeout(5_000) {
+            graph.searchHistoryRepository.observeRecent().first { "山月" in it }
+        }
+        assertEquals(listOf("山月"), history)
+    }
+
+    @Test
+    fun `search history is shown in discover mode only with a blank query and entries`() {
+        assertTrue(shouldShowSearchHistory(hasSearched = false, query = "", searchHistory = listOf("山月")))
+        assertTrue(shouldShowSearchHistory(hasSearched = false, query = "  ", searchHistory = listOf("山月")))
+        assertFalse(shouldShowSearchHistory(hasSearched = false, query = "山", searchHistory = listOf("山月")))
+        assertFalse(shouldShowSearchHistory(hasSearched = true, query = "", searchHistory = listOf("山月")))
+        assertFalse(shouldShowSearchHistory(hasSearched = false, query = "", searchHistory = emptyList()))
+    }
+
+    @Test
     fun `filter draft saver round trips all filter fields`() {
         val original = SearchFilters(
             query = "山月",

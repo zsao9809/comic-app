@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +65,11 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val isOnline = LocalIsOnline.current
+    val showLoadingSkeleton = homeLoadingSkeletonVisible(
+        isInitialLoading = state.isLoading,
+        hasSections = state.sections.isNotEmpty(),
+        hasFeatured = state.featured != null,
+    )
     val presentation = homeErrorPresentation(
         isLoading = state.isLoading,
         isOnline = isOnline,
@@ -71,150 +78,165 @@ fun HomeScreen(
         hasLocalContent = state.continueReading != null || state.updates.isNotEmpty(),
     )
 
-    PullToRefreshBox(
-        isRefreshing = state.isRefreshing,
-        onRefresh = viewModel::refresh,
+    Box(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .testTag("home_screen"),
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 40.dp),
-        ) {
-            item(key = "header") {
-                HomeHeader(
-                    canShuffle = state.canShuffleRecommendations,
-                    onShuffle = viewModel::shuffleRecommendations,
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .padding(
-                            start = BaimiaoSpacing.page,
-                            end = BaimiaoSpacing.page,
-                            top = 10.dp,
-                            bottom = 18.dp,
-                        ),
-                    onSearch = onOpenExplore,
-                )
-            }
-
-            if (presentation.showInlineError) {
-                val inlineError = state.error
-                if (inlineError != null) {
-                    item(key = "inline-error") {
-                        InlineErrorBanner(
-                            error = inlineError,
-                            onRetry = viewModel::refresh,
-                            modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
+        Column(modifier = Modifier.fillMaxSize()) {
+            HomeTopBar(
+                canShuffle = state.canShuffleRecommendations,
+                onShuffle = viewModel::shuffleRecommendations,
+                onSearch = onOpenExplore,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = BaimiaoSpacing.page)
+                    .padding(top = 10.dp),
+            )
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 40.dp),
+                ) {
+                    item(key = "editorial-heading") {
+                        Text(
+                            text = "今天，读点什么",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = BaimiaoTheme.colors.ink,
+                            modifier = Modifier
+                                .padding(horizontal = BaimiaoSpacing.page)
+                                .padding(top = 18.dp, bottom = 18.dp)
+                                .semantics { heading() },
                         )
                     }
-                }
-            }
 
-            item(key = "hero") {
-                val history = state.continueReading
-                val featured = state.featured
-                when {
-                    history != null -> {
-                        ContinueReadingCard(
-                            history = history,
-                            onClick = {
-                                onContinueReading(
-                                    history.manga.sourceId,
-                                    history.manga.id,
-                                    history.chapter.id,
+                    if (presentation.showInlineError) {
+                        val inlineError = state.error
+                        if (inlineError != null) {
+                            item(key = "inline-error") {
+                                InlineErrorBanner(
+                                    error = inlineError,
+                                    onRetry = viewModel::refresh,
+                                    modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
                                 )
-                            },
-                            modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
-                        )
+                            }
+                        }
                     }
-                    featured != null -> {
-                        TodayPickCard(
-                            manga = featured,
-                            onClick = { onOpenManga(featured.sourceId, featured.id) },
-                            modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
-                        )
-                    }
-                    state.isLoading -> {
-                        HeroSkeleton(modifier = Modifier.padding(horizontal = BaimiaoSpacing.page))
-                    }
-                }
-            }
 
-            if (state.isLoading && state.sections.isEmpty() && state.featured == null) {
-                item(key = "loading-sections") { HomeLoadingSkeleton() }
-            }
+                    item(key = "hero") {
+                        val history = state.continueReading
+                        val featured = state.featured
+                        when {
+                            history != null -> {
+                                ContinueReadingCard(
+                                    history = history,
+                                    onClick = {
+                                        onContinueReading(
+                                            history.manga.sourceId,
+                                            history.manga.id,
+                                            history.chapter.id,
+                                        )
+                                    },
+                                    modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
+                                )
+                            }
+                            featured != null -> {
+                                TodayPickCard(
+                                    manga = featured,
+                                    onClick = { onOpenManga(featured.sourceId, featured.id) },
+                                    modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
+                                )
+                            }
+                            state.isLoading -> {
+                                HeroSkeleton(
+                                    modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
+                                )
+                            }
+                        }
+                    }
 
-            if (state.updates.isNotEmpty()) {
-                item(key = "updates-header") {
-                    HomeSectionHeader(
-                        title = "书架更新",
-                        subtitle = "收藏中最近有动态的作品",
-                        actionLabel = "全部",
-                        onAction = onOpenLibrary,
-                        modifier = Modifier.padding(
-                            start = BaimiaoSpacing.page,
-                            end = BaimiaoSpacing.page,
-                            top = 30.dp,
-                            bottom = 12.dp,
-                        ),
-                    )
-                }
-                item(key = "updates-rail") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = BaimiaoSpacing.page),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.updates, key = { it.manga.key.value }) { item ->
-                            UpdateRailItem(
-                                item = item,
-                                onClick = { onOpenManga(item.manga.sourceId, item.manga.id) },
+                    if (state.updates.isNotEmpty()) {
+                        item(key = "updates-header") {
+                            HomeSectionHeader(
+                                title = "书架更新",
+                                actionLabel = "全部",
+                                onAction = onOpenLibrary,
+                                modifier = Modifier.padding(
+                                    start = BaimiaoSpacing.page,
+                                    end = BaimiaoSpacing.page,
+                                    top = 30.dp,
+                                    bottom = 12.dp,
+                                ),
+                            )
+                        }
+                        item(key = "updates-rail") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = BaimiaoSpacing.page),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(state.updates, key = { it.manga.key.value }) { item ->
+                                    UpdateRailItem(
+                                        item = item,
+                                        onClick = { onOpenManga(item.manga.sourceId, item.manga.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (showLoadingSkeleton) {
+                        item(key = "loading-sections") { HomeLoadingSkeleton() }
+                    }
+
+                    state.sections.forEachIndexed { index, section ->
+                        item(key = "section-header-${section.id}") {
+                            HomeSectionHeader(
+                                title = section.title,
+                                modifier = Modifier.padding(
+                                    start = BaimiaoSpacing.page,
+                                    end = BaimiaoSpacing.page,
+                                    top = 32.dp,
+                                    bottom = 12.dp,
+                                ),
+                            )
+                        }
+                        item(key = "section-content-${section.id}") {
+                            if (index % 2 == 0) {
+                                SectionGrid(section = section, onOpenManga = onOpenManga)
+                            } else {
+                                SectionRail(section = section, onOpenManga = onOpenManga)
+                            }
+                        }
+                    }
+
+                    if (presentation.showFullPageError) {
+                        val fatalError = state.error
+                        if (fatalError != null) {
+                            item(key = "error-state") {
+                                ErrorState(
+                                    message = fatalError.resolveUserMessage(),
+                                    onRetry = viewModel::refresh,
+                                    modifier = Modifier.padding(top = 36.dp),
+                                )
+                            }
+                        }
+                    } else if (presentation.showEmptyCatalog) {
+                        item(key = "empty-catalog") {
+                            com.baimiao.reader.ui.components.EmptyState(
+                                title = "今天还没有更新",
+                                body = "内容源暂时没有新的中文作品。稍后再来，或去发现页换一组筛选条件。",
+                                actionLabel = "去发现",
+                                onAction = onOpenExplore,
                             )
                         }
                     }
-                }
-            }
-
-            state.sections.forEachIndexed { index, section ->
-                item(key = "section-header-${section.id}") {
-                    HomeSectionHeader(
-                        title = section.title,
-                        modifier = Modifier.padding(
-                            start = BaimiaoSpacing.page,
-                            end = BaimiaoSpacing.page,
-                            top = 32.dp,
-                            bottom = 12.dp,
-                        ),
-                    )
-                }
-                item(key = "section-content-${section.id}") {
-                    if (index % 2 == 0) {
-                        SectionGrid(section = section, onOpenManga = onOpenManga)
-                    } else {
-                        SectionRail(section = section, onOpenManga = onOpenManga)
-                    }
-                }
-            }
-
-            if (presentation.showFullPageError) {
-                val fatalError = state.error
-                if (fatalError != null) {
-                    item(key = "error-state") {
-                        ErrorState(
-                            message = fatalError.resolveUserMessage(),
-                            onRetry = viewModel::refresh,
-                            modifier = Modifier.padding(top = 36.dp),
-                        )
-                    }
-                }
-            } else if (presentation.showEmptyCatalog) {
-                item(key = "empty-catalog") {
-                    com.baimiao.reader.ui.components.EmptyState(
-                        title = "今天还没有更新",
-                        body = "内容源暂时没有新的中文作品。稍后再来，或去发现页换一组筛选条件。",
-                        actionLabel = "去发现",
-                        onAction = onOpenExplore,
-                    )
                 }
             }
         }
@@ -225,30 +247,21 @@ fun HomeScreen(
 private fun HomeSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = BaimiaoTheme.colors.ink,
-                modifier = Modifier.semantics { heading() },
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BaimiaoTheme.colors.inkMuted,
-                )
-            }
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = BaimiaoTheme.colors.ink,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+        )
         if (actionLabel != null && onAction != null) {
             Box(
                 modifier = Modifier
@@ -269,56 +282,46 @@ private fun HomeSectionHeader(
 }
 
 @Composable
-private fun HomeHeader(
+private fun HomeTopBar(
     canShuffle: Boolean,
     onShuffle: () -> Unit,
-    modifier: Modifier = Modifier,
     onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        BrandHeader(
-            trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (canShuffle) {
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .heightIn(min = 48.dp)
-                                .testTag("home_shuffle")
-                                .clickable(role = Role.Button, onClick = onShuffle)
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "换一批",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = BaimiaoTheme.colors.indigo,
-                            )
-                        }
-                    }
+    BrandHeader(
+        modifier = modifier,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (canShuffle) {
                     IconButton(
-                        onClick = onSearch,
+                        onClick = onShuffle,
                         modifier = Modifier
                             .size(48.dp)
-                            .testTag("home_search"),
+                            .testTag("home_shuffle")
+                            .semantics { contentDescription = "换一批" },
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = "搜索漫画",
+                            imageVector = Icons.Outlined.Shuffle,
+                            contentDescription = null,
                             tint = BaimiaoTheme.colors.ink,
                         )
                     }
                 }
-            },
-        )
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = "今天，读点什么",
-            style = MaterialTheme.typography.headlineMedium,
-            color = BaimiaoTheme.colors.ink,
-            modifier = Modifier.semantics { heading() },
-        )
-    }
+                IconButton(
+                    onClick = onSearch,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("home_search"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = "搜索漫画",
+                        tint = BaimiaoTheme.colors.ink,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -526,6 +529,12 @@ private fun InlineErrorBanner(
         }
     }
 }
+
+internal fun homeLoadingSkeletonVisible(
+    isInitialLoading: Boolean,
+    hasSections: Boolean,
+    hasFeatured: Boolean,
+): Boolean = isInitialLoading && !hasSections && !hasFeatured
 
 internal data class HomeErrorPresentation(
     val showOfflineBanner: Boolean,

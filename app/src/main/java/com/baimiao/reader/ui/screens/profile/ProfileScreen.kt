@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,11 +36,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.core.model.ReadingStats
-import com.baimiao.reader.ui.components.BaimiaoPageFrame
 import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.theme.BaimiaoSerif
@@ -56,7 +55,6 @@ fun ProfileScreen(
     onSettings: () -> Unit,
     onSource: () -> Unit,
     onAbout: () -> Unit,
-    onPrivacy: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val downloadSummary = state.downloadSummaryText()
@@ -65,25 +63,24 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(BaimiaoTheme.colors.paper)
+            .statusBarsPadding()
             .testTag("profile_screen"),
     ) {
-        BaimiaoPageFrame {
-            Column(
+        Column(modifier = Modifier.fillMaxSize()) {
+            BrandHeader(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .verticalScroll(rememberScrollState())
+                    .fillMaxWidth()
                     .padding(horizontal = BaimiaoSpacing.page)
                     .padding(top = 10.dp),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = BaimiaoSpacing.page)
+                    .padding(top = 18.dp),
             ) {
-                BrandHeader()
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    text = "我的",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = BaimiaoTheme.colors.ink,
-                )
-                Spacer(Modifier.height(22.dp))
                 StatsStrip(stats = state.stats)
                 Spacer(Modifier.height(26.dp))
 
@@ -108,7 +105,6 @@ fun ProfileScreen(
                 ProfileRow(
                     icon = Icons.Outlined.Settings,
                     label = "设置",
-                    value = "外观 · 阅读 · 下载 · 存储",
                     tag = "profile_settings",
                     onClick = onSettings,
                 )
@@ -126,25 +122,19 @@ fun ProfileScreen(
                 ProfileRow(
                     icon = Icons.Outlined.Info,
                     label = "关于白描",
-                    value = "版本 ${BuildConfig.VERSION_NAME.removeSuffix("-debug")} · 隐私与许可",
+                    value = profileVersionLabel(BuildConfig.VERSION_NAME),
                     tag = "profile_about",
                     onClick = onAbout,
                 )
-                if (onPrivacy != null) {
-                    Hairline(modifier = Modifier.padding(start = 32.dp))
-                    ProfileRow(
-                        icon = Icons.Outlined.Lock,
-                        label = "隐私与许可",
-                        tag = "profile_privacy",
-                        onClick = onPrivacy,
-                    )
-                }
 
                 Spacer(Modifier.height(32.dp))
             }
         }
     }
 }
+
+internal fun profileVersionLabel(versionName: String): String =
+    versionName.removeSuffix("-debug")
 
 @Composable
 private fun StatsStrip(stats: ReadingStats) {
@@ -261,20 +251,25 @@ private fun ProfileRow(
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = BaimiaoTheme.colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (!value.isNullOrBlank()) {
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = BaimiaoTheme.colors.ink,
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = BaimiaoTheme.colors.inkMuted,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            if (!value.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BaimiaoTheme.colors.inkMuted,
-                )
-            }
         }
         Spacer(Modifier.width(8.dp))
         Icon(

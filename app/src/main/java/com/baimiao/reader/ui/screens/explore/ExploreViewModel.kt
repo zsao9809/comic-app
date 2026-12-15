@@ -18,6 +18,7 @@ import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.settings.AdultContentGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,11 +28,13 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal fun normalizeTagQuery(rawTag: String): String =
     rawTag.trim().trimStart('#').trim()
 
 private const val KEY_FOCUS_SEARCH_REQUEST = "explore_focus_search_request"
+private const val SEARCH_HISTORY_LIMIT = 5
 
 internal fun defaultSortFor(query: String, supportedSorts: Set<MangaSort>): MangaSort {
     val preferred = if (query.isBlank()) {
@@ -113,6 +116,7 @@ class ExploreViewModel(
     private var refreshGeneration = 0L
     private var lastSourceId: String? = null
     private var pendingSearch: PendingSearch? = null
+    private var pendingSearchJob: Job? = null
 
     init {
         val authorQuery = savedStateHandle
@@ -137,7 +141,7 @@ class ExploreViewModel(
             requestFocusSearch()
         }
 
-        searchHistoryRepository.observeRecent(8)
+        searchHistoryRepository.observeRecent(SEARCH_HISTORY_LIMIT)
             .onEach { history -> _state.update { it.copy(searchHistory = history) } }
             .launchIn(viewModelScope)
 
@@ -157,7 +161,7 @@ class ExploreViewModel(
                         settingsRepository.setActiveSource(pendingSourceId)
                         return@onEach
                     }
-                    pendingSearch = null
+                    cancelPendingHandoff()
                 }
                 if (settings.activeSourceId != lastSourceId) {
                     lastSourceId = settings.activeSourceId
@@ -168,27 +172,30 @@ class ExploreViewModel(
                     initialGeneration++
                     popularGeneration++
                     refreshGeneration++
-                    val focusRequest = _state.value.focusSearchRequest
                     val capabilities = capabilitiesFor(settings.activeSourceId)
-                    _state.value = ExploreUiState(
-                        sourceId = settings.activeSourceId,
-                        filters = SearchFilters(
-                            sort = defaultSortFor("", capabilities.supportedSorts),
-                        ),
-                        supportsSortFilter = capabilities.supportedSorts.isNotEmpty(),
-                        supportedSorts = capabilities.supportedSorts,
-                        supportsStatusFilter = capabilities.supportsStatus,
-                        supportsStatusWithQuery = capabilities.supportsStatusWithQuery,
-                        supportsTagFilter = capabilities.supportsTag,
-                        supportsTagWithQuery = capabilities.supportsTagWithQuery,
-                        supportsMultiTagFilter = capabilities.supportsMultiTag,
-                        focusSearchRequest = focusRequest,
-                    )
+                    _state.update { current ->
+                        ExploreUiState(
+                            sourceId = settings.activeSourceId,
+                            filters = SearchFilters(
+                                sort = defaultSortFor("", capabilities.supportedSorts),
+                            ),
+                            searchHistory = current.searchHistory,
+                            supportsSortFilter = capabilities.supportedSorts.isNotEmpty(),
+                            supportedSorts = capabilities.supportedSorts,
+                            supportsStatusFilter = capabilities.supportsStatus,
+                            supportsStatusWithQuery = capabilities.supportsStatusWithQuery,
+                            supportsTagFilter = capabilities.supportsTag,
+                            supportsTagWithQuery = capabilities.supportsTagWithQuery,
+                            supportsMultiTagFilter = capabilities.supportsMultiTag,
+                            focusSearchRequest = current.focusSearchRequest,
+                        )
+                    }
                     loadInitial(settings.activeSourceId)
                     val pending = pendingSearch
                     if (pending != null) {
                         pendingSearch = null
-                        viewModelScope.launch {
+                        pendingSearchJob?.cancel()
+                        pendingSearchJob = viewModelScope.launch {
                             // Let discovery settle first so its state updates cannot clobber the
                             // handed-off search results, and consume the hand-off only once.
                             initialJob?.join()
@@ -201,6 +208,7 @@ class ExploreViewModel(
     }
 
     fun onQueryChange(query: String) {
+        cancelPendingHandoff()
         _state.update { it.copy(query = query) }
         if (query.isBlank() && _state.value.hasSearched) {
             resetToDiscover()
@@ -208,13 +216,14 @@ class ExploreViewModel(
     }
 
     fun submitQuery(query: String = _state.value.query) {
-        pendingSearch = null
+        cancelPendingHandoff()
         val clean = query.trim()
         if (clean.isBlank()) {
             _state.update { it.copy(query = "") }
             resetToDiscover()
             return
         }
+        recordSearch(clean)
         val current = _state.value
         val previousDefault = defaultSortFor(current.activeQuery, current.supportedSorts)
         val nextDefault = defaultSortFor(clean, current.supportedSorts)
@@ -241,7 +250,7 @@ class ExploreViewModel(
     }
 
     fun clearQuery() {
-        pendingSearch = null
+        cancelPendingHandoff()
         _state.update { it.copy(query = "") }
         resetToDiscover()
     }
@@ -254,6 +263,7 @@ class ExploreViewModel(
     fun searchExact(query: String, sourceId: String? = null) {
         val clean = query.trim()
         if (clean.isBlank()) return
+        cancelPendingHandoff()
         val targetSourceId = sourceId
             ?.trim()
             ?.takeIf { it.isNotEmpty() && isKnownSource(it) }
@@ -294,7 +304,7 @@ class ExploreViewModel(
     }
 
     fun applyFilters(filters: SearchFilters) {
-        pendingSearch = null
+        cancelPendingHandoff()
         val current = _state.value
         val cleanQuery = current.query.trim()
         val supportedSorts = current.supportedSorts
@@ -334,6 +344,9 @@ class ExploreViewModel(
             )
         }
         if (hasConstraints) {
+            if (cleanQuery.isNotBlank() && cleanQuery != current.activeQuery) {
+                recordSearch(cleanQuery)
+            }
             search(reset = true)
         } else {
             resetToDiscover()
@@ -352,7 +365,7 @@ class ExploreViewModel(
     }
 
     fun clearFilters() {
-        pendingSearch = null
+        cancelPendingHandoff()
         val current = _state.value
         val defaultSort = defaultSortFor(current.activeQuery, current.supportedSorts)
         _state.update {
@@ -371,7 +384,7 @@ class ExploreViewModel(
      * screen focus its search field.
      */
     fun requestFocusSearch() {
-        pendingSearch = null
+        cancelPendingHandoff()
         searchJob?.cancel()
         searchGeneration++
         popularJob?.cancel()
@@ -404,21 +417,25 @@ class ExploreViewModel(
     }
 
     fun retry() {
+        cancelPendingHandoff()
         val current = _state.value
         if (current.hasSearched) search(reset = true) else loadInitial(current.sourceId)
     }
 
     fun retryRanking() {
+        cancelPendingHandoff()
         loadInitial(_state.value.sourceId)
     }
 
     fun retrySearch() {
+        cancelPendingHandoff()
         val current = _state.value
         if (current.hasSearched) search(reset = true) else loadInitial(current.sourceId)
     }
 
     /** Pull-to-refresh: reloads the ranking or repeats the current search. */
     fun refresh() {
+        cancelPendingHandoff()
         val current = _state.value
         val token = ++refreshGeneration
         catalogRepository.availableSources
@@ -492,11 +509,21 @@ class ExploreViewModel(
     }
 
     fun removeHistory(query: String) {
-        viewModelScope.launch { searchHistoryRepository.remove(query) }
+        viewModelScope.launch {
+            withContext(NonCancellable) { searchHistoryRepository.remove(query) }
+        }
     }
 
     fun clearHistory() {
-        viewModelScope.launch { searchHistoryRepository.clear() }
+        viewModelScope.launch {
+            withContext(NonCancellable) { searchHistoryRepository.clear() }
+        }
+    }
+
+    private fun cancelPendingHandoff() {
+        pendingSearchJob?.cancel()
+        pendingSearchJob = null
+        pendingSearch = null
     }
 
     private fun isKnownSource(sourceId: String): Boolean =
@@ -517,6 +544,7 @@ class ExploreViewModel(
     }
 
     private fun performExactSearch(query: String) {
+        recordSearch(query)
         val defaultSort = defaultSortFor(query, _state.value.supportedSorts)
         // Update synchronously: search(reset = true) reads the latest state value.
         _state.update {
@@ -527,6 +555,16 @@ class ExploreViewModel(
             )
         }
         search(reset = true)
+    }
+
+    private fun recordSearch(query: String) {
+        val normalized = query.trim()
+        if (normalized.isBlank()) return
+        viewModelScope.launch {
+            // Losing the ViewModel right after submit (tab switch/search handoff) must not drop
+            // the history write halfway through Room's upsert.
+            withContext(NonCancellable) { searchHistoryRepository.record(normalized) }
+        }
     }
 
     private fun resetToDiscover() {
@@ -664,9 +702,6 @@ class ExploreViewModel(
                         isRefreshing = false,
                         error = null,
                     )
-                }
-                if (reset && current.activeQuery.isNotBlank()) {
-                    searchHistoryRepository.record(current.activeQuery)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

@@ -65,13 +65,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.core.model.LibraryItem
-import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.components.BaimiaoSnackbarHost
 import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.MangaCover
-import com.baimiao.reader.ui.components.OfflineBanner
 import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -84,7 +82,6 @@ fun LibraryScreen(
     onDiscover: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val isOnline = LocalIsOnline.current
     val snackbarHostState = remember { SnackbarHostState() }
     var sortMenuOpen by rememberSaveable { mutableStateOf(false) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
@@ -128,222 +125,234 @@ fun LibraryScreen(
             .statusBarsPadding()
             .testTag("library_screen"),
     ) {
-    PullToRefreshBox(
-        isRefreshing = state.isRefreshing && !selectionMode,
-        onRefresh = { if (!selectionMode) viewModel.checkForUpdates() },
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = when {
-                maxWidth >= 840.dp -> 6
-                maxWidth >= 600.dp -> 4
-                else -> 3
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (selectionMode) {
+                LibrarySelectionHeader(
+                    selectedCount = selectedKeys.size,
+                    onCancel = {
+                        selectionMode = false
+                        selectedKeys = emptyList()
+                        pendingRemovalKeys = emptyList()
+                    },
+                    onRemove = {
+                        if (selectedKeys.isNotEmpty()) {
+                            pendingRemovalKeys = selectedKeys
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = BaimiaoSpacing.page)
+                        .padding(top = 10.dp),
+                )
+            } else {
+                LibraryHeader(
+                    isRefreshing = state.isRefreshing,
+                    refreshCompleted = state.refreshCompleted,
+                    refreshTotal = state.refreshTotal,
+                    onRefresh = viewModel::checkForUpdates,
+                    onCancel = viewModel::cancelCheckForUpdates,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = BaimiaoSpacing.page)
+                        .padding(top = 10.dp),
+                )
             }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = BaimiaoSpacing.page,
-                    end = BaimiaoSpacing.page,
-                    top = 10.dp,
-                    bottom = 32.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
-                    if (selectionMode) {
-                        LibrarySelectionHeader(
-                            selectedCount = selectedKeys.size,
-                            onCancel = {
-                                selectionMode = false
-                                selectedKeys = emptyList()
-                                pendingRemovalKeys = emptyList()
-                            },
-                            onRemove = {
-                                if (selectedKeys.isNotEmpty()) {
-                                    pendingRemovalKeys = selectedKeys
-                                }
-                            },
-                        )
-                    } else {
-                        LibraryHeader(
-                            isRefreshing = state.isRefreshing,
-                            refreshCompleted = state.refreshCompleted,
-                            refreshTotal = state.refreshTotal,
-                            onRefresh = viewModel::checkForUpdates,
-                            onCancel = viewModel::cancelCheckForUpdates,
-                        )
-                    }
+                val columns = when {
+                    maxWidth >= 840.dp -> 6
+                    maxWidth >= 600.dp -> 4
+                    else -> 3
                 }
-
-                item(span = { GridItemSpan(maxLineSpan) }, key = "filters") {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FlowRow(
-                                modifier = Modifier.weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(0.dp),
-                            ) {
-                                LibraryFilter.entries.forEach { filter ->
-                                    LibraryFilterTab(
-                                        label = filter.label,
-                                        selected = state.filter == filter,
-                                        onClick = { viewModel.setFilter(filter) },
-                                    )
-                                }
-                            }
-                            Box {
-                                IconButton(
-                                    onClick = { sortMenuOpen = true },
-                                    modifier = Modifier.size(48.dp),
+                val gridContent: @Composable () -> Unit = {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = BaimiaoSpacing.page,
+                            end = BaimiaoSpacing.page,
+                            top = 18.dp,
+                            bottom = 32.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "filters") {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.SwapVert,
-                                        contentDescription = "书架排序：${state.sort.label}",
-                                        tint = BaimiaoTheme.colors.inkMuted,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = sortMenuOpen,
-                                    onDismissRequest = { sortMenuOpen = false },
-                                    containerColor = BaimiaoTheme.colors.paperRaised,
-                                ) {
-                                    LibrarySort.entries.forEach { sort ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = sort.label,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = if (state.sort == sort) {
-                                                        BaimiaoTheme.colors.indigo
-                                                    } else {
-                                                        BaimiaoTheme.colors.ink
+                                    FlowRow(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                                    ) {
+                                        LibraryFilter.entries.forEach { filter ->
+                                            LibraryFilterTab(
+                                                label = filter.label,
+                                                selected = state.filter == filter,
+                                                onClick = { viewModel.setFilter(filter) },
+                                            )
+                                        }
+                                    }
+                                    Box {
+                                        IconButton(
+                                            onClick = { sortMenuOpen = true },
+                                            modifier = Modifier.size(48.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.SwapVert,
+                                                contentDescription = "书架排序：${state.sort.label}",
+                                                tint = BaimiaoTheme.colors.inkMuted,
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = sortMenuOpen,
+                                            onDismissRequest = { sortMenuOpen = false },
+                                            containerColor = BaimiaoTheme.colors.paperRaised,
+                                        ) {
+                                            LibrarySort.entries.forEach { sort ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = sort.label,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = if (state.sort == sort) {
+                                                                BaimiaoTheme.colors.indigo
+                                                            } else {
+                                                                BaimiaoTheme.colors.ink
+                                                            },
+                                                        )
                                                     },
+                                                    onClick = {
+                                                        sortMenuOpen = false
+                                                        viewModel.setSort(sort)
+                                                    },
+                                                    modifier = Modifier.heightIn(min = 48.dp),
                                                 )
-                                            },
-                                            onClick = {
-                                                sortMenuOpen = false
-                                                viewModel.setSort(sort)
-                                            },
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                        )
+                                            }
+                                        }
                                     }
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(0.6.dp)
+                                        .background(BaimiaoTheme.colors.rule),
+                                )
+                            }
+                        }
+
+                        val error = state.error
+                        if (error != null) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "error") {
+                                InlineNotice(
+                                    message = error.toUserMessage(),
+                                    actionLabel = "重试",
+                                    onAction = viewModel::checkForUpdates,
+                                )
+                            }
+                        }
+
+                        when {
+                            state.isLoading -> {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "loading") {
+                                    InlineLoading(label = "正在整理书架")
+                                }
+                            }
+                            state.allItems.isEmpty() -> {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
+                                    EmptyState(
+                                        title = "书架还是空的",
+                                        body = "收藏喜欢的作品，更新与阅读进度都会留在这里。已经下载的章节也会出现在下载管理中。",
+                                        actionLabel = "去发现",
+                                        onAction = onDiscover,
+                                    )
+                                }
+                            }
+                            state.items.isEmpty() -> {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "filtered-empty") {
+                                    EmptyState(
+                                        title = "这里还没有作品",
+                                        body = when (state.filter) {
+                                            LibraryFilter.READING -> "还没有开始阅读的作品。打开一本书，留下第一段进度。"
+                                            LibraryFilter.UNREAD -> "书架里的书都已经开始读了。"
+                                            LibraryFilter.ALL -> "换一种筛选方式看看。"
+                                        },
+                                        actionLabel = "查看全部",
+                                        onAction = { viewModel.setFilter(LibraryFilter.ALL) },
+                                    )
+                                }
+                            }
+                            else -> {
+                                items(
+                                    items = state.items,
+                                    key = { it.manga.key.value },
+                                    contentType = { "library-item" },
+                                ) { item ->
+                                    val key = item.manga.key.value
+                                    LibraryTile(
+                                        item = item,
+                                        selectionMode = selectionMode,
+                                        selected = key in selectedSet,
+                                        menuOpen = menuKey == key,
+                                        onClick = {
+                                            if (selectionMode) {
+                                                toggleSelection(key)
+                                            } else {
+                                                onOpenManga(item.manga.sourceId, item.manga.id)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (selectionMode) {
+                                                toggleSelection(key)
+                                            } else {
+                                                menuKey = key
+                                            }
+                                        },
+                                        onDismissMenu = { menuKey = null },
+                                        onStartSelection = {
+                                            menuKey = null
+                                            selectionMode = true
+                                            if (key !in selectedKeys) selectedKeys = selectedKeys + key
+                                        },
+                                        onRemoveRequest = {
+                                            menuKey = null
+                                            pendingRemovalKeys = listOf(key)
+                                        },
+                                        onContinue = {
+                                            val chapterId = item.lastReadChapterId
+                                            if (chapterId != null) {
+                                                onContinue(item.manga.sourceId, item.manga.id, chapterId)
+                                            } else {
+                                                onOpenManga(item.manga.sourceId, item.manga.id)
+                                            }
+                                        },
+                                    )
                                 }
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(0.6.dp)
-                                .background(BaimiaoTheme.colors.rule),
-                        )
                     }
                 }
-
-                if (!isOnline) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "offline") {
-                        OfflineBanner(message = "离线模式 · 书架、进度与已下载内容仍可用")
-                    }
-                }
-
-                val error = state.error
-                if (error != null) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "error") {
-                        InlineNotice(
-                            message = error.toUserMessage(),
-                            actionLabel = "重试",
-                            onAction = viewModel::checkForUpdates,
-                        )
-                    }
-                }
-
-                when {
-                    state.isLoading -> {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "loading") {
-                            InlineLoading(label = "正在整理书架")
-                        }
-                    }
-                    state.allItems.isEmpty() -> {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
-                            EmptyState(
-                                title = "书架还是空的",
-                                body = "收藏喜欢的作品，更新与阅读进度都会留在这里。已经下载的章节也会出现在下载管理中。",
-                                actionLabel = "去发现",
-                                onAction = onDiscover,
-                            )
-                        }
-                    }
-                    state.items.isEmpty() -> {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "filtered-empty") {
-                            EmptyState(
-                                title = "这里还没有作品",
-                                body = when (state.filter) {
-                                    LibraryFilter.READING -> "还没有开始阅读的作品。打开一本书，留下第一段进度。"
-                                    LibraryFilter.UNREAD -> "书架里的书都已经开始读了。"
-                                    LibraryFilter.ALL -> "换一种筛选方式看看。"
-                                },
-                                actionLabel = "查看全部",
-                                onAction = { viewModel.setFilter(LibraryFilter.ALL) },
-                            )
-                        }
-                    }
-                    else -> {
-                        items(
-                            items = state.items,
-                            key = { it.manga.key.value },
-                            contentType = { "library-item" },
-                        ) { item ->
-                            val key = item.manga.key.value
-                            LibraryTile(
-                                item = item,
-                                selectionMode = selectionMode,
-                                selected = key in selectedSet,
-                                menuOpen = menuKey == key,
-                                onClick = {
-                                    if (selectionMode) {
-                                        toggleSelection(key)
-                                    } else {
-                                        onOpenManga(item.manga.sourceId, item.manga.id)
-                                    }
-                                },
-                                onLongClick = {
-                                    if (selectionMode) {
-                                        toggleSelection(key)
-                                    } else {
-                                        menuKey = key
-                                    }
-                                },
-                                onDismissMenu = { menuKey = null },
-                                onStartSelection = {
-                                    menuKey = null
-                                    selectionMode = true
-                                    if (key !in selectedKeys) selectedKeys = selectedKeys + key
-                                },
-                                onRemoveRequest = {
-                                    menuKey = null
-                                    pendingRemovalKeys = listOf(key)
-                                },
-                                onContinue = {
-                                    val chapterId = item.lastReadChapterId
-                                    if (chapterId != null) {
-                                        onContinue(item.manga.sourceId, item.manga.id, chapterId)
-                                    } else {
-                                        onOpenManga(item.manga.sourceId, item.manga.id)
-                                    }
-                                },
-                            )
-                        }
+                if (selectionMode) {
+                    gridContent()
+                } else {
+                    PullToRefreshBox(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = viewModel::checkForUpdates,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        gridContent()
                     }
                 }
             }
         }
-    }
         BaimiaoSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -407,9 +416,10 @@ private fun LibrarySelectionHeader(
     selectedCount: Int,
     onCancel: () -> Unit,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("library_selection_header"),
         verticalAlignment = Alignment.CenterVertically,
@@ -443,9 +453,11 @@ private fun LibraryHeader(
     refreshTotal: Int,
     onRefresh: () -> Unit,
     onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column {
+    Column(modifier = modifier) {
         BrandHeader(
+            modifier = Modifier.fillMaxWidth(),
             trailing = {
                 IconButton(
                     onClick = onRefresh,
@@ -460,12 +472,6 @@ private fun LibraryHeader(
                     )
                 }
             },
-        )
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = "书架",
-            style = MaterialTheme.typography.displaySmall,
-            color = BaimiaoTheme.colors.ink,
         )
         if (isRefreshing) {
             Spacer(Modifier.height(8.dp))
@@ -499,7 +505,6 @@ private fun LibraryHeader(
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
     }
 }
 

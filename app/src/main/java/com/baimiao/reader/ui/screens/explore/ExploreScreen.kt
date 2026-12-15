@@ -64,7 +64,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -101,7 +100,6 @@ fun ExploreScreen(
     onOpenManga: (String, String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var searchFocused by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -135,7 +133,6 @@ fun ExploreScreen(
                     state = state,
                     searchFocusRequester = searchFocusRequester,
                     onQueryChange = viewModel::onQueryChange,
-                    onFocusChanged = { searchFocused = it },
                     onSearch = {
                         focusManager.clearFocus()
                         viewModel.submitQuery()
@@ -166,13 +163,16 @@ fun ExploreScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    val showHistory = searchFocused && state.query.isBlank() && state.searchHistory.isNotEmpty()
+                    val showHistory = shouldShowSearchHistory(
+                        hasSearched = state.hasSearched,
+                        query = state.query,
+                        searchHistory = state.searchHistory,
+                    )
                     if (showHistory) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "history") {
                             SearchHistorySection(
                                 history = state.searchHistory,
                                 onSelect = {
-                                    searchFocused = false
                                     focusManager.clearFocus()
                                     viewModel.selectHistory(it)
                                 },
@@ -268,7 +268,6 @@ fun ExploreScreen(
                                 QuickTagRow(
                                     tags = state.tags.filter { it.group == "题材" }.ifEmpty { state.tags }.take(8),
                                     selectedIds = state.filters.tagIds,
-                                    allowMultiSelect = state.supportsMultiTagFilter,
                                     onTagClick = viewModel::toggleQuickTag,
                                 )
                             }
@@ -382,12 +381,17 @@ fun ExploreScreen(
     }
 }
 
+internal fun shouldShowSearchHistory(
+    hasSearched: Boolean,
+    query: String,
+    searchHistory: List<String>,
+): Boolean = !hasSearched && query.isBlank() && searchHistory.isNotEmpty()
+
 @Composable
 private fun ExploreHeader(
     state: ExploreUiState,
     searchFocusRequester: FocusRequester,
     onQueryChange: (String) -> Unit,
-    onFocusChanged: (Boolean) -> Unit,
     onSearch: () -> Unit,
     onClear: () -> Unit,
     onFilterClick: () -> Unit,
@@ -396,20 +400,12 @@ private fun ExploreHeader(
     Column(modifier = modifier) {
         BrandHeader()
         Spacer(Modifier.height(18.dp))
-        Text(
-            text = "发现",
-            style = MaterialTheme.typography.displaySmall,
-            color = BaimiaoTheme.colors.ink,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.weight(1f)) {
                 SearchField(
                     value = state.query,
                     onValueChange = onQueryChange,
                     focusRequester = searchFocusRequester,
-                    onFocusChanged = onFocusChanged,
                     onSearch = onSearch,
                     onClear = onClear,
                 )
@@ -464,7 +460,6 @@ private fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
     focusRequester: FocusRequester,
-    onFocusChanged: (Boolean) -> Unit,
     onSearch: () -> Unit,
     onClear: () -> Unit,
 ) {
@@ -478,7 +473,6 @@ private fun SearchField(
             .background(BaimiaoTheme.colors.paperRaised)
             .border(0.8.dp, BaimiaoTheme.colors.ink.copy(alpha = 0.32f), RoundedCornerShape(4.dp))
             .focusRequester(focusRequester)
-            .onFocusChanged { onFocusChanged(it.isFocused) }
             .testTag("search_field")
             .semantics { contentDescription = "搜索作品、作者或题材" },
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = BaimiaoTheme.colors.ink),
@@ -589,7 +583,7 @@ private fun SearchHistorySection(
                 )
             }
         }
-        history.take(5).forEach { query ->
+        history.forEach { query ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -743,45 +737,42 @@ internal fun activeFilterSummary(
 private fun QuickTagRow(
     tags: List<SourceTag>,
     selectedIds: Set<String>,
-    allowMultiSelect: Boolean,
     onTagClick: (SourceTag) -> Unit,
 ) {
     if (tags.isEmpty()) return
-    Column {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            tags.forEach { tag ->
-                val selected = tag.id in selectedIds
-                Box(
-                    modifier = Modifier
-                        .testTag("tag_${tag.id}")
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(
-                            if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paperRaised,
-                        )
-                        .border(
-                            0.6.dp,
-                            if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
-                            RoundedCornerShape(3.dp),
-                        )
-                        .selectable(
-                            selected = selected,
-                            role = Role.Button,
-                            onClick = { onTagClick(tag) },
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tag.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        tags.forEach { tag ->
+            val selected = tag.id in selectedIds
+            Box(
+                modifier = Modifier
+                    .testTag("tag_${tag.id}")
+                    .heightIn(min = 30.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(
+                        if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paperRaised,
                     )
-                }
+                    .border(
+                        0.6.dp,
+                        if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
+                        RoundedCornerShape(3.dp),
+                    )
+                    .selectable(
+                        selected = selected,
+                        role = Role.Button,
+                        onClick = { onTagClick(tag) },
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = tag.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
