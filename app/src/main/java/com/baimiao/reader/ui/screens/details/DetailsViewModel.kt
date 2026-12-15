@@ -53,6 +53,7 @@ data class DetailsUiState(
     val sourceName: String = "MangaDex",
     val supportsDownload: Boolean = true,
     val supportsAuthorSearch: Boolean = true,
+    val supportsTagSearch: Boolean = true,
     val detailsError: SourceException? = null,
     val chaptersError: SourceException? = null,
     val message: String? = null,
@@ -86,6 +87,8 @@ class DetailsViewModel(
         runCatching { sources.get(sourceId).supportsDownload }.getOrDefault(true)
     private val supportsAuthorSearch =
         runCatching { sources.get(sourceId).supportsAuthorSearch }.getOrDefault(true)
+    private val supportsTagSearch =
+        runCatching { sources.get(sourceId).supportsTagSearch }.getOrDefault(true)
 
     private val _state = MutableStateFlow(
         DetailsUiState(
@@ -94,6 +97,7 @@ class DetailsViewModel(
             sourceName = sourceName,
             supportsDownload = supportsDownload,
             supportsAuthorSearch = supportsAuthorSearch,
+            supportsTagSearch = supportsTagSearch,
         ),
     )
     val state: StateFlow<DetailsUiState> = _state.asStateFlow()

@@ -27,6 +27,7 @@ class MangaDexSource internal constructor(
     override val websiteUrl: String = "https://mangadex.org"
     override val supportsLatest: Boolean = true
     override val supportsAuthorSearch: Boolean = false
+    override val supportsTagSearch: Boolean = false
 
     @Volatile
     private var cachedTags: List<SourceTag>? = null

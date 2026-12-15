@@ -66,6 +66,9 @@ interface ComicSource {
      */
     val supportsAuthorSearch: Boolean get() = true
 
+    /** Whether tags can be searched directly by tag name from the details screen. */
+    val supportsTagSearch: Boolean get() = true
+
     /**
      * Whether the source exposes a manual network-state reset in the source info screen.
      *

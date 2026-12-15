@@ -243,7 +243,15 @@ fun DetailsScreen(
                         state = state,
                         onSearchTag = { tag ->
                             val query = normalizeTagQuery(tag)
-                            if (query.isNotBlank()) onSearchTag(query)
+                            if (query.isNotBlank()) {
+                                if (state.supportsTagSearch) {
+                                    onSearchTag(query)
+                                } else {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("该内容源暂不支持按标签搜索")
+                                    }
+                                }
+                            }
                         },
                     )
                 }

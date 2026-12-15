@@ -113,12 +113,9 @@ fun ReaderPage(
                 } else {
                     PageLoadError(
                         onRetry = {
-                            if (onRetryPage != null) {
-                                onRetryPage()
-                            } else {
-                                loadState = AsyncImagePainter.State.Loading(null)
-                                retryNonce++
-                            }
+                            loadState = AsyncImagePainter.State.Loading(null)
+                            retryNonce++
+                            onRetryPage?.invoke()
                         },
                     )
                 }

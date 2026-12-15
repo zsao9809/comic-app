@@ -61,6 +61,17 @@ class ReadingRepository(
         database.withTransaction {
             val existing = progressDao.find(manga.sourceId, chapter.id)
             val completed = existing?.completed == true || safePage >= pageCount - 1
+            val previousHistory = historyDao.find(manga.sourceId, manga.id)
+            val historyPage = if (
+                existing?.completed == true &&
+                safePage == 0 &&
+                previousHistory?.chapterId == chapter.id &&
+                previousHistory.pageCount == pageCount
+            ) {
+                previousHistory.pageIndex.coerceIn(0, pageCount - 1)
+            } else {
+                safePage
+            }
             progressDao.upsert(
                 ChapterProgressEntity(
                     sourceId = manga.sourceId,
@@ -83,7 +94,7 @@ class ReadingRepository(
                     chapterId = chapter.id,
                     chapterTitle = chapter.title,
                     chapterNumber = chapter.number,
-                    pageIndex = safePage,
+                    pageIndex = historyPage,
                     pageCount = pageCount,
                     updatedAt = now,
                 ),

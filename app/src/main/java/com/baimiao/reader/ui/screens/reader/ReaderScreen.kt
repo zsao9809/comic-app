@@ -148,9 +148,8 @@ internal fun chapterEndNotice(
 
 internal fun readerErrorBannerMessage(context: ReaderErrorContext?): String = when (context) {
     ReaderErrorContext.PAGE_REFRESH -> "页面刷新失败，当前进度已保留。"
-    ReaderErrorContext.PRELOAD_NEXT,
-    ReaderErrorContext.PRELOAD_PREVIOUS,
-    -> "后续章节加载失败，当前进度已保留。"
+    ReaderErrorContext.PRELOAD_NEXT -> "后续章节加载失败，当前进度已保留。"
+    ReaderErrorContext.PRELOAD_PREVIOUS -> "上一话加载失败，当前进度已保留。"
     ReaderErrorContext.INITIAL -> "加载失败，请稍后重试。"
     else -> "章节切换失败，当前进度已保留。"
 }
@@ -481,8 +480,8 @@ private fun PagedReader(
     )
     val scope = rememberCoroutineScope()
     var zoomed by remember { mutableStateOf(false) }
-    var pendingPreviousJump by remember { mutableStateOf(false) }
-    var pendingNextJump by remember { mutableStateOf(false) }
+    var pendingPreviousFromChapter by remember { mutableStateOf<String?>(null) }
+    var pendingNextFromChapter by remember { mutableStateOf<String?>(null) }
     val hasNext = state.hasNextChapter || state.isPreloadingNext
 
     fun entryIndexForPage(chapterId: String?, pageIndex: Int): Int {
@@ -525,7 +524,7 @@ private fun PagedReader(
         if (nextFirst >= 0) {
             scope.launch { pagerState.animateScrollToPage(nextFirst) }
         } else {
-            pendingNextJump = true
+            pendingNextFromChapter = chapterId
             onPreloadNextChapter()
             if (totalItems > 0) {
                 scope.launch { pagerState.animateScrollToPage(totalItems) }
@@ -548,7 +547,7 @@ private fun PagedReader(
         if (previousLast >= 0) {
             scope.launch { pagerState.animateScrollToPage(previousLast) }
         } else {
-            pendingPreviousJump = true
+            pendingPreviousFromChapter = chapterId
             onPreloadPreviousChapter()
         }
     }
@@ -556,38 +555,46 @@ private fun PagedReader(
     LaunchedEffect(
         state.entries,
         state.chapters,
-        state.chapterIndex,
-        pendingPreviousJump,
+        state.currentChapter?.id,
+        state.currentPage,
+        pendingPreviousFromChapter,
         state.isPreloadingPrevious,
         state.error,
     ) {
-        if (!pendingPreviousJump) return@LaunchedEffect
-        val previousId = state.previousChapter?.id
-        val previousLast = lastPageEntryIndex(previousId)
+        val fromChapter = pendingPreviousFromChapter ?: return@LaunchedEffect
+        if (state.currentChapter?.id != fromChapter || state.currentPage != 0) {
+            pendingPreviousFromChapter = null
+            return@LaunchedEffect
+        }
+        val previousLast = lastPageEntryIndex(state.previousChapter?.id)
         if (previousLast >= 0) {
-            pendingPreviousJump = false
+            pendingPreviousFromChapter = null
             pagerState.animateScrollToPage(previousLast)
-        } else if (!state.isPreloadingPrevious && state.error != null) {
-            pendingPreviousJump = false
+        } else if (!state.isPreloadingPrevious) {
+            pendingPreviousFromChapter = null
         }
     }
 
     LaunchedEffect(
         state.entries,
         state.chapters,
-        state.chapterIndex,
-        pendingNextJump,
+        state.currentChapter?.id,
+        state.currentPage,
+        pendingNextFromChapter,
         state.isPreloadingNext,
         state.error,
     ) {
-        if (!pendingNextJump) return@LaunchedEffect
-        val nextId = state.nextChapter?.id
-        val nextFirst = firstPageEntryIndex(nextId)
+        val fromChapter = pendingNextFromChapter ?: return@LaunchedEffect
+        if (state.currentChapter?.id != fromChapter || state.currentPage != state.pages.lastIndex) {
+            pendingNextFromChapter = null
+            return@LaunchedEffect
+        }
+        val nextFirst = firstPageEntryIndex(state.nextChapter?.id)
         if (nextFirst >= 0) {
-            pendingNextJump = false
+            pendingNextFromChapter = null
             pagerState.animateScrollToPage(nextFirst)
-        } else if (!state.isPreloadingNext && state.error != null) {
-            pendingNextJump = false
+        } else if (!state.isPreloadingNext) {
+            pendingNextFromChapter = null
         }
     }
 
@@ -599,7 +606,13 @@ private fun PagedReader(
             }
     }
 
-    LaunchedEffect(pagerState, totalItems, state.readerSettings.preloadPages) {
+    LaunchedEffect(
+        pagerState,
+        totalItems,
+        state.chapters,
+        state.hasNextChapter,
+        state.readerSettings.preloadPages,
+    ) {
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
@@ -609,7 +622,13 @@ private fun PagedReader(
             }
     }
 
-    LaunchedEffect(pagerState, state.readerSettings.preloadPages, state.sections.firstOrNull()?.chapter?.id) {
+    LaunchedEffect(
+        pagerState,
+        state.readerSettings.preloadPages,
+        state.sections.firstOrNull()?.chapter?.id,
+        state.chapters,
+        state.hasPreviousChapter,
+    ) {
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
@@ -825,7 +844,12 @@ private fun VerticalReader(
             }
     }
 
-    LaunchedEffect(listState, totalItems, state.readerSettings.preloadPages) {
+    LaunchedEffect(
+        listState,
+        totalItems,
+        state.chapters,
+        state.hasNextChapter,
+    ) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
             .collect { last ->
@@ -834,7 +858,12 @@ private fun VerticalReader(
             }
     }
 
-    LaunchedEffect(listState, state.sections.firstOrNull()?.chapter?.id) {
+    LaunchedEffect(
+        listState,
+        state.sections.firstOrNull()?.chapter?.id,
+        state.chapters,
+        state.hasPreviousChapter,
+    ) {
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { index ->
@@ -896,7 +925,7 @@ private fun VerticalReader(
     ZoomableReader(
         resetKey = ZoomResetKey(
             chapterId = state.currentChapter?.id,
-            entryKey = state.entries.getOrNull(state.currentItemIndex)?.key,
+            entryKey = null,
             windowVersion = state.windowVersion,
             tick = zoomResetToken,
         ),
