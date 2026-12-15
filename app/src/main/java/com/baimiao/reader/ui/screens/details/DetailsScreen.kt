@@ -84,6 +84,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -265,19 +266,6 @@ fun DetailsScreen(
                 }
                 item(key = "chapter-header") {
                     ChapterHeader(state = state)
-                }
-                if (!state.supportsDownload) {
-                    item(key = "download-unsupported") {
-                        Text(
-                            text = DOWNLOAD_UNSUPPORTED_HINT,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BaimiaoTheme.colors.inkMuted,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = BaimiaoSpacing.page)
-                                .padding(top = 10.dp),
-                        )
-                    }
                 }
                 if (state.chaptersLoading) {
                     item(key = "chapter-loading") {
@@ -1040,12 +1028,19 @@ private fun ChapterRow(
     supportsDownload: Boolean = true,
 ) {
     val completed = readState?.completed == true
+    val partial = readState != null && !completed && readState.pageIndex > 0
+    val readStateDescription = when {
+        completed -> "已读"
+        partial -> "读到 ${readState!!.pageIndex + 1}/${readState.pageCount} 页"
+        else -> "未读"
+    }
     val meta = chapterMeta(chapter, readState)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = BaimiaoSpacing.touch)
             .clickable(role = Role.Button, onClick = onClick)
+            .semantics { stateDescription = readStateDescription }
             .padding(horizontal = BaimiaoSpacing.page)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1055,6 +1050,7 @@ private fun ChapterRow(
                 .width(14.dp)
                 .height(14.dp)
                 .clip(CircleShape)
+                .background(if (completed) BaimiaoTheme.colors.seal else Color.Transparent)
                 .border(
                     0.8.dp,
                     if (completed) BaimiaoTheme.colors.seal else BaimiaoTheme.colors.inkFaint.copy(alpha = 0.5f),
@@ -1063,13 +1059,13 @@ private fun ChapterRow(
             contentAlignment = Alignment.Center,
         ) {
             if (completed) {
-                Box(
-                    Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(BaimiaoTheme.colors.seal),
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    tint = BaimiaoTheme.colors.paperRaised,
+                    modifier = Modifier.size(10.dp),
                 )
-            } else if (readState != null && readState.pageIndex > 0) {
+            } else if (partial) {
                 Box(
                     Modifier
                         .size(4.dp)
@@ -1166,15 +1162,14 @@ private fun chapterTitleDescription(download: DownloadItem?): String =
 private fun chapterMeta(chapter: Chapter, readState: com.baimiao.reader.core.model.ChapterReadState?): String {
     val parts = mutableListOf<String>()
     if (chapter.volume != null) parts += "第 ${chapter.volume} 卷"
-    if (readState?.completed == true) parts += "已读"
-    if (chapter.pageCount > 0) parts += "${chapter.pageCount} 页"
-    if (readState != null && !readState.completed && readState.pageIndex > 0) {
-        parts += "读到 ${readState.pageIndex + 1}/${readState.pageCount}"
+    val partial = readState != null && !readState.completed && readState.pageIndex > 0
+    if (partial) {
+        parts += "读到 ${readState!!.pageIndex + 1}/${readState.pageCount} 页"
+    } else if (chapter.pageCount > 0) {
+        parts += "${chapter.pageCount} 页"
     }
     return parts.joinToString("  ")
 }
-
-internal const val DOWNLOAD_UNSUPPORTED_HINT = "该内容源暂不支持下载，章节仅支持在线阅读。"
 
 internal fun DetailsUiState.detailMetadataItems(): List<String> = buildList {
     if (sourceName.isNotBlank()) add("来源 $sourceName")

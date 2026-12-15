@@ -199,7 +199,6 @@ class DetailsViewModelTest {
                 viewModel.state.first { it.manga != null && !it.chaptersLoading }
             }
             assertFalse(state.supportsDownload)
-            assertTrue(DOWNLOAD_UNSUPPORTED_HINT.contains("暂不支持下载"))
         } finally {
             harness.close()
         }

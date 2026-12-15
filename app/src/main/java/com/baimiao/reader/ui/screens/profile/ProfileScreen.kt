@@ -149,11 +149,13 @@ private fun StatsStrip(stats: ReadingStats) {
                 label = "藏书",
                 modifier = Modifier.weight(1f),
             )
+            StatDivider(modifier = Modifier.align(Alignment.CenterVertically))
             StatCell(
                 value = stats.completedChapters.toString(),
                 label = "已读",
                 modifier = Modifier.weight(1f),
             )
+            StatDivider(modifier = Modifier.align(Alignment.CenterVertically))
             StatCell(
                 value = stats.chaptersThisWeek.toString(),
                 label = "本周翻阅",
@@ -162,6 +164,16 @@ private fun StatsStrip(stats: ReadingStats) {
             )
         }
     }
+}
+
+@Composable
+private fun StatDivider(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .width(0.6.dp)
+            .height(30.dp)
+            .background(BaimiaoTheme.colors.rule),
+    )
 }
 
 @Composable
