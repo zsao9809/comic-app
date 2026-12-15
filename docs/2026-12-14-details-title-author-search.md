@@ -2,8 +2,8 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | **已评审，实现中**（目标 preview.67） |
-| 目标版本 | `1.0.0-preview.67` |
+| 状态 | **已评审，实现中**（目标 preview.68） |
+| 目标版本 | `1.0.0-preview.68` |
 | 影响范围 | 详情页 UI、发现页传参、导航辅助；**不改数据模型、无数据库迁移** |
 | 修改日期 | 2026-12-14 |
 
@@ -336,9 +336,9 @@ ExploreViewModel 创建（目的地作用域）
 
 | 项 | 内容 |
 |---|---|
-| 版本 | `1.0.0-preview.67`（versionCode 67） |
+| 版本 | `1.0.0-preview.68`（versionCode 68） |
 | 提交 | `feat(details): 长标题原位展开与作者搜索 [release]` |
-| 验证 | CI verify ✅ + Publish ✅，`VERSION.txt` versionCode=67 |
+| 验证 | CI verify ✅ + Publish ✅，`VERSION.txt` versionCode=68 |
 | Release | https://github.com/zsao9809/comic-app/releases/tag/v1.0.0-preview |
 
 ---
@@ -368,4 +368,4 @@ ExploreViewModel 创建（目的地作用域）
 
 ---
 
-*本文档已评审，作为 preview.67 的实现依据；实现完成后随代码一并提交入库。*
+*本文档已评审，作为 preview.68 的实现依据；实现完成后随代码一并提交入库。*

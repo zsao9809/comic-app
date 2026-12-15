@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import kotlin.math.roundToInt
 
 // The expanded card sits one shade above the details hero (#263A57) so it reads as a
 // separate, floating surface in both app themes.
@@ -101,7 +102,13 @@ fun ExpandableTitleText(
 
     Box(
         modifier = modifier.onGloballyPositioned { coordinates ->
-            anchorBounds = coordinates.boundsInWindow()
+            val bounds = coordinates.boundsInWindow()
+            anchorBounds = IntRect(
+                left = bounds.left.roundToInt(),
+                top = bounds.top.roundToInt(),
+                right = bounds.right.roundToInt(),
+                bottom = bounds.bottom.roundToInt(),
+            )
         },
     ) {
         Text(
