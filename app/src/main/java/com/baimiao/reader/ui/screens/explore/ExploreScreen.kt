@@ -119,6 +119,7 @@ fun ExploreScreen(
     var searchFocused by remember { mutableStateOf(false) }
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
     var searchFieldBounds by remember { mutableStateOf(Rect.Zero) }
+    var gridViewportBounds by remember { mutableStateOf(Rect.Zero) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
@@ -155,23 +156,6 @@ fun ExploreScreen(
                 },
         ) {
             ExploreHeader(
-                state = state,
-                searchFocusRequester = searchFocusRequester,
-                onQueryChange = viewModel::onQueryChange,
-                onSearch = {
-                    clearSearchFocus()
-                    viewModel.submitQuery()
-                },
-                onClear = {
-                    viewModel.clearQuery()
-                    clearSearchFocus()
-                },
-                onFilterClick = {
-                    clearSearchFocus()
-                    showFilters = true
-                },
-                onSearchFocusChanged = { searchFocused = it },
-                onSearchFieldBoundsChanged = { searchFieldBounds = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = BaimiaoSpacing.page)
@@ -182,7 +166,10 @@ fun ExploreScreen(
                 onRefresh = viewModel::refresh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .onGloballyPositioned { coordinates ->
+                        gridViewportBounds = coordinates.boundsInRoot()
+                    },
             ) {
                 LazyVerticalGrid(
                     state = gridState,
@@ -199,6 +186,44 @@ fun ExploreScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "search-bar") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .onGloballyPositioned { coordinates ->
+                                        searchFieldBounds = coordinates.boundsInRoot()
+                                    },
+                            ) {
+                                SearchField(
+                                    value = state.query,
+                                    onValueChange = viewModel::onQueryChange,
+                                    focusRequester = searchFocusRequester,
+                                    onSearch = {
+                                        clearSearchFocus()
+                                        viewModel.submitQuery()
+                                    },
+                                    onClear = {
+                                        viewModel.clearQuery()
+                                        clearSearchFocus()
+                                    },
+                                    onFocusChanged = { searchFocused = it },
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            DiscoverFilterButton(
+                                activeCount = state.activeFilterCount,
+                                onClick = {
+                                    clearSearchFocus()
+                                    showFilters = true
+                                },
+                            )
+                        }
+                    }
+
                     if (state.hasSearched) {
                         val searchError = state.error
                         item(span = { GridItemSpan(maxLineSpan) }, key = "results-toolbar") {
@@ -314,19 +339,7 @@ fun ExploreScreen(
                                 span = { GridItemSpan(maxLineSpan) },
                                 key = "recommended-categories-loading",
                             ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        text = "推荐分类",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = BaimiaoTheme.colors.inkMuted,
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = "正在整理分类",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = BaimiaoTheme.colors.inkFaint,
-                                    )
-                                }
+                                RecommendedCategoriesSkeleton()
                             }
                         }
 
@@ -339,7 +352,7 @@ fun ExploreScreen(
 
                         if (state.isInitialLoading) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-loading") {
-                                InlineLoading(label = "正在翻开榜单")
+                                RankingSkeleton()
                             }
                         } else if (state.error != null && state.popular.isEmpty()) {
                             val rankingError = state.error
@@ -420,11 +433,15 @@ fun ExploreScreen(
             }
         }
 
-        val showHistoryOverlay = shouldShowSearchHistory(
+        val showHistoryOverlay = shouldShowSearchHistoryOverlay(
             isFocused = searchFocused,
             searchHistory = state.searchHistory,
+            searchFieldBounds = searchFieldBounds,
+            gridViewportBounds = gridViewportBounds,
+            rootBounds = rootBounds,
+            firstVisibleItemIndex = gridState.firstVisibleItemIndex,
         )
-        if (showHistoryOverlay && rootBounds.width > 0f && searchFieldBounds.width > 0f) {
+        if (showHistoryOverlay) {
             val relativeLeft = (searchFieldBounds.left - rootBounds.left).roundToInt()
             val relativeBottom = (searchFieldBounds.bottom - rootBounds.top).roundToInt()
             val searchFieldWidthDp = with(density) { searchFieldBounds.width.toDp() }
@@ -527,55 +544,31 @@ internal fun shouldShowSearchHistory(
     searchHistory: List<String>,
 ): Boolean = isFocused && searchHistory.isNotEmpty()
 
+internal fun shouldShowSearchHistoryOverlay(
+    isFocused: Boolean,
+    searchHistory: List<String>,
+    searchFieldBounds: Rect,
+    gridViewportBounds: Rect,
+    rootBounds: Rect,
+    firstVisibleItemIndex: Int,
+): Boolean {
+    if (!shouldShowSearchHistory(isFocused, searchHistory)) return false
+    if (firstVisibleItemIndex != 0) return false
+    if (rootBounds.width <= 0f || rootBounds.height <= 0f) return false
+    if (gridViewportBounds.width <= 0f || gridViewportBounds.height <= 0f) return false
+    if (searchFieldBounds.width <= 0f || searchFieldBounds.height <= 0f) return false
+    if (searchFieldBounds.top < 0f || searchFieldBounds.bottom <= 0f) return false
+    if (searchFieldBounds.top < gridViewportBounds.top - 0.5f) return false
+    if (searchFieldBounds.bottom > gridViewportBounds.bottom + 0.5f) return false
+    if (searchFieldBounds.bottom > rootBounds.bottom + 0.5f) return false
+    return true
+}
+
 @Composable
 private fun ExploreHeader(
-    state: ExploreUiState,
-    searchFocusRequester: FocusRequester,
-    onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
-    onClear: () -> Unit,
-    onFilterClick: () -> Unit,
-    onSearchFocusChanged: (Boolean) -> Unit,
-    onSearchFieldBoundsChanged: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
-        BrandHeader()
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = "发现",
-            style = MaterialTheme.typography.displaySmall,
-            color = BaimiaoTheme.colors.ink,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(Modifier.height(18.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .onGloballyPositioned { coordinates ->
-                        onSearchFieldBoundsChanged(coordinates.boundsInRoot())
-                    },
-            ) {
-                SearchField(
-                    value = state.query,
-                    onValueChange = onQueryChange,
-                    focusRequester = searchFocusRequester,
-                    onSearch = onSearch,
-                    onClear = onClear,
-                    onFocusChanged = onSearchFocusChanged,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            DiscoverFilterButton(
-                activeCount = state.activeFilterCount,
-                onClick = onFilterClick,
-            )
-        }
-    }
+    BrandHeader(modifier = modifier)
 }
 
 @Composable
@@ -920,17 +913,34 @@ private fun RecommendedCategoriesSection(
             .fillMaxWidth()
             .testTag("recommended_categories"),
     ) {
-        Text(
-            text = "推荐分类",
-            style = MaterialTheme.typography.labelLarge,
-            color = BaimiaoTheme.colors.inkMuted,
-        )
-        Spacer(Modifier.height(8.dp))
         QuickTagRow(
             tags = tags,
             selectedIds = selectedIds,
             onTagClick = onTagClick,
         )
+    }
+}
+
+@Composable
+private fun RecommendedCategoriesSkeleton() {
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("recommended_categories_skeleton"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        listOf(64.dp, 86.dp, 58.dp, 74.dp).forEach { width ->
+            Box(
+                modifier = Modifier
+                    .width(width)
+                    .height(30.dp)
+                    .background(
+                        BaimiaoTheme.colors.rule.copy(alpha = 0.45f),
+                        RoundedCornerShape(3.dp),
+                    ),
+            )
+        }
     }
 }
 
@@ -1041,6 +1051,79 @@ private fun RankingRow(
             )
         }
     }
+}
+
+@Composable
+private fun RankingSkeleton(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("explore_ranking_skeleton"),
+    ) {
+        repeat(3) { index ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.width(44.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(24.dp)
+                            .height(22.dp)
+                            .background(
+                                BaimiaoTheme.colors.rule.copy(alpha = 0.45f),
+                                MaterialTheme.shapes.extraSmall,
+                            ),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(52.dp)
+                        .height(78.dp)
+                        .background(
+                            BaimiaoTheme.colors.rule.copy(alpha = 0.5f),
+                            MaterialTheme.shapes.extraSmall,
+                        ),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    ExploreSkeletonLine(widthFraction = 0.78f, height = 15.dp)
+                    ExploreSkeletonLine(widthFraction = 0.46f, height = 11.dp)
+                    ExploreSkeletonLine(widthFraction = 0.34f, height = 10.dp)
+                }
+            }
+            if (index < 2) {
+                HorizontalDivider(
+                    thickness = 0.6.dp,
+                    color = BaimiaoTheme.colors.rule,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreSkeletonLine(
+    widthFraction: Float,
+    height: Dp,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(widthFraction)
+            .height(height)
+            .background(
+                BaimiaoTheme.colors.rule.copy(alpha = 0.45f),
+                MaterialTheme.shapes.extraSmall,
+            ),
+    )
 }
 
 @Composable

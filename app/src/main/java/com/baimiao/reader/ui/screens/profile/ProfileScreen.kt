@@ -43,6 +43,7 @@ import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.core.model.ReadingStats
 import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.Hairline
+import com.baimiao.reader.ui.components.SectionSurface
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -138,36 +139,28 @@ internal fun profileVersionLabel(versionName: String): String =
 
 @Composable
 private fun StatsStrip(stats: ReadingStats) {
-    Column {
+    SectionSurface {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 18.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
         ) {
             StatCell(
                 value = stats.libraryCount.toString(),
                 label = "藏书",
                 modifier = Modifier.weight(1f),
             )
-            StatRule()
             StatCell(
                 value = stats.completedChapters.toString(),
-                label = "话已读",
+                label = "已读",
                 modifier = Modifier.weight(1f),
             )
-            StatRule()
             StatCell(
                 value = stats.chaptersThisWeek.toString(),
-                label = "本周翻阅 · ${stats.activeDaysThisWeek} 天",
+                label = "本周翻阅",
+                meta = "${stats.activeDaysThisWeek} 天",
                 modifier = Modifier.weight(1f),
             )
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(0.6.dp)
-                .background(BaimiaoTheme.colors.rule),
-        )
     }
 }
 
@@ -176,6 +169,7 @@ private fun StatCell(
     value: String,
     label: String,
     modifier: Modifier = Modifier,
+    meta: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -188,25 +182,25 @@ private fun StatCell(
             style = MaterialTheme.typography.headlineLarge,
             color = BaimiaoTheme.colors.ink,
             fontFamily = BaimiaoSerif,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = BaimiaoTheme.colors.inkMuted,
             textAlign = TextAlign.Center,
         )
+        if (!meta.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelSmall,
+                color = BaimiaoTheme.colors.inkFaint,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
-}
-
-@Composable
-private fun StatRule() {
-    Box(
-        Modifier
-            .width(0.6.dp)
-            .height(34.dp)
-            .background(BaimiaoTheme.colors.rule),
-    )
 }
 
 @Composable

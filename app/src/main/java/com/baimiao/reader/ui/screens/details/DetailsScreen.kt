@@ -109,6 +109,7 @@ import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.ExpandableTitleText
+import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.OfflineBanner
@@ -773,6 +774,7 @@ private fun DescriptionSection(
     val manga = state.manga ?: return
     var expanded by rememberSaveable(manga.id) { mutableStateOf(false) }
     val description = manga.description?.trim().orEmpty()
+    val hasTags = manga.tags.isNotEmpty()
     val metadata = state.detailMetadataItems()
     Column(
         modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
@@ -782,7 +784,9 @@ private fun DescriptionSection(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(bottom = 12.dp),
+                modifier = Modifier.padding(
+                    bottom = if (description.isNotBlank() || hasTags) 12.dp else 0.dp,
+                ),
             ) {
                 metadata.forEach { item ->
                     Text(
@@ -817,9 +821,11 @@ private fun DescriptionSection(
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            if (hasTags) {
+                Spacer(Modifier.height(16.dp))
+            }
         }
-        if (manga.tags.isNotEmpty()) {
+        if (hasTags) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -842,8 +848,9 @@ private fun DescriptionSection(
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
         }
+        Spacer(Modifier.height(12.dp))
+        Hairline(modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -853,12 +860,12 @@ private fun ChapterHeader(state: DetailsUiState) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = BaimiaoSpacing.page)
-            .padding(top = 16.dp, bottom = 8.dp),
+            .padding(top = 20.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = "章节",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMedium,
             color = BaimiaoTheme.colors.ink,
             modifier = Modifier.semantics { heading() },
         )
@@ -872,7 +879,7 @@ private fun ChapterHeader(state: DetailsUiState) {
                 state.hasMoreChapters -> "已加载 ${state.chaptersCount} 话"
                 else -> "${state.chaptersCount} 话"
             },
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = BaimiaoTheme.colors.inkMuted,
             textAlign = TextAlign.End,
             maxLines = 1,
@@ -1037,10 +1044,10 @@ private fun ChapterRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = BaimiaoSpacing.touch)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = BaimiaoSpacing.page)
-            .padding(vertical = 13.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -1081,7 +1088,7 @@ private fun ChapterRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (meta.isNotBlank()) {
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.labelSmall,
