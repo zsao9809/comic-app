@@ -490,9 +490,12 @@ class ExploreViewModel(
                     if (state.sourceId != current.sourceId || state.hasSearched) {
                         state.copy(isLoadingMorePopular = false)
                     } else {
+                        val merged = (state.popular + page.items).distinctBy { it.key.value }
                         state.copy(
-                            popular = (state.popular + page.items).distinctBy { it.key.value },
-                            popularHasMore = page.hasMore,
+                            popular = merged,
+                            popularHasMore = page.hasMore &&
+                                page.items.isNotEmpty() &&
+                                merged.size > state.popular.size,
                             isLoadingMorePopular = false,
                             error = null,
                         )
@@ -722,10 +725,17 @@ class ExploreViewModel(
                 )
                 if (generation != searchGeneration) return@launch
                 _state.update { state ->
+                    val merged = if (reset) {
+                        page.items.distinctBy { it.key.value }
+                    } else {
+                        (state.results + page.items).distinctBy { it.key.value }
+                    }
                     state.copy(
                         filters = filters,
-                        results = if (reset) page.items else (state.results + page.items).distinctBy { it.key.value },
-                        hasMore = page.hasMore,
+                        results = merged,
+                        hasMore = page.hasMore &&
+                            page.items.isNotEmpty() &&
+                            (reset || merged.size > state.results.size),
                         totalResults = if (reset) page.total else state.totalResults,
                         isSearching = false,
                         isLoadingMore = false,

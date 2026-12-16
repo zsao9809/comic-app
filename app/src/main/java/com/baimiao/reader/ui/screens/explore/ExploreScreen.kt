@@ -97,7 +97,6 @@ import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.core.model.SearchFilters
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.core.model.toUserMessage
-import com.baimiao.reader.ui.components.BaimiaoTextButton
 import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.ErrorState
@@ -304,22 +303,12 @@ fun ExploreScreen(
                                     }
                                 } else if (state.hasMore) {
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "load-more") {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 8.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            if (state.isLoadingMore) {
-                                                InlineLoading(label = "正在加载更多")
-                                            } else {
-                                                BaimiaoTextButton(
-                                                    text = "加载更多",
-                                                    onClick = viewModel::loadMore,
-                                                    modifier = Modifier.testTag("search_load_more"),
-                                                )
-                                            }
-                                        }
+                                        LaunchedEffect(
+                                            state.results.size,
+                                            state.isRefreshing,
+                                            state.hasMore,
+                                        ) { viewModel.loadMore() }
+                                        InlineLoading(label = "继续翻阅")
                                     }
                                 }
                             }
@@ -426,22 +415,12 @@ fun ExploreScreen(
 
                             if (state.popularHasMore && state.error == null) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "popular-load-more") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 8.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (state.isLoadingMorePopular) {
-                                            InlineLoading(label = "正在加载更多")
-                                        } else {
-                                            BaimiaoTextButton(
-                                                text = "加载更多",
-                                                onClick = viewModel::loadMorePopular,
-                                                modifier = Modifier.testTag("popular_load_more"),
-                                            )
-                                        }
-                                    }
+                                    LaunchedEffect(
+                                        state.popular.size,
+                                        state.isRefreshing,
+                                        state.popularHasMore,
+                                    ) { viewModel.loadMorePopular() }
+                                    InlineLoading(label = "继续发现")
                                 }
                             }
                             val rankingError = state.error

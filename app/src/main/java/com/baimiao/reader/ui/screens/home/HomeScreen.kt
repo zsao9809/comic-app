@@ -23,10 +23,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -249,30 +251,25 @@ private fun HomeSectionHeader(
                 .semantics { heading() },
         )
         if (actionLabel != null && onAction != null) {
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClick = onAction)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
+            TextButton(
+                onClick = onAction,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = BaimiaoTheme.colors.inkMuted,
+                ),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = BaimiaoTheme.colors.inkMuted,
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = BaimiaoTheme.colors.inkMuted,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = BaimiaoTheme.colors.inkMuted,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }

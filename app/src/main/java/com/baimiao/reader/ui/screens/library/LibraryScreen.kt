@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -601,13 +602,23 @@ private fun LibraryTile(
                 }
             }
             Spacer(Modifier.height(7.dp))
-            Text(
-                text = item.manga.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = BaimiaoTheme.colors.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val titleSlotHeight = with(LocalDensity.current) {
+                MaterialTheme.typography.titleSmall.lineHeight.toDp() * 2
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = titleSlotHeight),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = item.manga.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BaimiaoTheme.colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(2.dp))
             Text(
                 text = when {
