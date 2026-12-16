@@ -1,5 +1,6 @@
 package com.baimiao.reader.ui.screens.explore
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -116,6 +117,7 @@ import kotlin.math.roundToInt
 fun ExploreScreen(
     viewModel: ExploreViewModel,
     onOpenManga: (String, String) -> Unit,
+    reselectSignal: Int = 0,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showFilters by rememberSaveable { mutableStateOf(false) }
@@ -132,33 +134,64 @@ fun ExploreScreen(
         initialFirstVisibleItemIndex = viewModel.initialGridFirstVisibleItemIndex,
         initialFirstVisibleItemScrollOffset = viewModel.initialGridFirstVisibleItemScrollOffset,
     )
-    var handledGridReset by rememberSaveable { mutableStateOf(viewModel.gridResetVersion) }
+    val clearSearchFocus: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+
+    var handledGridReset by remember { mutableStateOf(viewModel.gridResetVersion) }
+    var gridResetSettled by remember { mutableStateOf(true) }
     LaunchedEffect(viewModel.gridResetVersion) {
         if (viewModel.gridResetVersion > handledGridReset) {
             handledGridReset = viewModel.gridResetVersion
+            gridResetSettled = false
+            try {
+                gridState.scrollToItem(0)
+            } finally {
+                gridResetSettled = true
+            }
+        }
+    }
+    var handledReselectSignal by remember { mutableStateOf(reselectSignal) }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > handledReselectSignal) {
+            handledReselectSignal = reselectSignal
+            clearSearchFocus()
+            if (state.hasSearched || state.query.isNotBlank() || state.activeFilterCount > 0) {
+                viewModel.clearQuery()
+            }
             gridState.scrollToItem(0)
         }
     }
     LaunchedEffect(gridState, viewModel) {
         snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
             .distinctUntilChanged()
-            .collect { (index, offset) -> viewModel.onGridScrollChanged(index, offset) }
+            .collect { (index, offset) ->
+                if (gridResetSettled && viewModel.gridResetVersion == handledGridReset) {
+                    viewModel.onGridScrollChanged(index, offset)
+                }
+            }
     }
     DisposableEffect(gridState, viewModel) {
         onDispose {
-            viewModel.onGridScrollChanged(
-                gridState.firstVisibleItemIndex,
-                gridState.firstVisibleItemScrollOffset,
-            )
+            if (gridResetSettled && viewModel.gridResetVersion == handledGridReset) {
+                viewModel.onGridScrollChanged(
+                    gridState.firstVisibleItemIndex,
+                    gridState.firstVisibleItemScrollOffset,
+                )
+            }
         }
     }
     // Start from the shared session's current counter so a fresh Explore entry returning to a
     // ViewModel with a previous focus request does not spuriously auto-focus; new requests bump it.
-    var handledFocusRequest by rememberSaveable { mutableStateOf(state.focusSearchRequest) }
+    var handledFocusRequest by remember { mutableStateOf(state.focusSearchRequest) }
 
-    val clearSearchFocus: () -> Unit = {
-        focusManager.clearFocus()
-        keyboardController?.hide()
+    BackHandler(
+        enabled = !showFilters &&
+            (searchFocused || state.query.isNotBlank() || state.hasSearched || state.activeFilterCount > 0),
+    ) {
+        clearSearchFocus()
+        viewModel.clearQuery()
     }
 
     LaunchedEffect(state.focusSearchRequest) {

@@ -27,7 +27,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,6 +53,7 @@ import com.baimiao.reader.ui.components.SectionSurface
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun ProfileScreen(
@@ -56,9 +63,26 @@ fun ProfileScreen(
     onSettings: () -> Unit,
     onSource: () -> Unit,
     onAbout: () -> Unit,
+    reselectSignal: Int = 0,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val downloadSummary = state.downloadSummaryText()
+    val scrollState = rememberScrollState(initial = viewModel.initialScrollOffset)
+    var handledReselectSignal by remember { mutableStateOf(reselectSignal) }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > handledReselectSignal) {
+            handledReselectSignal = reselectSignal
+            scrollState.animateScrollTo(0)
+        }
+    }
+    LaunchedEffect(scrollState, viewModel) {
+        snapshotFlow { scrollState.value }
+            .distinctUntilChanged()
+            .collect { offset -> viewModel.onScrollChanged(offset) }
+    }
+    DisposableEffect(scrollState, viewModel) {
+        onDispose { viewModel.onScrollChanged(scrollState.value) }
+    }
 
     Box(
         modifier = Modifier
@@ -78,7 +102,7 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = BaimiaoSpacing.page)
                     .padding(top = 18.dp),
             ) {

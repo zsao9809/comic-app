@@ -62,6 +62,17 @@ class HomeViewModel(
     private var latestOrder: List<Manga> = emptyList()
     private var popularOrder: List<Manga> = emptyList()
     private var featuredKey: String? = null
+    private var listFirstVisibleItemIndex = 0
+    private var listFirstVisibleItemScrollOffset = 0
+
+    /** In-memory list scroll snapshot restored by a fresh Home composition. */
+    val initialFirstVisibleItemIndex: Int get() = listFirstVisibleItemIndex
+    val initialFirstVisibleItemScrollOffset: Int get() = listFirstVisibleItemScrollOffset
+
+    fun onListScrollChanged(index: Int, offset: Int) {
+        listFirstVisibleItemIndex = index.coerceAtLeast(0)
+        listFirstVisibleItemScrollOffset = offset.coerceAtLeast(0)
+    }
 
     init {
         readingRepository.observeHistory(limit = 5)
@@ -88,7 +99,11 @@ class HomeViewModel(
             .launchIn(viewModelScope)
     }
 
-    fun refresh() = load(manual = true)
+    fun refresh() {
+        val current = _state.value
+        if (current.isLoading || current.isRefreshing) return
+        load(manual = true)
+    }
 
     /** Randomly reshuffles the cached recommendation pools without issuing a network request. */
     fun shuffleRecommendations() {
@@ -128,6 +143,7 @@ class HomeViewModel(
                 val previous = _state.value
                 val sourceChanged = previous.sourceId != sourceId
                 if (sourceChanged) {
+                    onListScrollChanged(0, 0)
                     latestPool = emptyList()
                     popularPool = emptyList()
                     latestOrder = emptyList()

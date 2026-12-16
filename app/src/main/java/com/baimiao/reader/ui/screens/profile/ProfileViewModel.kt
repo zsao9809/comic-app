@@ -89,6 +89,15 @@ class ProfileViewModel(
     )
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
+    private var scrollOffset = 0
+
+    /** In-memory vertical scroll snapshot restored by a fresh Profile composition. */
+    val initialScrollOffset: Int get() = scrollOffset
+
+    fun onScrollChanged(offset: Int) {
+        scrollOffset = offset.coerceAtLeast(0)
+    }
+
     init {
         readingRepository.observeStats()
             .onEach { stats ->

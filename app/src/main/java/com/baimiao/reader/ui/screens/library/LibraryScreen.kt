@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,12 +49,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +76,7 @@ import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun LibraryScreen(
@@ -80,8 +84,33 @@ fun LibraryScreen(
     onOpenManga: (String, String) -> Unit,
     onContinue: (String, String, String) -> Unit,
     onDiscover: () -> Unit,
+    reselectSignal: Int = 0,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = viewModel.initialGridFirstVisibleItemIndex,
+        initialFirstVisibleItemScrollOffset = viewModel.initialGridFirstVisibleItemScrollOffset,
+    )
+    var handledReselectSignal by remember { mutableStateOf(reselectSignal) }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > handledReselectSignal) {
+            handledReselectSignal = reselectSignal
+            gridState.animateScrollToItem(0)
+        }
+    }
+    LaunchedEffect(gridState, viewModel) {
+        snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (index, offset) -> viewModel.onGridScrollChanged(index, offset) }
+    }
+    DisposableEffect(gridState, viewModel) {
+        onDispose {
+            viewModel.onGridScrollChanged(
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     var sortMenuOpen by rememberSaveable { mutableStateOf(false) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
@@ -115,8 +144,13 @@ fun LibraryScreen(
             viewModel.dismissNotice()
             return@LaunchedEffect
         }
-        snackbarHostState.showSnackbar(message = notice, duration = SnackbarDuration.Short)
-        viewModel.dismissNotice()
+        try {
+            snackbarHostState.showSnackbar(message = notice, duration = SnackbarDuration.Short)
+        } finally {
+            // The ViewModel is Activity-scoped; clear even when this screen leaves mid-snackbar
+            // so the same notice does not replay on the next visit.
+            viewModel.dismissNotice()
+        }
     }
 
     Box(
@@ -168,6 +202,7 @@ fun LibraryScreen(
                 }
                 val gridContent: @Composable () -> Unit = {
                     LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Fixed(columns),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(

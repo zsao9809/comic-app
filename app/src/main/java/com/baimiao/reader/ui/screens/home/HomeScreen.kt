@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Search
@@ -32,7 +33,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -56,16 +63,47 @@ import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.TodayPickCard
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     onOpenManga: (String, String) -> Unit,
     onContinueReading: (String, String, String) -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenExplore: () -> Unit,
     onOpenLibrary: () -> Unit,
+    reselectSignal: Int = 0,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = viewModel.initialFirstVisibleItemIndex,
+        initialFirstVisibleItemScrollOffset = viewModel.initialFirstVisibleItemScrollOffset,
+    )
+    var handledReselectSignal by remember { mutableStateOf(reselectSignal) }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > handledReselectSignal) {
+            handledReselectSignal = reselectSignal
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                viewModel.refresh()
+            } else {
+                listState.animateScrollToItem(0)
+            }
+        }
+    }
+    LaunchedEffect(listState, viewModel) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (index, offset) -> viewModel.onListScrollChanged(index, offset) }
+    }
+    DisposableEffect(listState, viewModel) {
+        onDispose {
+            viewModel.onListScrollChanged(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
     val isOnline = LocalIsOnline.current
     val showLoadingSkeleton = homeLoadingSkeletonVisible(
         isInitialLoading = state.isLoading,
@@ -88,7 +126,7 @@ fun HomeScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             HomeTopBar(
-                onSearch = onOpenExplore,
+                onSearch = onOpenSearch,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = BaimiaoSpacing.page)
@@ -102,6 +140,7 @@ fun HomeScreen(
                     .weight(1f),
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 18.dp, bottom = 40.dp),
                 ) {

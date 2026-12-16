@@ -65,6 +65,17 @@ class LibraryViewModel(
     private var refreshGeneration = 0
     private var refreshStartedAtNanos = 0L
     private var cancelRequested = false
+    private var gridFirstVisibleItemIndex = 0
+    private var gridFirstVisibleItemScrollOffset = 0
+
+    /** In-memory grid scroll snapshot restored by a fresh Library composition. */
+    val initialGridFirstVisibleItemIndex: Int get() = gridFirstVisibleItemIndex
+    val initialGridFirstVisibleItemScrollOffset: Int get() = gridFirstVisibleItemScrollOffset
+
+    fun onGridScrollChanged(index: Int, offset: Int) {
+        gridFirstVisibleItemIndex = index.coerceAtLeast(0)
+        gridFirstVisibleItemScrollOffset = offset.coerceAtLeast(0)
+    }
 
     init {
         libraryRepository.observeLibrary()

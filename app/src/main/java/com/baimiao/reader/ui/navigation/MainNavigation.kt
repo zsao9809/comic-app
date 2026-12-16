@@ -22,6 +22,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -53,6 +56,8 @@ import com.baimiao.reader.ui.screens.profile.ProfileScreen
 import com.baimiao.reader.ui.screens.profile.ProfileViewModel
 import com.baimiao.reader.ui.screens.reader.ReaderScreen
 import com.baimiao.reader.ui.screens.reader.ReaderViewModel
+import com.baimiao.reader.ui.screens.search.SearchResultsScreen
+import com.baimiao.reader.ui.screens.search.SearchResultsViewModel
 import com.baimiao.reader.ui.screens.settings.AboutScreen
 import com.baimiao.reader.ui.screens.settings.PrivacyScreen
 import com.baimiao.reader.ui.screens.settings.ReaderSettingsScreen
@@ -70,14 +75,18 @@ fun MainNavigation(
     viewModelFactory: BaimiaoViewModelFactory,
 ) {
     val navController = rememberNavController()
-    // One in-memory Explore session for the lifetime of this Activity: tab switches and fresh
-    // Explore entries reuse the same ViewModel instead of reloading. Search state is not
-    // persisted, so process death/recreation starts from a fresh Explore load (only the focus
-    // request counter may be restored from Activity saved state).
-    val exploreSessionOwner = checkNotNull(LocalViewModelStoreOwner.current)
+    // One in-memory session per top-level tab for the lifetime of this Activity: tab switches
+    // reuse the same ViewModel instead of reloading. Content/scroll state is not persisted, so
+    // process death/recreation starts from fresh ViewModels (only Activity-restorable requests
+    // such as the Explore focus counter may be restored from Activity saved state).
+    val sessionOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
     val showBottomBar = route in Destinations.topLevel
+    var homeReselect by rememberSaveable { mutableStateOf(0) }
+    var exploreReselect by rememberSaveable { mutableStateOf(0) }
+    var libraryReselect by rememberSaveable { mutableStateOf(0) }
+    var profileReselect by rememberSaveable { mutableStateOf(0) }
     val isOnline = LocalIsOnline.current
     // Every top-level page shares the same global banner/inset so their brand headers stay
     // aligned offline as well as online.
@@ -101,7 +110,18 @@ fun MainNavigation(
                 ) {
                     BaimiaoBottomBar(
                         currentRoute = route,
-                        onTabSelected = { tab -> navController.switchTopLevel(tab.route) },
+                        onTabSelected = { tab ->
+                            if (route == tab.route) {
+                                when (tab.route) {
+                                    Destinations.HOME -> homeReselect++
+                                    Destinations.EXPLORE -> exploreReselect++
+                                    Destinations.LIBRARY -> libraryReselect++
+                                    Destinations.PROFILE -> profileReselect++
+                                }
+                            } else {
+                                navController.switchTopLevel(tab.route)
+                            }
+                        },
                         modifier = Modifier.widthIn(max = 760.dp),
                     )
                 }
@@ -141,7 +161,11 @@ fun MainNavigation(
                 popExitTransition = { fadeOut(tween(140)) },
             ) {
                 composable(Destinations.HOME) {
-                    val vm: HomeViewModel = viewModel(factory = viewModelFactory)
+                    val vm: HomeViewModel = viewModel(
+                        viewModelStoreOwner = sessionOwner,
+                        key = "home_session",
+                        factory = viewModelFactory,
+                    )
                     ResponsiveTopLevel {
                         HomeScreen(
                             viewModel = vm,
@@ -151,14 +175,16 @@ fun MainNavigation(
                             onContinueReading = { sourceId, mangaId, chapterId ->
                                 navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
                             },
-                            onOpenExplore = { navController.openExplore(focusSearch = true) },
+                            onOpenSearch = { navController.openExplore(focusSearch = true) },
+                            onOpenExplore = { navController.switchTopLevel(Destinations.EXPLORE) },
                             onOpenLibrary = { navController.switchTopLevel(Destinations.LIBRARY) },
+                            reselectSignal = homeReselect,
                         )
                     }
                 }
                 composable(Destinations.EXPLORE) { entry ->
                     val vm: ExploreViewModel = viewModel(
-                        viewModelStoreOwner = exploreSessionOwner,
+                        viewModelStoreOwner = sessionOwner,
                         key = "explore_session",
                         factory = viewModelFactory,
                     )
@@ -184,11 +210,16 @@ fun MainNavigation(
                             onOpenManga = { sourceId, mangaId ->
                                 navController.navigate(Destinations.details(sourceId, mangaId))
                             },
+                            reselectSignal = exploreReselect,
                         )
                     }
                 }
                 composable(Destinations.LIBRARY) {
-                    val vm: LibraryViewModel = viewModel(factory = viewModelFactory)
+                    val vm: LibraryViewModel = viewModel(
+                        viewModelStoreOwner = sessionOwner,
+                        key = "library_session",
+                        factory = viewModelFactory,
+                    )
                     ResponsiveTopLevel {
                         LibraryScreen(
                             viewModel = vm,
@@ -199,11 +230,16 @@ fun MainNavigation(
                                 navController.navigate(Destinations.reader(sourceId, mangaId, chapterId))
                             },
                             onDiscover = { navController.switchTopLevel(Destinations.EXPLORE) },
+                            reselectSignal = libraryReselect,
                         )
                     }
                 }
                 composable(Destinations.PROFILE) {
-                    val vm: ProfileViewModel = viewModel(factory = viewModelFactory)
+                    val vm: ProfileViewModel = viewModel(
+                        viewModelStoreOwner = sessionOwner,
+                        key = "profile_session",
+                        factory = viewModelFactory,
+                    )
                     ResponsiveTopLevel {
                         ProfileScreen(
                             viewModel = vm,
@@ -212,6 +248,7 @@ fun MainNavigation(
                             onSettings = { navController.navigate(Destinations.SETTINGS) },
                             onSource = { navController.navigate(Destinations.SOURCE_INFO) },
                             onAbout = { navController.navigate(Destinations.ABOUT) },
+                            reselectSignal = profileReselect,
                         )
                     }
                 }
@@ -236,10 +273,32 @@ fun MainNavigation(
                             },
                             onDownloads = { navController.navigate(Destinations.DOWNLOADS) },
                             onSearchAuthor = { query ->
-                                navController.openExploreSearch(query = query, sourceId = sourceId)
+                                navController.navigate(
+                                    Destinations.searchResults(query = query, sourceId = sourceId),
+                                )
                             },
                             onSearchTag = { query ->
-                                navController.openExploreSearch(query = query, sourceId = sourceId)
+                                navController.navigate(
+                                    Destinations.searchResults(query = query, sourceId = sourceId),
+                                )
+                            },
+                        )
+                    }
+                }
+                composable(
+                    route = Destinations.SEARCH_RESULTS,
+                    arguments = listOf(
+                        navArgument(Destinations.ARG_QUERY) { type = NavType.StringType },
+                        navArgument(Destinations.ARG_SOURCE_ID) { type = NavType.StringType },
+                    ),
+                ) {
+                    val vm: SearchResultsViewModel = viewModel(factory = viewModelFactory)
+                    ResponsivePage {
+                        SearchResultsScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onOpenManga = { sourceId, mangaId ->
+                                navController.navigate(Destinations.details(sourceId, mangaId))
                             },
                         )
                     }
@@ -356,6 +415,7 @@ private val savedStateRoutes = listOf(
     Destinations.LIBRARY,
     Destinations.PROFILE,
     Destinations.DETAILS,
+    Destinations.SEARCH_RESULTS,
     Destinations.READER,
     Destinations.DOWNLOADS,
     Destinations.HISTORY,
@@ -402,18 +462,6 @@ private fun NavHostController.openExplore(focusSearch: Boolean) {
     if (focusSearch) {
         getBackStackEntry(Destinations.EXPLORE)
             .savedStateHandle[Destinations.ARG_FOCUS_SEARCH] = true
-    }
-}
-
-private fun NavHostController.openExploreSearch(query: String, sourceId: String) {
-    // Author/tag searches open a fresh Explore stack [Home, Explore]: no Details underneath, so
-    // Back returns to Home and later tab switches cannot restore an old pushed Explore page.
-    switchTopLevel(Destinations.EXPLORE)
-    getBackStackEntry(Destinations.EXPLORE).savedStateHandle.apply {
-        this[Destinations.ARG_SEARCH_QUERY] = query
-        if (sourceId.isNotBlank()) {
-            this[Destinations.ARG_SEARCH_SOURCE_ID] = sourceId
-        }
     }
 }
 

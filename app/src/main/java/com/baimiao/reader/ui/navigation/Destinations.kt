@@ -9,6 +9,7 @@ object Destinations {
     const val PROFILE = "profile"
 
     const val DETAILS = "manga/{sourceId}/{mangaId}"
+    const val SEARCH_RESULTS = "search/{query}/{sourceId}"
     const val READER = "reader/{sourceId}/{mangaId}/{chapterId}"
     const val DOWNLOADS = "downloads"
     const val HISTORY = "history"
@@ -20,6 +21,7 @@ object Destinations {
     const val PRIVACY = "settings/privacy"
 
     const val ARG_SOURCE_ID = "sourceId"
+    const val ARG_QUERY = "query"
     const val ARG_MANGA_ID = "mangaId"
     const val ARG_CHAPTER_ID = "chapterId"
     const val ARG_AUTHOR_QUERY = "author_query"
@@ -40,6 +42,9 @@ object Destinations {
 
     fun details(sourceId: String, mangaId: String): String =
         "manga/${Uri.encode(sourceId)}/${Uri.encode(mangaId)}"
+
+    fun searchResults(query: String, sourceId: String): String =
+        "search/${Uri.encode(query)}/${Uri.encode(sourceId)}"
 
     fun reader(sourceId: String, mangaId: String, chapterId: String): String =
         "reader/${Uri.encode(sourceId)}/${Uri.encode(mangaId)}/${Uri.encode(chapterId)}"

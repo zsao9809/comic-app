@@ -48,9 +48,9 @@ ui/
 
 - 单 Activity：`MainActivity` + Compose；`enableEdgeToEdge()`，系统栏透明（`MainActivity.kt:20-47`）。
 - `BaimiaoApp` 收集 `SettingsRepository.settings` 和 `NetworkMonitor.isOnline`，用 `Crossfade(360ms)` 在 Onboarding 与主界面之间切换（`ui/BaimiaoApp.kt:36-84`）。
-- 主界面是 Navigation Compose 单 NavHost：`home / explore / library / profile / manga/{sourceId}/{mangaId} / reader/{sourceId}/{mangaId}/{chapterId} / downloads / history / settings / settings/reader / settings/source / settings/source/speed/{sourceId} / settings/about / settings/privacy`（`ui/navigation/Destinations.kt`）。底部导航只在四个 top-level route 显示。
+- 主界面是 Navigation Compose 单 NavHost：`home / explore / library / profile / manga/{sourceId}/{mangaId} / search/{query}/{sourceId} / reader/{sourceId}/{mangaId}/{chapterId} / downloads / history / settings / settings/reader / settings/source / settings/source/speed/{sourceId} / settings/about / settings/privacy`（`ui/navigation/Destinations.kt`）。底部导航只在四个 top-level route 显示；四个 tab 的 ViewModel 各自以 Activity 作用域持有并在 tab 切换间复用。
 - **没有 deep link。** Manifest 只有 `MAIN/LAUNCHER` intent-filter，NavHost 没有 `navDeepLink`；所有作品/阅读跳转都是应用内 route 字符串，内容源网站用系统浏览器打开。
-- **手工 DI。** `BaimiaoApplication.onCreate()` 创建 `AppContainer`（`BaimiaoApplication.kt:10-14`、`AppContainer.kt`）；`BaimiaoViewModelFactory` 用 `SavedStateHandle` + 显式构造器创建 11 个 ViewModel：Home、Explore、Library、Profile、Details、Reader、Settings、Source、SourceSpeedTest、History、Downloads（`ui/navigation/BaimiaoViewModelFactory.kt`）。没有 Hilt、Koin 或运行时反射图；KSP 只用于 Room 编译器。
+- **手工 DI。** `BaimiaoApplication.onCreate()` 创建 `AppContainer`（`BaimiaoApplication.kt:10-14`、`AppContainer.kt`）；`BaimiaoViewModelFactory` 用 `SavedStateHandle` + 显式构造器创建 12 个 ViewModel：Home、Explore、Library、Profile、Details、SearchResults、Reader、Settings、Source、SourceSpeedTest、History、Downloads（`ui/navigation/BaimiaoViewModelFactory.kt`）。没有 Hilt、Koin 或运行时反射图；KSP 只用于 Room 编译器。
 - `AppContainer` 同时提供：OkHttp client、`SourceSpeedProber`（独立 5s/8s 超时的测速 client）、Room、NetworkMonitor、咚漫 + MangaDex +（Debug）Demo source、SourceRegistry、各 repository、`DownloadStore`、`Semaphore(2)` 和 Coil `ImageLoader`；`DownloadRepository` 内部使用默认 `WorkManager`。ViewModel 不直接碰 Retrofit 或 DAO。
 
 ## 3. 数据流
