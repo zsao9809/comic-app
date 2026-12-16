@@ -1,6 +1,7 @@
 package com.baimiao.reader.ui.screens.details
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -64,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -114,6 +116,9 @@ import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.OfflineBanner
+import com.baimiao.reader.ui.components.SelectableCopyText
+import com.baimiao.reader.ui.components.TextSelectionCoordinator
+import com.baimiao.reader.ui.components.rememberTextSelectionCoordinator
 import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.screens.explore.normalizeTagQuery
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
@@ -140,6 +145,7 @@ fun DetailsScreen(
     val haptics = LocalHapticFeedback.current
     val view = LocalView.current
     val isDarkTheme = BaimiaoTheme.colors.isDark
+    val selectionCoordinator = rememberTextSelectionCoordinator()
     val scrolled by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 170
@@ -156,6 +162,19 @@ fun DetailsScreen(
             lastChapterPage = state.chapterPage
             listState.animateScrollToItem(if (isOnline) 3 else 4)
         }
+    }
+
+    BackHandler(enabled = selectionCoordinator.hasActiveSelection) {
+        selectionCoordinator.clearAll()
+    }
+    LaunchedEffect(isListScrolling) {
+        if (isListScrolling) {
+            selectionCoordinator.clearAll()
+        }
+    }
+    val exitScreen: () -> Unit = {
+        selectionCoordinator.clearAll()
+        onBack()
     }
 
     // Keep the status bar legible while the dark cover artwork scrolls under it.
@@ -191,7 +210,7 @@ fun DetailsScreen(
                     scrolled = true,
                     title = "作品详情",
                     showDownload = false,
-                    onBack = onBack,
+                    onBack = exitScreen,
                     onDownloads = onDownloads,
                 )
                 ErrorState(
@@ -211,6 +230,7 @@ fun DetailsScreen(
                     MangaHero(
                         state = state,
                         collapseTitleExpansion = isListScrolling,
+                        selectionCoordinator = selectionCoordinator,
                         onSearchAuthor = { author ->
                             if (state.supportsAuthorSearch) {
                                 onSearchAuthor(author)
@@ -250,6 +270,7 @@ fun DetailsScreen(
                 item(key = "description") {
                     DescriptionSection(
                         state = state,
+                        selectionCoordinator = selectionCoordinator,
                         onSearchTag = { tag ->
                             val query = normalizeTagQuery(tag)
                             if (query.isNotBlank()) {
@@ -350,7 +371,7 @@ fun DetailsScreen(
                 title = if (scrolled) state.manga?.title else null,
                 showDownload = state.manga != null,
                 supportsDownload = state.supportsDownload,
-                onBack = onBack,
+                onBack = exitScreen,
                 onDownloads = onDownloads,
             )
         }
@@ -548,6 +569,7 @@ private fun DetailIconButton(
 private fun MangaHero(
     state: DetailsUiState,
     collapseTitleExpansion: Boolean,
+    selectionCoordinator: TextSelectionCoordinator?,
     onSearchAuthor: (String) -> Unit,
 ) {
     val manga = state.manga
@@ -606,6 +628,7 @@ private fun MangaHero(
                         color = Color(0xFFF7F3E9),
                         maxLines = 2,
                         collapseSignal = collapseTitleExpansion,
+                        selectionCoordinator = selectionCoordinator,
                     )
                     Spacer(Modifier.height(9.dp))
                     val author = AuthorSearch.query(manga.author)
@@ -655,8 +678,8 @@ private fun MangaHero(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(BaimiaoSpacing.page)
-                    .padding(bottom = 36.dp),
+                    .padding(horizontal = BaimiaoSpacing.page)
+                    .padding(bottom = 26.dp),
             ) {
                 Box(
                     Modifier
@@ -757,6 +780,7 @@ private fun DetailsActions(
 @Composable
 private fun DescriptionSection(
     state: DetailsUiState,
+    selectionCoordinator: TextSelectionCoordinator?,
     onSearchTag: (String) -> Unit,
 ) {
     val manga = state.manga ?: return
@@ -764,6 +788,11 @@ private fun DescriptionSection(
     val description = manga.description?.trim().orEmpty()
     val hasTags = manga.tags.isNotEmpty()
     val metadata = state.detailMetadataItems()
+    val isLongDescription = description.length > 110 || description.lines().size > 4
+    var collapsedOverflow by remember(description) { mutableStateOf(false) }
+    var selectAllRequest by remember(manga.id, description) { mutableIntStateOf(0) }
+    val showExpandControl = isLongDescription || collapsedOverflow || expanded
+    val expandOnLongPress = !expanded && (isLongDescription || collapsedOverflow)
     Column(
         modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
     ) {
@@ -786,20 +815,39 @@ private fun DescriptionSection(
             }
         }
         if (description.isNotBlank()) {
-            Text(
+            SelectableCopyText(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = BaimiaoTheme.colors.inkMuted,
                 maxLines = if (expanded) Int.MAX_VALUE else 4,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { layout ->
+                    if (!expanded) {
+                        collapsedOverflow = layout.hasVisualOverflow
+                    }
+                },
+                onLongClick = if (expandOnLongPress) {
+                    {
+                        expanded = true
+                        selectAllRequest += 1
+                    }
+                } else {
+                    null
+                },
+                selectionRequest = selectAllRequest,
+                selectionCoordinator = selectionCoordinator,
             )
-            if (description.length > 110 || description.lines().size > 4) {
+            if (showExpandControl) {
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .heightIn(min = 48.dp)
-                        .clickable(role = Role.Button) { expanded = !expanded }
-                        .padding(horizontal = 4.dp),
+                        .clickable(role = Role.Button) {
+                            if (expanded) {
+                                selectionCoordinator?.clearAll()
+                            }
+                            expanded = !expanded
+                        },
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
@@ -810,7 +858,7 @@ private fun DescriptionSection(
                 }
             }
             if (hasTags) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(if (showExpandControl) 2.dp else 16.dp))
             }
         }
         if (hasTags) {
@@ -1119,9 +1167,7 @@ private fun DownloadAction(download: DownloadItem?, onClick: () -> Unit) {
         }
         DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
             Box(
-                modifier = Modifier
-                    .padding(8.dp)
-                    .size(18.dp),
+                modifier = Modifier.size(48.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(

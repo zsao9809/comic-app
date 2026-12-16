@@ -77,7 +77,6 @@ fun PrivacyScreen(
                 }
                 Spacer(Modifier.height(24.dp))
                 Spacer(Modifier.navigationBarsPadding())
-                Spacer(Modifier.height(24.dp))
             }
         }
     }

@@ -83,12 +83,19 @@ fun BaimiaoOptionChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shape = RoundedCornerShape(4.dp)
     Box(
         modifier = modifier
             .heightIn(min = BaimiaoSpacing.touch)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(shape)
+            .background(if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paper)
+            .border(
+                0.8.dp,
+                if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
+                shape,
+            )
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 1.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -96,15 +103,6 @@ fun BaimiaoOptionChip(
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) BaimiaoTheme.colors.onIndigo else BaimiaoTheme.colors.inkMuted,
             textAlign = TextAlign.Center,
-            modifier = Modifier
-                .clip(RoundedCornerShape(3.dp))
-                .background(if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.paper)
-                .border(
-                    0.8.dp,
-                    if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
-                    RoundedCornerShape(3.dp),
-                )
-                .padding(horizontal = 13.dp, vertical = 9.dp),
         )
     }
 }

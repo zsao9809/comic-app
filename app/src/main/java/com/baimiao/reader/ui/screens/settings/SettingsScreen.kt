@@ -100,7 +100,6 @@ fun SettingsScreen(
                             selected = state.settings.themeMode,
                             onSelect = viewModel::setThemeMode,
                         )
-                        Spacer(Modifier.height(16.dp))
                     }
 
                     SettingsSection(title = "阅读") {
@@ -119,7 +118,6 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = BaimiaoTheme.colors.inkMuted,
                         )
-                        Spacer(Modifier.height(4.dp))
                     }
 
                     SettingsSection(title = "下载") {
@@ -129,12 +127,12 @@ fun SettingsScreen(
                             checked = state.settings.downloads.wifiOnly,
                             onCheckedChange = viewModel::setWifiOnly,
                         )
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             text = "仅支持离线下载的内容源会提供下载入口；离线下载请在「我的 → 下载管理」中管理。",
                             style = MaterialTheme.typography.bodySmall,
                             color = BaimiaoTheme.colors.inkMuted,
                         )
-                        Spacer(Modifier.height(4.dp))
                     }
 
                     SettingsSection(title = "存储") {
@@ -167,7 +165,6 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = BaimiaoTheme.colors.inkMuted,
                         )
-                        Spacer(Modifier.height(4.dp))
                     }
 
                     Spacer(Modifier.height(24.dp))

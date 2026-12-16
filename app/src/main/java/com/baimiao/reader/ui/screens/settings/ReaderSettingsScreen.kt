@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +31,6 @@ import com.baimiao.reader.ui.components.SettingsSection
 import com.baimiao.reader.ui.components.SubpageHeader
 import com.baimiao.reader.ui.screens.reader.ReaderBrightnessSlider
 import com.baimiao.reader.ui.screens.reader.readerBrightnessLabel
-import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 
 @Composable
@@ -106,7 +104,6 @@ fun ReaderSettingsScreen(
                         color = BaimiaoTheme.colors.inkMuted,
                     )
                 }
-                Spacer(Modifier.height(14.dp))
             }
 
             SettingsSection(title = "画面") {
@@ -151,7 +148,6 @@ fun ReaderSettingsScreen(
                     brightness = reader.brightness,
                     onBrightnessChange = viewModel::setBrightness,
                 )
-                Spacer(Modifier.height(14.dp))
             }
 
             SettingsSection(title = "阅读时") {

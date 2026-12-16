@@ -1,33 +1,37 @@
 package com.baimiao.reader.ui.navigation
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -69,6 +73,7 @@ import com.baimiao.reader.ui.screens.settings.SourceViewModel
 import com.baimiao.reader.ui.screens.settings.SourceInfoScreen
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
+import kotlin.math.roundToInt
 
 @Composable
 fun MainNavigation(
@@ -82,6 +87,10 @@ fun MainNavigation(
     val sessionOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
+    // NavHost resolves its destination after the first composition (including restoring a
+    // non-top-level route after recreation/process restore). Treat null as unresolved, not HOME:
+    // the bar starts hidden/offscreen (progress 0) and the first resolved route snaps to its
+    // target without animating, so restore never flashes or animates the bar out.
     val showBottomBar = route in Destinations.topLevel
     var homeReselect by rememberSaveable { mutableStateOf(0) }
     var exploreReselect by rememberSaveable { mutableStateOf(0) }
@@ -92,46 +101,61 @@ fun MainNavigation(
     // aligned offline as well as online.
     val showGlobalOfflineBanner = !isOnline && route in Destinations.topLevel
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = BaimiaoTheme.colors.paper,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            AnimatedVisibility(
-                visible = showBottomBar,
-                enter = slideInVertically(animationSpec = tween(180)) { it / 2 } + fadeIn(tween(150)),
-                exit = slideOutVertically(animationSpec = tween(160)) { it / 2 } + fadeOut(tween(120)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(BaimiaoTheme.colors.paper),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BaimiaoBottomBar(
-                        currentRoute = route,
-                        onTabSelected = { tab ->
-                            if (route == tab.route) {
-                                when (tab.route) {
-                                    Destinations.HOME -> homeReselect++
-                                    Destinations.EXPLORE -> exploreReselect++
-                                    Destinations.LIBRARY -> libraryReselect++
-                                    Destinations.PROFILE -> profileReselect++
-                                }
-                            } else {
-                                navController.switchTopLevel(tab.route)
-                            }
-                        },
-                        modifier = Modifier.widthIn(max = 760.dp),
-                    )
-                }
-            }
-        },
-    ) { innerPadding ->
+    // A single progress value drives both the bar translation and the content viewport inset.
+    // It is only read inside layout/graphicsLayer, so the NavHost is not recomposed per frame.
+    val bottomBarProgress = remember { Animatable(0f) }
+    var hasResolvedRoute by remember { mutableStateOf(false) }
+    LaunchedEffect(route) {
+        val resolvedRoute = route ?: return@LaunchedEffect
+        val target = if (resolvedRoute in Destinations.topLevel) 1f else 0f
+        if (!hasResolvedRoute) {
+            hasResolvedRoute = true
+            // First resolved destination (fresh HOME launch or restored deep route): snap to
+            // target without running an entrance/exit animation.
+            bottomBarProgress.snapTo(target)
+        } else if (bottomBarProgress.value != target) {
+            // Subsequent route changes animate from the current progress; a new route cancels
+            // an in-flight animation and continues from wherever the bar currently is.
+            bottomBarProgress.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = if (target == 1f) 180 else 160),
+            )
+        }
+    }
+    val density = LocalDensity.current
+    val navigationBarBottom = WindowInsets.navigationBars
+        .asPaddingValues()
+        .calculateBottomPadding()
+    // Matches BaimiaoBottomBar: hairline + tab row + navigation bar bottom inset.
+    val bottomBarHeightPx = with(density) {
+        BaimiaoSpacing.bottomBar.roundToPx() +
+            BaimiaoSpacing.hairline.roundToPx() +
+            navigationBarBottom.roundToPx()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BaimiaoTheme.colors.paper),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding()),
+                .layout { measurable, constraints ->
+                    val insetPx = (bottomBarHeightPx * bottomBarProgress.value)
+                        .roundToInt()
+                        .coerceIn(0, minOf(bottomBarHeightPx, constraints.maxHeight))
+                    val viewportHeight = (constraints.maxHeight - insetPx).coerceAtLeast(0)
+                    val placeable = measurable.measure(
+                        constraints.copy(
+                            minHeight = viewportHeight,
+                            maxHeight = viewportHeight,
+                        ),
+                    )
+                    layout(placeable.width, constraints.maxHeight) {
+                        placeable.placeRelative(0, 0)
+                    }
+                },
         ) {
             if (showGlobalOfflineBanner) {
                 OfflineBanner(
@@ -406,6 +430,42 @@ fun MainNavigation(
                 }
             }
         }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val insetPx = (bottomBarHeightPx * bottomBarProgress.value)
+                        .roundToInt()
+                        .coerceIn(0, bottomBarHeightPx)
+                    translationY = (bottomBarHeightPx - insetPx).toFloat()
+                }
+                .background(BaimiaoTheme.colors.paper),
+            contentAlignment = Alignment.Center,
+        ) {
+            BaimiaoBottomBar(
+                currentRoute = route ?: Destinations.HOME,
+                onTabSelected = { tab ->
+                    // Route has already changed during the exit animation, so don't navigate.
+                    if (showBottomBar && route != null) {
+                        if (route == tab.route) {
+                            when (tab.route) {
+                                Destinations.HOME -> homeReselect++
+                                Destinations.EXPLORE -> exploreReselect++
+                                Destinations.LIBRARY -> libraryReselect++
+                                Destinations.PROFILE -> profileReselect++
+                            }
+                        } else {
+                            navController.switchTopLevel(tab.route)
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .then(if (showBottomBar) Modifier else Modifier.clearAndSetSemantics {}),
+            )
+        }
     }
 }
 
@@ -467,7 +527,21 @@ private fun NavHostController.openExplore(focusSearch: Boolean) {
 
 @Composable
 private fun ResponsiveTopLevel(content: @Composable () -> Unit) {
-    ResponsivePage(content = content)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BaimiaoTheme.colors.paper),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = 760.dp)
+                .fillMaxSize(),
+        ) {
+            content()
+        }
+    }
 }
 
 @Composable
@@ -481,7 +555,7 @@ private fun ResponsivePage(content: @Composable () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .widthIn(max = 760.dp)
+                .widthIn(max = 720.dp)
                 .fillMaxSize(),
         ) {
             content()

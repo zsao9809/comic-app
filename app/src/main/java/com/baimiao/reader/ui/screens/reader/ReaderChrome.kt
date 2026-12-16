@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -354,33 +355,38 @@ fun ReaderChrome(
                     color = foreground.copy(alpha = 0.78f),
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(
-                    onClick = {
-                        onInteraction()
-                        controls.onPrevious()
-                    },
-                    enabled = pageButtonsEnabled && controls.canGoPrevious,
+                Row(
+                    modifier = Modifier.offset(x = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = previousIcon,
-                        contentDescription = previousDescription,
-                        tint = foreground.copy(alpha = 0.82f),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        onInteraction()
-                        controls.onNext()
-                    },
-                    enabled = pageButtonsEnabled && controls.canGoNext,
-                ) {
-                    Icon(
-                        imageVector = nextIcon,
-                        contentDescription = nextDescription,
-                        tint = foreground.copy(alpha = 0.82f),
-                        modifier = Modifier.size(22.dp),
-                    )
+                    IconButton(
+                        onClick = {
+                            onInteraction()
+                            controls.onPrevious()
+                        },
+                        enabled = pageButtonsEnabled && controls.canGoPrevious,
+                    ) {
+                        Icon(
+                            imageVector = previousIcon,
+                            contentDescription = previousDescription,
+                            tint = foreground.copy(alpha = 0.82f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onInteraction()
+                            controls.onNext()
+                        },
+                        enabled = pageButtonsEnabled && controls.canGoNext,
+                    ) {
+                        Icon(
+                            imageVector = nextIcon,
+                            contentDescription = nextDescription,
+                            tint = foreground.copy(alpha = 0.82f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
         }

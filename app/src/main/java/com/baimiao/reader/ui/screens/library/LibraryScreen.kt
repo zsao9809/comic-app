@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -212,7 +211,7 @@ fun LibraryScreen(
                             bottom = 32.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "filters") {
                             Column {
@@ -655,30 +654,39 @@ private fun LibraryTile(
                 )
             }
             Spacer(Modifier.height(2.dp))
-            Text(
-                text = when {
-                    item.lastReadChapterId != null -> "读到 ${item.lastReadChapterTitle ?: "上次阅读"}"
-                    item.manga.latestChapter != null -> "更新至${item.manga.latestChapter}"
-                    else -> item.manga.author ?: "尚未开始"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.inkFaint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!selectionMode) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .clickable(role = Role.Button, onClick = onContinue)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    contentAlignment = Alignment.TopStart,
-                ) {
-                    Text(
-                        text = if (item.lastReadChapterId != null) "继续 ›" else "开始读 ›",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BaimiaoTheme.colors.indigo,
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 28.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when {
+                        item.lastReadChapterId != null -> "读到 ${item.lastReadChapterTitle ?: "上次阅读"}"
+                        item.manga.latestChapter != null -> "更新至${item.manga.latestChapter}"
+                        else -> item.manga.author ?: "尚未开始"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BaimiaoTheme.colors.inkFaint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!selectionMode) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 28.dp)
+                            .clickable(role = Role.Button, onClick = onContinue)
+                            .padding(start = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (item.lastReadChapterId != null) "继续 ›" else "开始读 ›",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BaimiaoTheme.colors.indigo,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

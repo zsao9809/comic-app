@@ -195,11 +195,14 @@ fun HomeScreen(
                                 title = "书架更新",
                                 actionLabel = "全部",
                                 onAction = onOpenLibrary,
+                                // Header band is 48dp tall with the 28sp title centered, so the
+                                // title has ~10dp of built-in space above/below it (at 1x font scale).
+                                // top = 8 + 10 -> 18dp visual gap from hero; bottom = 2 + 10 -> 12dp to rail.
                                 modifier = Modifier.padding(
                                     start = BaimiaoSpacing.page,
                                     end = BaimiaoSpacing.page,
-                                    top = 30.dp,
-                                    bottom = 12.dp,
+                                    top = 8.dp,
+                                    bottom = 2.dp,
                                 ),
                             )
                         }
@@ -226,11 +229,13 @@ fun HomeScreen(
                         item(key = "section-header-${section.id}") {
                             HomeSectionHeader(
                                 title = section.title,
+                                // Same 48dp header band (~10dp built-in above/below the title):
+                                // top = 22 + 10 -> 32dp visual gap above; bottom = 2 + 10 -> 12dp to content.
                                 modifier = Modifier.padding(
                                     start = BaimiaoSpacing.page,
                                     end = BaimiaoSpacing.page,
-                                    top = 32.dp,
-                                    bottom = 12.dp,
+                                    top = 22.dp,
+                                    bottom = 2.dp,
                                 ),
                             )
                         }
@@ -277,8 +282,15 @@ private fun HomeSectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    // Always reserve the same 48dp band, even without an action button, so every section
+    // title is centered identically. headlineSmall has a 28sp line height, leaving ~10dp of
+    // empty space above and below the glyphs inside the 48dp band at 1x font scale. Call
+    // sites account for that offset in their padding; the 48dp band also keeps the action
+    // TextButton's touch target.
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

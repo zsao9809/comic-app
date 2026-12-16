@@ -2,8 +2,6 @@ package com.baimiao.reader.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -11,13 +9,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,7 +26,6 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -38,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // The expanded card sits one shade above the details hero (#263A57) so it reads as a
@@ -61,6 +62,10 @@ private const val ShadowElevationDp = 6
  * truncated. Tapping a truncated title opens an in-place card over the text, anchored so the
  * first lines match the original title word for word. Tapping outside, pressing back, scrolling
  * the host list ([collapseSignal] becomes true) or changing [text] closes the card again.
+ *
+ * Long-pressing a truncated title opens the full-title card with the complete title selected so
+ * it can be copied or adjusted with the system selection handles. Long-pressing an untruncated
+ * title selects the title inline. Long-pressing text inside the card selects the full title too.
  */
 @Composable
 fun ExpandableTitleText(
@@ -70,16 +75,46 @@ fun ExpandableTitleText(
     maxLines: Int = 2,
     collapseSignal: Boolean,
     modifier: Modifier = Modifier,
+    selectionCoordinator: TextSelectionCoordinator? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var selectOnOpen by remember { mutableStateOf(false) }
+    var popupSelectionActive by remember { mutableStateOf(false) }
+    var pendingDismissJob by remember { mutableStateOf<Job?>(null) }
     var hasVisualOverflow by remember(text) { mutableStateOf(false) }
     var anchorBounds by remember { mutableStateOf(IntRect(0, 0, 0, 0)) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(text) {
+        pendingDismissJob?.cancel()
+        pendingDismissJob = null
         expanded = false
+        selectOnOpen = false
+        popupSelectionActive = false
     }
     LaunchedEffect(collapseSignal) {
-        if (collapseSignal) expanded = false
+        if (collapseSignal) {
+            pendingDismissJob?.cancel()
+            pendingDismissJob = null
+            expanded = false
+            selectOnOpen = false
+            popupSelectionActive = false
+        }
+    }
+    LaunchedEffect(expanded) {
+        if (!expanded) {
+            pendingDismissJob?.cancel()
+            pendingDismissJob = null
+            selectOnOpen = false
+            popupSelectionActive = false
+        }
+    }
+
+    val titleSelectionColors = remember(color) {
+        TextSelectionColors(
+            handleColor = color,
+            backgroundColor = color.copy(alpha = 0.30f),
+        )
     }
 
     val density = LocalDensity.current
@@ -111,18 +146,40 @@ fun ExpandableTitleText(
             )
         },
     ) {
-        Text(
+        SelectableCopyText(
             text = text,
             style = style,
             color = color,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { layoutResult -> hasVisualOverflow = layoutResult.hasVisualOverflow },
-            modifier = if (hasVisualOverflow) {
-                Modifier.clickable(role = Role.Button) { expanded = !expanded }
+            onClick = if (hasVisualOverflow) {
+                {
+                    if (!expanded) {
+                        selectionCoordinator?.clearAll()
+                    } else {
+                        pendingDismissJob?.cancel()
+                        pendingDismissJob = null
+                    }
+                    selectOnOpen = false
+                    expanded = !expanded
+                }
             } else {
-                Modifier
+                null
             },
+            onLongClick = if (hasVisualOverflow) {
+                {
+                    pendingDismissJob?.cancel()
+                    pendingDismissJob = null
+                    selectionCoordinator?.clearAll()
+                    selectOnOpen = true
+                    expanded = true
+                }
+            } else {
+                null
+            },
+            selectionColors = titleSelectionColors,
+            selectionCoordinator = selectionCoordinator,
         )
 
         if (expanded && hasVisualOverflow && anchorBounds.width > 0) {
@@ -132,7 +189,30 @@ fun ExpandableTitleText(
             )
             Popup(
                 popupPositionProvider = positionProvider,
-                onDismissRequest = { expanded = false },
+                onDismissRequest = {
+                    if (popupSelectionActive) {
+                        // Tapping the platform selection toolbar or dragging a handle can arrive
+                        // as an outside-touch event before the interaction reaches the text field;
+                        // defer dismissal briefly so that interaction/copy can cancel it. Keep an
+                        // already pending dismissal so repeated taps/back presses cannot postpone
+                        // closing indefinitely.
+                        if (pendingDismissJob?.isActive != true) {
+                            pendingDismissJob = scope.launch {
+                                delay(220L)
+                                expanded = false
+                                selectOnOpen = false
+                                popupSelectionActive = false
+                                pendingDismissJob = null
+                            }
+                        }
+                    } else {
+                        pendingDismissJob?.cancel()
+                        pendingDismissJob = null
+                        expanded = false
+                        selectOnOpen = false
+                        popupSelectionActive = false
+                    }
+                },
                 properties = PopupProperties(
                     focusable = true,
                     dismissOnBackPress = true,
@@ -157,15 +237,24 @@ fun ExpandableTitleText(
                             .verticalScroll(rememberScrollState())
                             .padding(CardPadding),
                     ) {
-                        Text(
+                        SelectableCopyText(
                             text = text,
                             style = style,
                             color = color,
-                            modifier = Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { expanded = false },
-                            ),
+                            startSelected = selectOnOpen,
+                            selectionColors = titleSelectionColors,
+                            selectionCoordinator = selectionCoordinator,
+                            onSelectionActiveChanged = { active ->
+                                popupSelectionActive = active
+                            },
+                            onSelectionInteraction = {
+                                pendingDismissJob?.cancel()
+                                pendingDismissJob = null
+                            },
+                            onCopied = {
+                                pendingDismissJob?.cancel()
+                                pendingDismissJob = null
+                            },
                         )
                     }
                 }

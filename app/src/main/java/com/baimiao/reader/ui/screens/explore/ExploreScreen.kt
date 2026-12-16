@@ -246,47 +246,61 @@ fun ExploreScreen(
                         bottom = 32.dp,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(
+                        if (state.hasSearched) 18.dp else 12.dp,
+                    ),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "search-bar") {
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .onGloballyPositioned { coordinates ->
-                                    searchRowBounds = coordinates.boundsInRoot()
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
+                                .then(
+                                    if (state.hasSearched) {
+                                        Modifier
+                                    } else {
+                                        Modifier.padding(bottom = 6.dp)
+                                    },
+                                ),
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .onGloballyPositioned { coordinates ->
-                                        searchFieldBounds = coordinates.boundsInRoot()
+                                        searchRowBounds = coordinates.boundsInRoot()
                                     },
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                SearchField(
-                                    value = state.query,
-                                    onValueChange = viewModel::onQueryChange,
-                                    focusRequester = searchFocusRequester,
-                                    onSearch = {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .onGloballyPositioned { coordinates ->
+                                            searchFieldBounds = coordinates.boundsInRoot()
+                                        },
+                                ) {
+                                    SearchField(
+                                        value = state.query,
+                                        onValueChange = viewModel::onQueryChange,
+                                        focusRequester = searchFocusRequester,
+                                        onSearch = {
+                                            clearSearchFocus()
+                                            viewModel.submitQuery()
+                                        },
+                                        onClear = {
+                                            viewModel.clearQuery()
+                                            clearSearchFocus()
+                                        },
+                                        onFocusChanged = { searchFocused = it },
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                DiscoverFilterButton(
+                                    activeCount = state.activeFilterCount,
+                                    onClick = {
                                         clearSearchFocus()
-                                        viewModel.submitQuery()
+                                        showFilters = true
                                     },
-                                    onClear = {
-                                        viewModel.clearQuery()
-                                        clearSearchFocus()
-                                    },
-                                    onFocusChanged = { searchFocused = it },
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
-                            DiscoverFilterButton(
-                                activeCount = state.activeFilterCount,
-                                onClick = {
-                                    clearSearchFocus()
-                                    showFilters = true
-                                },
-                            )
                         }
                     }
 
@@ -412,7 +426,7 @@ fun ExploreScreen(
                         item(span = { GridItemSpan(maxLineSpan) }, key = "ranking-header") {
                             SectionHeader(
                                 title = "热门作品",
-                                modifier = Modifier.padding(top = 8.dp),
+                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
 
@@ -437,14 +451,17 @@ fun ExploreScreen(
                             }
                         } else {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "ranking") {
+                                val rows = state.popular.take(3)
                                 Column {
-                                    state.popular.take(3).forEachIndexed { index, manga ->
+                                    rows.forEachIndexed { index, manga ->
                                         RankingRow(
                                             index = index + 1,
                                             manga = manga,
                                             onClick = { onOpenManga(manga.sourceId, manga.id) },
+                                            topPadding = if (index == 0) 0.dp else 10.dp,
+                                            bottomPadding = if (index == rows.lastIndex) 0.dp else 10.dp,
                                         )
-                                        if (index < 2 && index < state.popular.take(3).lastIndex) {
+                                        if (index < rows.lastIndex) {
                                             HorizontalDivider(
                                                 thickness = 0.6.dp,
                                                 color = BaimiaoTheme.colors.rule,
@@ -458,7 +475,7 @@ fun ExploreScreen(
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "more-header") {
                                     SectionHeader(
                                         title = "继续发现",
-                                        modifier = Modifier.padding(top = 10.dp),
+                                        modifier = Modifier.padding(top = 12.dp),
                                     )
                                 }
                                 items(
@@ -466,11 +483,13 @@ fun ExploreScreen(
                                     key = { "popular-${it.key.value}" },
                                     contentType = { "popular" },
                                 ) { manga ->
-                                    AccessibleMangaTile(
-                                        manga = manga,
-                                        onClick = { onOpenManga(manga.sourceId, manga.id) },
-                                        showChapter = true,
-                                    )
+                                    Box(modifier = Modifier.padding(bottom = 6.dp)) {
+                                        AccessibleMangaTile(
+                                            manga = manga,
+                                            onClick = { onOpenManga(manga.sourceId, manga.id) },
+                                            showChapter = true,
+                                        )
+                                    }
                                 }
                             }
 
@@ -653,19 +672,21 @@ private fun ExploreHeader(
 }
 
 @Composable
-private fun DiscoverFilterButton(
+internal fun DiscoverFilterButton(
     activeCount: Int,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "filter_button",
 ) {
     val description = if (activeCount > 0) "筛选，已选 $activeCount 项" else "筛选"
     Row(
-        modifier = Modifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
             .heightIn(min = 50.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(BaimiaoTheme.colors.paperRaised)
             .border(0.8.dp, BaimiaoTheme.colors.rule, RoundedCornerShape(4.dp))
-            .testTag("filter_button")
+            .testTag(testTag)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(horizontal = 11.dp, vertical = 8.dp),
@@ -915,6 +936,25 @@ private fun ResultsToolbar(
                     )
                 }
             }
+            if (filterCount > 0) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button, onClick = onClearFilters)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "清除全部筛选",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BaimiaoTheme.colors.indigo,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
         }
         if (summary.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
@@ -933,22 +973,6 @@ private fun ResultsToolbar(
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
-            }
-        }
-        if (filterCount > 0) {
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClick = onClearFilters)
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = "清除全部筛选",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = BaimiaoTheme.colors.indigo,
-                )
             }
         }
     }
@@ -1075,12 +1099,14 @@ private fun RankingRow(
     index: Int,
     manga: Manga,
     onClick: () -> Unit,
+    topPadding: Dp = 10.dp,
+    bottomPadding: Dp = 10.dp,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(top = topPadding, bottom = bottomPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1145,7 +1171,10 @@ private fun RankingSkeleton(modifier: Modifier = Modifier) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 10.dp),
+                    .padding(
+                        top = if (index == 0) 0.dp else 10.dp,
+                        bottom = if (index == 2) 0.dp else 10.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -1269,7 +1298,7 @@ private fun ChoicePill(
 }
 
 @Composable
-private fun FilterSheet(
+internal fun FilterSheet(
     initialFilters: SearchFilters,
     query: String = initialFilters.query,
     tags: List<SourceTag>,

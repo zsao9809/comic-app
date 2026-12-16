@@ -7,6 +7,7 @@ import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.SearchFilters
 import com.baimiao.reader.core.model.SourceException
+import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.core.model.asSourceException
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
@@ -33,8 +34,65 @@ data class SearchResultsUiState(
     val hasMore: Boolean = false,
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
+    val isRefreshing: Boolean = false,
     val error: SourceException? = null,
+    val refreshError: SourceException? = null,
+    val filters: SearchFilters = SearchFilters(),
+    val tags: List<SourceTag> = emptyList(),
+    val supportsStatusFilter: Boolean = true,
+    val supportsStatusWithQuery: Boolean = true,
+    val supportedSorts: Set<MangaSort> = MangaSort.entries.toSet(),
+    val supportsSortFilter: Boolean = supportedSorts.isNotEmpty(),
+    val supportsTagFilter: Boolean = true,
+    val supportsTagWithQuery: Boolean = true,
+    val supportsMultiTagFilter: Boolean = true,
+) {
+    val activeFilterCount: Int
+        get() {
+            val cleanQuery = query.trim()
+            val defaultSort = defaultSortFor(cleanQuery, supportedSorts)
+            val sortCount = if (supportsSortFilter && filters.sort != defaultSort) 1 else 0
+            return filters.tagIds.size + filters.statuses.size + sortCount
+        }
+}
+
+private data class SourceFilterCapabilities(
+    val supportedSorts: Set<MangaSort>,
+    val supportsSortFilter: Boolean,
+    val supportsStatusFilter: Boolean,
+    val supportsStatusWithQuery: Boolean,
+    val supportsTagFilter: Boolean,
+    val supportsTagWithQuery: Boolean,
+    val supportsMultiTagFilter: Boolean,
 )
+
+private fun resolveCapabilities(source: ComicSource?): SourceFilterCapabilities {
+    if (source == null) {
+        return SourceFilterCapabilities(
+            supportedSorts = MangaSort.entries.toSet(),
+            supportsSortFilter = true,
+            supportsStatusFilter = true,
+            supportsStatusWithQuery = true,
+            supportsTagFilter = true,
+            supportsTagWithQuery = true,
+            supportsMultiTagFilter = true,
+        )
+    }
+    val supportedSorts = runCatching { source.supportedSorts }
+        .getOrNull()
+        ?: MangaSort.entries.toSet()
+    return SourceFilterCapabilities(
+        supportedSorts = supportedSorts,
+        supportsSortFilter = runCatching { source.supportsSortFilter }
+            .getOrNull()
+            ?: supportedSorts.isNotEmpty(),
+        supportsStatusFilter = runCatching { source.supportsStatusFilter }.getOrDefault(true),
+        supportsStatusWithQuery = runCatching { source.supportsStatusWithQuery }.getOrDefault(true),
+        supportsTagFilter = runCatching { source.supportsTagFilter }.getOrDefault(true),
+        supportsTagWithQuery = runCatching { source.supportsTagWithQuery }.getOrDefault(true),
+        supportsMultiTagFilter = runCatching { source.supportsMultiTagFilter }.getOrDefault(true),
+    )
+}
 
 class SearchResultsViewModel(
     savedStateHandle: SavedStateHandle,
@@ -54,6 +112,12 @@ class SearchResultsViewModel(
                 if (sources.contains(initialSourceId)) sources.get(initialSourceId) else null
             }.getOrNull()
         }
+    private val initialCapabilities: SourceFilterCapabilities =
+        resolveCapabilities(resolvedSource)
+    private val initialFilters: SearchFilters = SearchFilters(
+        query = initialQuery,
+        sort = defaultSortFor(initialQuery, initialCapabilities.supportedSorts),
+    )
     private val initialError: SourceException? = when {
         initialQuery.isBlank() -> SourceException.NotFound()
         resolvedSource == null -> SourceException.Unknown()
@@ -65,6 +129,14 @@ class SearchResultsViewModel(
             query = initialQuery,
             sourceId = initialSourceId,
             sourceName = resolvedSource?.name.orEmpty(),
+            filters = initialFilters,
+            supportsStatusFilter = initialCapabilities.supportsStatusFilter,
+            supportsStatusWithQuery = initialCapabilities.supportsStatusWithQuery,
+            supportedSorts = initialCapabilities.supportedSorts,
+            supportsSortFilter = initialCapabilities.supportsSortFilter,
+            supportsTagFilter = initialCapabilities.supportsTagFilter,
+            supportsTagWithQuery = initialCapabilities.supportsTagWithQuery,
+            supportsMultiTagFilter = initialCapabilities.supportsMultiTagFilter,
             isLoading = initialError == null,
             error = initialError,
         ),
@@ -73,6 +145,8 @@ class SearchResultsViewModel(
 
     private var loadJob: Job? = null
     private var generation = 0L
+    private var tagsLoaded = false
+    private var tagsLoading = false
 
     init {
         if (initialQuery.isNotBlank()) {
@@ -81,31 +155,30 @@ class SearchResultsViewModel(
         val source = resolvedSource
         if (initialQuery.isNotBlank() && source != null) {
             loadFirstPage(
-                query = initialQuery,
+                filters = initialFilters,
                 sourceId = initialSourceId,
-                source = source,
                 resetState = false,
             )
         }
+        ensureTagsLoaded()
     }
 
     fun loadMore() {
         val current = _state.value
-        if (!current.hasMore || current.isLoading || current.isLoadingMore) return
-        val source = resolvedSource ?: return
+        if (!current.hasMore || current.isLoading || current.isLoadingMore || current.isRefreshing) return
+        if (current.refreshError != null) return
+        if (resolvedSource == null) return
         val query = current.query
         if (query.isBlank()) return
         val sourceId = current.sourceId
+        if (sourceId.isBlank()) return
         val offset = current.results.size
+        val filters = current.filters.copy(query = query)
 
         val requestGeneration = ++generation
         loadJob?.cancel()
         _state.update { it.copy(isLoadingMore = true, error = null) }
         loadJob = viewModelScope.launch {
-            val filters = SearchFilters(
-                query = query,
-                sort = defaultSortFor(query, supportedSortsFor(source)),
-            )
             try {
                 val page = catalogRepository.search(
                     filters = filters,
@@ -140,8 +213,7 @@ class SearchResultsViewModel(
 
     fun retry() {
         val current = _state.value
-        val source = resolvedSource
-        if (current.query.isBlank() || source == null) {
+        if (current.query.isBlank() || current.sourceId.isBlank() || resolvedSource == null) {
             ++generation
             loadJob?.cancel()
             loadJob = null
@@ -152,49 +224,43 @@ class SearchResultsViewModel(
                     hasMore = false,
                     isLoading = false,
                     isLoadingMore = false,
+                    isRefreshing = false,
                     error = if (current.query.isBlank()) {
                         SourceException.NotFound()
                     } else {
                         SourceException.Unknown()
                     },
+                    refreshError = null,
                 )
             }
             return
         }
         loadFirstPage(
-            query = current.query,
+            filters = current.filters.copy(query = current.query),
             sourceId = current.sourceId,
-            source = source,
             resetState = true,
         )
     }
 
-    private fun loadFirstPage(
-        query: String,
-        sourceId: String,
-        source: ComicSource,
-        resetState: Boolean,
-    ) {
+    fun refresh() {
+        val current = _state.value
+        if (current.query.isBlank() || current.sourceId.isBlank() || resolvedSource == null) return
+        if (current.isLoading || current.isRefreshing) return
+        ensureTagsLoaded()
+
         val requestGeneration = ++generation
         loadJob?.cancel()
-        if (resetState) {
-            _state.update {
-                it.copy(
-                    results = emptyList(),
-                    total = null,
-                    hasMore = false,
-                    isLoading = true,
-                    isLoadingMore = false,
-                    error = null,
-                )
-            }
-        }
-        val supportedSorts = supportedSortsFor(source)
-        loadJob = viewModelScope.launch {
-            val filters = SearchFilters(
-                query = query,
-                sort = defaultSortFor(query, supportedSorts),
+        _state.update {
+            it.copy(
+                isLoadingMore = false,
+                isRefreshing = true,
+                error = if (it.results.isNotEmpty()) null else it.error,
+                refreshError = null,
             )
+        }
+        val filters = current.filters.copy(query = current.query)
+        val sourceId = current.sourceId
+        loadJob = viewModelScope.launch {
             try {
                 val page = catalogRepository.search(
                     filters = filters,
@@ -210,7 +276,101 @@ class SearchResultsViewModel(
                         hasMore = page.hasMore && items.isNotEmpty(),
                         isLoading = false,
                         isLoadingMore = false,
+                        isRefreshing = false,
                         error = null,
+                        refreshError = null,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (requestGeneration == generation) {
+                    val failure = error.asSourceException()
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            isRefreshing = false,
+                            error = failure,
+                            refreshError = failure,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun applyFilters(filters: SearchFilters) {
+        val current = _state.value
+        if (current.query.isBlank() || current.sourceId.isBlank() || resolvedSource == null) return
+        val cleanQuery = current.query.trim()
+        if (cleanQuery.isBlank()) return
+        val supportedSorts = current.supportedSorts
+        val defaultSort = defaultSortFor(cleanQuery, supportedSorts)
+        var normalized = filters.copy(query = cleanQuery)
+        if (!current.supportsStatusFilter || !current.supportsStatusWithQuery) {
+            normalized = normalized.copy(statuses = emptySet())
+        }
+        if (!current.supportsTagFilter || !current.supportsTagWithQuery) {
+            normalized = normalized.copy(tagIds = emptySet())
+        } else if (!current.supportsMultiTagFilter && normalized.tagIds.size > 1) {
+            normalized = normalized.copy(tagIds = setOf(normalized.tagIds.first()))
+        }
+        val sort = when {
+            supportedSorts.isEmpty() -> defaultSort
+            normalized.sort !in supportedSorts -> defaultSort
+            else -> normalized.sort
+        }
+        normalized = normalized.copy(sort = sort)
+        if (normalized == current.filters) return
+        _state.update { it.copy(filters = normalized) }
+        loadFirstPage(
+            filters = normalized,
+            sourceId = current.sourceId,
+            resetState = true,
+        )
+    }
+
+    private fun loadFirstPage(
+        filters: SearchFilters,
+        sourceId: String,
+        resetState: Boolean,
+    ) {
+        val requestGeneration = ++generation
+        loadJob?.cancel()
+        if (resetState) {
+            _state.update {
+                it.copy(
+                    results = emptyList(),
+                    total = null,
+                    hasMore = false,
+                    isLoading = true,
+                    isLoadingMore = false,
+                    isRefreshing = false,
+                    error = null,
+                    refreshError = null,
+                )
+            }
+        }
+        loadJob = viewModelScope.launch {
+            try {
+                val page = catalogRepository.search(
+                    filters = filters,
+                    offset = 0,
+                    sourceId = sourceId,
+                )
+                if (requestGeneration != generation) return@launch
+                _state.update { state ->
+                    val items = page.items.distinctBy { it.key.value }
+                    state.copy(
+                        results = items,
+                        total = page.total,
+                        hasMore = page.hasMore && items.isNotEmpty(),
+                        isLoading = false,
+                        isLoadingMore = false,
+                        isRefreshing = false,
+                        error = null,
+                        refreshError = null,
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -221,7 +381,9 @@ class SearchResultsViewModel(
                         it.copy(
                             isLoading = false,
                             isLoadingMore = false,
+                            isRefreshing = false,
                             error = error.asSourceException(),
+                            refreshError = null,
                         )
                     }
                 }
@@ -229,11 +391,34 @@ class SearchResultsViewModel(
         }
     }
 
-    private fun supportedSortsFor(source: ComicSource): Set<MangaSort> =
-        runCatching { source.supportedSorts }
-            .getOrNull()
-            ?.ifEmpty { MangaSort.entries.toSet() }
-            ?: MangaSort.entries.toSet()
+    fun ensureTagsLoaded() {
+        loadTags()
+    }
+
+    private fun loadTags() {
+        if (resolvedSource == null || initialQuery.isBlank()) return
+        if (!initialCapabilities.supportsTagFilter ||
+            !initialCapabilities.supportsTagWithQuery
+        ) {
+            return
+        }
+        if (tagsLoading || tagsLoaded) return
+        tagsLoading = true
+        viewModelScope.launch {
+            try {
+                val loaded = catalogRepository.tags(initialSourceId)
+                _state.update { it.copy(tags = loaded) }
+                tagsLoaded = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _state.update { it.copy(tags = emptyList()) }
+                tagsLoaded = false
+            } finally {
+                tagsLoading = false
+            }
+        }
+    }
 
     private fun recordSearch(query: String) {
         val normalized = query.trim()

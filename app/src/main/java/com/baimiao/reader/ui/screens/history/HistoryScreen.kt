@@ -132,7 +132,7 @@ fun HistoryScreen(
                     body = "打开的章节会自动留在这里，方便你随时回到中断的那一页。",
                     actionLabel = "去发现",
                     onAction = onDiscover,
-                    modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -140,7 +140,7 @@ fun HistoryScreen(
                         start = BaimiaoSpacing.page,
                         end = BaimiaoSpacing.page,
                         top = 4.dp,
-                        bottom = 40.dp,
+                        bottom = 24.dp,
                     ),
                 ) {
                     groups.forEach { group ->
@@ -187,7 +187,6 @@ fun HistoryScreen(
                     }
                     item(key = "footer") {
                         Spacer(Modifier.navigationBarsPadding())
-                        Spacer(Modifier.height(20.dp))
                     }
                 }
             }

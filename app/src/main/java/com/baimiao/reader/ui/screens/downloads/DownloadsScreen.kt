@@ -145,14 +145,14 @@ fun DownloadsScreen(
                     body = state.error.orEmpty(),
                     actionLabel = "重试",
                     onAction = viewModel::retryLoad,
-                    modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 state.groups.isEmpty() -> EmptyState(
                     title = "还没有下载",
                     body = "在作品详情里点下载，就能在地铁、飞机和没有信号的夜里继续阅读。",
                     actionLabel = "去发现",
                     onAction = onDiscover,
-                    modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -160,7 +160,7 @@ fun DownloadsScreen(
                         start = BaimiaoSpacing.page,
                         end = BaimiaoSpacing.page,
                         top = 8.dp,
-                        bottom = 36.dp,
+                        bottom = 24.dp,
                     ),
                 ) {
                     item(key = "summary") {
@@ -187,10 +187,11 @@ fun DownloadsScreen(
                         )
                     }
 
-                    state.groups.forEach { group ->
+                    state.groups.forEachIndexed { index, group ->
                         item(key = "group-${group.sourceId}-${group.mangaId}-header") {
                             DownloadGroupHeader(
                                 group = group,
+                                isFirst = index == 0,
                                 menuOpen = groupMenu == downloadGroupKey(group),
                                 onOpenManga = { onOpenManga(group.sourceId, group.mangaId) },
                                 onOpenMenu = { groupMenu = downloadGroupKey(group) },
@@ -216,9 +217,6 @@ fun DownloadsScreen(
                                 onRetry = { viewModel.retry(item) },
                                 onDelete = { pendingDeleteItemKey = downloadItemKey(item) },
                             )
-                        }
-                        item(key = "group-${group.sourceId}-${group.mangaId}-gap") {
-                            Spacer(Modifier.height(22.dp))
                         }
                     }
                     item(key = "nav") { Spacer(Modifier.navigationBarsPadding()) }
@@ -366,6 +364,7 @@ private fun DownloadDoneMark() {
 @Composable
 private fun DownloadGroupHeader(
     group: DownloadGroup,
+    isFirst: Boolean,
     menuOpen: Boolean,
     onOpenManga: () -> Unit,
     onOpenMenu: () -> Unit,
@@ -375,7 +374,7 @@ private fun DownloadGroupHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 6.dp),
+            .padding(top = if (isFirst) 16.dp else 24.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
