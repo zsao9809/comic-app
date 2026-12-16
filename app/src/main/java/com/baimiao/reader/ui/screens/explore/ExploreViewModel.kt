@@ -120,6 +120,7 @@ class ExploreViewModel(
     private var lastSourceId: String? = null
     private var pendingSearch: PendingSearch? = null
     private var pendingSearchJob: Job? = null
+    private var pendingSourceSwitchJob: Job? = null
 
     init {
         val authorQuery = savedStateHandle
@@ -171,6 +172,10 @@ class ExploreViewModel(
                     searchJob?.cancel()
                     initialJob?.cancel()
                     popularJob?.cancel()
+                    pendingSearchJob?.cancel()
+                    pendingSearchJob = null
+                    pendingSourceSwitchJob?.cancel()
+                    pendingSourceSwitchJob = null
                     searchGeneration++
                     initialGeneration++
                     popularGeneration++
@@ -275,8 +280,14 @@ class ExploreViewModel(
             return
         }
         if (targetSourceId != null && targetSourceId != _state.value.sourceId) {
+            val target = catalogRepository.availableSources.firstOrNull { it.id == targetSourceId }
+            val allowed = target?.isAdultContent != true ||
+                AdultContentGate.isConfirmed(targetSourceId)
+            if (!allowed) return
             pendingSearch = PendingSearch(clean, targetSourceId)
-            viewModelScope.launch { settingsRepository.setActiveSource(targetSourceId) }
+            pendingSourceSwitchJob = viewModelScope.launch {
+                settingsRepository.setActiveSource(targetSourceId)
+            }
             return
         }
         pendingSearch = null
@@ -383,38 +394,24 @@ class ExploreViewModel(
     }
 
     /**
-     * One-shot request from top-level navigation: clear any previous search state and let the
-     * screen focus its search field.
+     * One-shot request from top-level navigation: let the screen focus its search field while
+     * preserving the existing query, results and filters. Any unconsumed handoff is cancelled so
+     * it cannot overwrite what the user is about to type.
      */
     fun requestFocusSearch() {
         cancelPendingHandoff()
-        searchJob?.cancel()
-        searchGeneration++
-        popularJob?.cancel()
-        popularGeneration++
-        invalidateRefreshIndicator()
-        val defaultSort = defaultSortFor("", _state.value.supportedSorts)
         val nextFocusRequest = _state.value.focusSearchRequest + 1
         savedStateHandle[KEY_FOCUS_SEARCH_REQUEST] = nextFocusRequest
         _state.update { current ->
-            current.copy(
-                query = "",
-                activeQuery = "",
-                hasSearched = false,
-                results = emptyList(),
-                hasMore = false,
-                totalResults = null,
-                isSearching = false,
-                isLoadingMore = false,
-                isLoadingMorePopular = false,
-                isRefreshing = false,
-                error = null,
-                filters = SearchFilters(sort = defaultSort),
-                focusSearchRequest = nextFocusRequest,
-            )
+            current.copy(focusSearchRequest = nextFocusRequest)
         }
         val current = _state.value
-        if (lastSourceId != null && current.popular.isEmpty() && !current.isInitialLoading) {
+        if (
+            lastSourceId != null &&
+            !current.hasSearched &&
+            current.popular.isEmpty() &&
+            !current.isInitialLoading
+        ) {
             loadInitial(current.sourceId)
         }
     }
@@ -536,6 +533,8 @@ class ExploreViewModel(
     private fun cancelPendingHandoff() {
         pendingSearchJob?.cancel()
         pendingSearchJob = null
+        pendingSourceSwitchJob?.cancel()
+        pendingSourceSwitchJob = null
         pendingSearch = null
     }
 

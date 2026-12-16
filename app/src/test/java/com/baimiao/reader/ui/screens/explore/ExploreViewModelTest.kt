@@ -278,27 +278,70 @@ class ExploreViewModelTest {
     }
 
     @Test
-    fun `focus search request clears the previous search and bumps the request counter`() = runBlocking {
+    fun `focus search request preserves the previous search and bumps the request counter`() = runBlocking {
+        val viewModel = createViewModel()
+        withTimeout(5_000) { viewModel.state.first { !it.isInitialLoading } }
+        viewModel.submitQuery("山月")
+        val before = withTimeout(5_000) {
+            viewModel.state.first { it.hasSearched && !it.isSearching && it.results.isNotEmpty() }
+        }
+        val previousRequest = before.focusSearchRequest
+        val previousSearchCalls = graph.source.searchCalls
+        val previousPopularCalls = graph.source.popularCalls
+
+        viewModel.requestFocusSearch()
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { it.focusSearchRequest == previousRequest + 1 }
+        }
+        assertEquals("山月", state.query)
+        assertEquals("山月", state.activeQuery)
+        assertTrue(state.hasSearched)
+        assertEquals(listOf("山月记"), state.results.map { it.title })
+        assertEquals(before.results, state.results)
+        assertEquals(before.filters, state.filters)
+        assertEquals(previousSearchCalls, graph.source.searchCalls)
+        assertEquals(previousPopularCalls, graph.source.popularCalls)
+    }
+
+    @Test
+    fun `focus search request keeps filtered results and filter state without reloading`() = runBlocking {
         val viewModel = createViewModel()
         withTimeout(5_000) { viewModel.state.first { !it.isInitialLoading } }
         viewModel.submitQuery("山月")
         withTimeout(5_000) {
             viewModel.state.first { it.hasSearched && !it.isSearching && it.results.isNotEmpty() }
         }
-        val previousRequest = viewModel.state.value.focusSearchRequest
+        val callsBeforeTag = graph.source.searchCalls
+        viewModel.toggleQuickTag(graph.source.tags().first { it.id == "fantasy" })
+        val before = withTimeout(5_000) {
+            viewModel.state.first { state ->
+                state.hasSearched &&
+                    !state.isSearching &&
+                    state.filters.tagIds == setOf("fantasy") &&
+                    state.results.isNotEmpty() &&
+                    graph.source.searchCalls > callsBeforeTag &&
+                    graph.source.lastSearchFilters?.tagIds == setOf("fantasy")
+            }
+        }
+        val previousRequest = before.focusSearchRequest
+        val previousSearchCalls = graph.source.searchCalls
+        val previousPopularCalls = graph.source.popularCalls
 
         viewModel.requestFocusSearch()
 
         val state = withTimeout(5_000) {
-            viewModel.state.first {
-                it.focusSearchRequest == previousRequest + 1 && !it.hasSearched
-            }
+            viewModel.state.first { it.focusSearchRequest == previousRequest + 1 }
         }
-        assertEquals("", state.query)
-        assertEquals("", state.activeQuery)
-        assertTrue(state.results.isEmpty())
-        assertTrue(state.filters.tagIds.isEmpty())
-        assertEquals(MangaSort.POPULAR, state.filters.sort)
+        assertEquals("山月", state.query)
+        assertEquals("山月", state.activeQuery)
+        assertTrue(state.hasSearched)
+        assertEquals(setOf("fantasy"), state.filters.tagIds)
+        assertEquals(before.filters, state.filters)
+        assertEquals(before.results, state.results)
+        assertEquals(listOf("山月记"), state.results.map { it.title })
+        assertEquals(previousSearchCalls, graph.source.searchCalls)
+        assertEquals(previousPopularCalls, graph.source.popularCalls)
     }
 
     @Test

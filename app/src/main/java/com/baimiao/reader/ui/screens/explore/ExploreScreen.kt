@@ -126,7 +126,9 @@ fun ExploreScreen(
     val density = LocalDensity.current
     val searchFocusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
-    var handledFocusRequest by rememberSaveable { mutableStateOf(0) }
+    // Start from the shared session's current counter so a fresh Explore entry returning to a
+    // ViewModel with a previous focus request does not spuriously auto-focus; new requests bump it.
+    var handledFocusRequest by rememberSaveable { mutableStateOf(state.focusSearchRequest) }
 
     val clearSearchFocus: () -> Unit = {
         focusManager.clearFocus()

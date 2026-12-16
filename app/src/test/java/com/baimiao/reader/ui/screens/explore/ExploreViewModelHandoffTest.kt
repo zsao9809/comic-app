@@ -127,24 +127,27 @@ class ExploreViewModelHandoffTest {
     }
 
     @Test
-    fun `focus search request clears old search state and increments signal`() = runBlocking {
+    fun `focus search request preserves old search state and increments signal`() = runBlocking {
         val viewModel = createViewModel()
         withTimeout(5_000) { viewModel.state.first { !it.isInitialLoading } }
         viewModel.submitQuery("山月")
-        withTimeout(5_000) {
+        val before = withTimeout(5_000) {
             viewModel.state.first { it.hasSearched && !it.isSearching && it.results.isNotEmpty() }
         }
+        val previousSearchCalls = graph.source.searchCalls
+        val previousPopularCalls = graph.source.popularCalls
 
         viewModel.requestFocusSearch()
 
         val state = viewModel.state.value
-        assertFalse(state.hasSearched)
-        assertEquals("", state.query)
-        assertEquals("", state.activeQuery)
-        assertTrue(state.results.isEmpty())
-        assertTrue(state.filters.tagIds.isEmpty())
-        assertEquals(MangaSort.POPULAR, state.filters.sort)
-        assertEquals(1, state.focusSearchRequest)
+        assertTrue(state.hasSearched)
+        assertEquals("山月", state.query)
+        assertEquals("山月", state.activeQuery)
+        assertEquals(before.results, state.results)
+        assertEquals(before.filters, state.filters)
+        assertEquals(before.focusSearchRequest + 1, state.focusSearchRequest)
+        assertEquals(previousSearchCalls, graph.source.searchCalls)
+        assertEquals(previousPopularCalls, graph.source.popularCalls)
     }
 
     @Test

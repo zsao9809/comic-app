@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -69,6 +70,11 @@ fun MainNavigation(
     viewModelFactory: BaimiaoViewModelFactory,
 ) {
     val navController = rememberNavController()
+    // One in-memory Explore session for the lifetime of this Activity: tab switches and fresh
+    // Explore entries reuse the same ViewModel instead of reloading. Search state is not
+    // persisted, so process death/recreation starts from a fresh Explore load (only the focus
+    // request counter may be restored from Activity saved state).
+    val exploreSessionOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
     val showBottomBar = route in Destinations.topLevel
@@ -151,7 +157,11 @@ fun MainNavigation(
                     }
                 }
                 composable(Destinations.EXPLORE) { entry ->
-                    val vm: ExploreViewModel = viewModel(factory = viewModelFactory)
+                    val vm: ExploreViewModel = viewModel(
+                        viewModelStoreOwner = exploreSessionOwner,
+                        key = "explore_session",
+                        factory = viewModelFactory,
+                    )
                     LaunchedEffect(entry) {
                         val handle = entry.savedStateHandle
                         val focusSearch = handle.remove<Boolean>(Destinations.ARG_FOCUS_SEARCH) == true
