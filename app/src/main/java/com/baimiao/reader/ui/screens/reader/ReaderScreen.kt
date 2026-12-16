@@ -253,7 +253,6 @@ fun ReaderScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(background)
-            .displayCutoutPadding()
             .testTag("reader_screen"),
     ) {
         when {
@@ -405,6 +404,7 @@ fun ReaderScreen(
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
+                            .displayCutoutPadding()
                             .statusBarsPadding()
                             .padding(top = 68.dp)
                             .padding(horizontal = 20.dp)
@@ -1317,6 +1317,7 @@ private fun ReaderLoading(
         IconButton(
             onClick = onBack,
             modifier = Modifier
+                .displayCutoutPadding()
                 .statusBarsPadding()
                 .padding(8.dp)
                 .size(48.dp),
@@ -1364,6 +1365,7 @@ private fun ReaderFailure(
         IconButton(
             onClick = onBack,
             modifier = Modifier
+                .displayCutoutPadding()
                 .statusBarsPadding()
                 .padding(8.dp)
                 .size(48.dp),

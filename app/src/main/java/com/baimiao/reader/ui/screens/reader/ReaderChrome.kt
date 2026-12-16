@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -129,6 +130,7 @@ fun ReaderChrome(
                     ),
                 )
                 .pointerInput(Unit) { detectTapGestures(onTap = {}) }
+                .displayCutoutPadding()
                 .statusBarsPadding()
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
@@ -231,6 +233,7 @@ fun ReaderChrome(
                     ),
                 )
                 .pointerInput(Unit) { detectTapGestures(onTap = {}) }
+                .displayCutoutPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp)
                 .padding(top = 42.dp, bottom = 10.dp),
