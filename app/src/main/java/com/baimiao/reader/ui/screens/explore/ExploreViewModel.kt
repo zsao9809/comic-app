@@ -121,6 +121,25 @@ class ExploreViewModel(
     private var pendingSearch: PendingSearch? = null
     private var pendingSearchJob: Job? = null
     private var pendingSourceSwitchJob: Job? = null
+    private var gridFirstVisibleItemIndex = 0
+    private var gridFirstVisibleItemScrollOffset = 0
+    private var gridResetCounter = 0
+
+    /** Grid scroll snapshot restored by a fresh Explore composition for the shared session. */
+    val initialGridFirstVisibleItemIndex: Int get() = gridFirstVisibleItemIndex
+    val initialGridFirstVisibleItemScrollOffset: Int get() = gridFirstVisibleItemScrollOffset
+    val gridResetVersion: Int get() = gridResetCounter
+
+    fun onGridScrollChanged(index: Int, offset: Int) {
+        gridFirstVisibleItemIndex = index.coerceAtLeast(0)
+        gridFirstVisibleItemScrollOffset = offset.coerceAtLeast(0)
+    }
+
+    private fun resetGridScrollPosition() {
+        gridFirstVisibleItemIndex = 0
+        gridFirstVisibleItemScrollOffset = 0
+        gridResetCounter++
+    }
 
     init {
         val authorQuery = savedStateHandle
@@ -180,6 +199,7 @@ class ExploreViewModel(
                     initialGeneration++
                     popularGeneration++
                     refreshGeneration++
+                    resetGridScrollPosition()
                     val capabilities = capabilitiesFor(settings.activeSourceId)
                     _state.update { current ->
                         ExploreUiState(
@@ -400,6 +420,7 @@ class ExploreViewModel(
      */
     fun requestFocusSearch() {
         cancelPendingHandoff()
+        resetGridScrollPosition()
         val nextFocusRequest = _state.value.focusSearchRequest + 1
         savedStateHandle[KEY_FOCUS_SEARCH_REQUEST] = nextFocusRequest
         _state.update { current ->
@@ -580,6 +601,7 @@ class ExploreViewModel(
     }
 
     private fun resetToDiscover() {
+        resetGridScrollPosition()
         searchJob?.cancel()
         searchGeneration++
         popularJob?.cancel()
@@ -690,6 +712,7 @@ class ExploreViewModel(
     }
 
     private fun search(reset: Boolean, refreshToken: Long? = null) {
+        if (reset) resetGridScrollPosition()
         if (refreshToken == null) invalidateRefreshIndicator()
         val current = _state.value
         val generation = ++searchGeneration

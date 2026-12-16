@@ -55,6 +55,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,6 +109,7 @@ import com.baimiao.reader.ui.screens.home.AccessibleMangaTile
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import java.util.Locale
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 @Composable
@@ -125,7 +128,30 @@ fun ExploreScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
     val searchFocusRequester = remember { FocusRequester() }
-    val gridState = rememberLazyGridState()
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = viewModel.initialGridFirstVisibleItemIndex,
+        initialFirstVisibleItemScrollOffset = viewModel.initialGridFirstVisibleItemScrollOffset,
+    )
+    var handledGridReset by rememberSaveable { mutableStateOf(viewModel.gridResetVersion) }
+    LaunchedEffect(viewModel.gridResetVersion) {
+        if (viewModel.gridResetVersion > handledGridReset) {
+            handledGridReset = viewModel.gridResetVersion
+            gridState.scrollToItem(0)
+        }
+    }
+    LaunchedEffect(gridState, viewModel) {
+        snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (index, offset) -> viewModel.onGridScrollChanged(index, offset) }
+    }
+    DisposableEffect(gridState, viewModel) {
+        onDispose {
+            viewModel.onGridScrollChanged(
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset,
+            )
+        }
+    }
     // Start from the shared session's current counter so a fresh Explore entry returning to a
     // ViewModel with a previous focus request does not spuriously auto-focus; new requests bump it.
     var handledFocusRequest by rememberSaveable { mutableStateOf(state.focusSearchRequest) }

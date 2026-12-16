@@ -546,6 +546,21 @@ class ExploreViewModelTest {
     }
 
     @Test
+    fun `grid scroll position is stored and reset when a new search starts`() = runBlocking {
+        val viewModel = createViewModel()
+        withTimeout(5_000) { viewModel.state.first { !it.isInitialLoading } }
+
+        viewModel.onGridScrollChanged(7, 128)
+        assertEquals(7, viewModel.initialGridFirstVisibleItemIndex)
+        assertEquals(128, viewModel.initialGridFirstVisibleItemScrollOffset)
+
+        viewModel.submitQuery("山月")
+
+        assertEquals(0, viewModel.initialGridFirstVisibleItemIndex)
+        assertEquals(0, viewModel.initialGridFirstVisibleItemScrollOffset)
+    }
+
+    @Test
     fun `filter draft saver round trips all filter fields`() {
         val original = SearchFilters(
             query = "山月",
