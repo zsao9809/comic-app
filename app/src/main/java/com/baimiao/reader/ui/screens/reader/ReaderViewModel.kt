@@ -98,6 +98,7 @@ class ReaderViewModel(
     private val readingRepository: ReadingRepository,
     private val downloadRepository: DownloadReader,
     private val settingsRepository: SettingsRepository,
+    private val imagePrefetcher: ReaderImagePrefetcher = ReaderImagePrefetcher { },
 ) : ViewModel() {
     private val sourceId: String = savedStateHandle[Destinations.ARG_SOURCE_ID]
         ?: error("Missing sourceId")
@@ -340,6 +341,9 @@ class ReaderViewModel(
                         now.currentChapter?.id ?: loaded.chapter.id,
                         towardEnd = true,
                     )
+                    if (now.readerSettings.mode == ReaderMode.VERTICAL && !loaded.isLocal) {
+                        prefetchNextChapterImages(loaded)
+                    }
                     val beforeChapter = now.currentChapter?.id
                     _state.update {
                         applySections(it, trimmed).copy(
@@ -973,6 +977,14 @@ class ReaderViewModel(
         return LoadedChapter(chapter = chapter, pages = pages, isLocal = local.isNotEmpty())
     }
 
+    private fun prefetchNextChapterImages(section: LoadedChapter) {
+        val urls = section.pages
+            .map { it.imageUrl }
+            .filter { it.isNotBlank() }
+            .take(NEXT_CHAPTER_PREFETCH_PAGES)
+        if (urls.isNotEmpty()) imagePrefetcher.prefetch(urls)
+    }
+
     private fun buildEntries(sections: List<LoadedChapter>): List<ReaderEntry> = buildList {
         sections.forEachIndexed { index, section ->
             if (index > 0) add(ReaderEntry.Divider(section.chapter))
@@ -1194,6 +1206,7 @@ class ReaderViewModel(
         const val MAX_CHAPTER_PAGES = 50
         const val MAX_LOADED_CHAPTERS = 3
         const val MAX_LOADED_PAGES = 600
+        const val NEXT_CHAPTER_PREFETCH_PAGES = 2
     }
 
     private fun dedupeChapters(chapters: List<Chapter>): List<Chapter> =

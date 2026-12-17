@@ -12,6 +12,7 @@ import com.baimiao.reader.core.model.ChapterListPage
 import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.DownloadItem
 import com.baimiao.reader.core.model.DownloadStatus
+import com.baimiao.reader.core.model.ReaderMode
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.data.repository.DownloadReader
 import com.baimiao.reader.data.repository.ReadingRepository
@@ -87,24 +88,32 @@ class ReaderViewModelTest {
         database.close()
     }
 
-    private fun createViewModel(chapterId: String = "m1-c2"): ReaderViewModel =
+    private fun createViewModel(
+        chapterId: String = "m1-c2",
+        imagePrefetcher: ReaderImagePrefetcher = ReaderImagePrefetcher { },
+    ): ReaderViewModel =
         createViewModel(
-            SavedStateHandle(
+            handle = SavedStateHandle(
                 mapOf(
                     Destinations.ARG_SOURCE_ID to "fake",
                     Destinations.ARG_MANGA_ID to "m1",
                     Destinations.ARG_CHAPTER_ID to chapterId,
                 ),
             ),
+            imagePrefetcher = imagePrefetcher,
         )
 
-    private fun createViewModel(handle: SavedStateHandle): ReaderViewModel =
+    private fun createViewModel(
+        handle: SavedStateHandle,
+        imagePrefetcher: ReaderImagePrefetcher = ReaderImagePrefetcher { },
+    ): ReaderViewModel =
         ReaderViewModel(
             savedStateHandle = handle,
             catalogRepository = catalogRepository,
             readingRepository = readingRepository,
             downloadRepository = downloadReader,
             settingsRepository = settingsRepository,
+            imagePrefetcher = imagePrefetcher,
         ).also { viewModels += it }
 
     private fun createViewModelWithSource(
@@ -277,6 +286,51 @@ class ReaderViewModelTest {
         assertEquals("m1-c3", trimmed.currentChapter?.id)
         assertEquals(4, trimmed.currentItemIndex)
         assertEquals("m1-c2", trimmed.sections.first().chapter.id)
+    }
+
+    @Test
+    fun `vertical next chapter preload prefetches first two page images`() = runBlocking {
+        val prefetched = mutableListOf<List<String>>()
+        val viewModel = createViewModel(
+            imagePrefetcher = ReaderImagePrefetcher { prefetched += it },
+        )
+        withTimeout(10_000) {
+            viewModel.state.first { it.pages.size == 3 && !it.isLoading }
+        }
+        assertEquals(ReaderMode.VERTICAL, viewModel.state.value.readerSettings.mode)
+
+        viewModel.preloadNextChapter()
+        val loaded = withTimeout(10_000) {
+            viewModel.state.first { it.sections.size == 2 }
+        }
+
+        assertEquals(1, prefetched.size)
+        assertEquals(
+            loaded.sections.last().pages.take(2).map { it.imageUrl },
+            prefetched.single(),
+        )
+    }
+
+    @Test
+    fun `paged next chapter preload does not trigger vertical image prefetch`() = runBlocking {
+        settingsRepository.setReaderMode(ReaderMode.PAGED)
+        val prefetched = mutableListOf<List<String>>()
+        val viewModel = createViewModel(
+            imagePrefetcher = ReaderImagePrefetcher { prefetched += it },
+        )
+        withTimeout(10_000) {
+            viewModel.state.first {
+                it.pages.isNotEmpty() &&
+                    !it.isLoading &&
+                    it.readerSettings.mode == ReaderMode.PAGED
+            }
+        }
+
+        viewModel.preloadNextChapter()
+        withTimeout(10_000) { viewModel.state.first { it.sections.size == 2 } }
+        delay(50)
+
+        assertTrue(prefetched.isEmpty())
     }
 
     @Test

@@ -127,6 +127,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - **全量章节**：阅读器为了填充目录/上一话/下一话，最多请求 **50 个 chapter feed page**（MangaDex 每页 100 条，咚漫直接切分完整目录）；详情页首屏后会在后台自动继续加载，直到取完或达到同一上限。
 - **进度**：`onPageChanged` 对同一页去重，`Mutex` 串行化写入，并在写事务前再次确认当前页未变；页末标记完成，回看不清除完成（`ReaderViewModel.kt:240-263`、`ReadingRepository.saveProgress`）。
 - **显示模式**：`VERTICAL` 是 `LazyColumn` 连续阅读，支持 `pageGap`（0/8/16dp）；`PAGED` 是 `HorizontalPager`，`reverseLayout=true` 实现 RTL。两种模式都在末尾加一页 `ChapterEndPage`。
+- **纵向切话预取**：纵向模式不读取「预加载页数」，仍按位置自动加载上下话清单（末尾最后一个可见条目到达 `totalItems - 2` 时加载下一话）；仅纵向模式下，`preloadNextChapter()` 在下一话页面清单并入前通过 Coil 主动预取下一话前 2 页图片（跳过已下载章节），让用户滑过分隔页时优先命中内存/磁盘缓存。同一话内仍由 `LazyColumn` 按需组合加载，不做重复预取。
 - **手势**：双指缩放 1×–5×，双击 2.5×/复位，>1× 时拖动平移且禁用 Pager 手势；分页模式点左/右 32% 区域翻页、中间切 chrome，并按阅读方向镜像；纵向模式点击任意位置切 chrome（`ReaderPage.kt:114-153`、`ReaderScreen.kt:424-470`、`:592-593`）。缩放/平移不保存到进度。
 - **chrome**：进入时显示，3.2s 后自动隐藏；切章重新显示。顶栏返回/目录/设置，底栏页码、Slider、上一页/下一页。系统栏进入隐藏，退出恢复；屏幕常亮跟随设置（`ReaderScreen.kt:121-135`、`:100-119`）。
 - **无障碍**：分页模式提供“上一页/下一页/打开章节列表/打开阅读设置”自定义动作；纵向模式提供“上一话/下一话/显示控制栏”；页面语义为“第 x 页，共 y 页”（`ReaderScreen.kt:399-416`、`:553-562`、`ReaderPage.kt:108-113`）。

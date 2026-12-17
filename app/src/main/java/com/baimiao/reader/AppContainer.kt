@@ -35,6 +35,8 @@ import com.baimiao.reader.data.source.manhuashe.ManhuasheSource
 import com.baimiao.reader.data.source.zaimanhua.ZaimanhuaSource
 import com.baimiao.reader.demo.DemoSeeder
 import com.baimiao.reader.demo.DemoSource
+import com.baimiao.reader.ui.screens.reader.CoilReaderImagePrefetcher
+import com.baimiao.reader.ui.screens.reader.ReaderImagePrefetcher
 import com.baimiao.reader.ui.screens.settings.AdultContentGate
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -260,5 +262,9 @@ class AppContainer(context: Context) {
             }
             .crossfade(150)
             .build()
+    }
+
+    val readerImagePrefetcher: ReaderImagePrefetcher by lazy {
+        CoilReaderImagePrefetcher(appContext, imageLoader)
     }
 }
