@@ -157,10 +157,11 @@ class SelectionController {
     }
 
     /**
-     * Moves one physical handle to [rawOffset] (0..text.length). Handles may cross each other:
-     * whichever handle is currently left is the start of the normalized selection and the right
-     * one is the end. When a dragged handle reaches the other handle's exact offset, the two
-     * handles swap positions so the selection keeps at least one character.
+     * Moves one physical handle to [rawOffset] (0..text.length). Either handle may move freely
+     * past the other one; the selection is always normalized between the two physical offsets,
+     * so the handle roles (start/end) swap automatically after crossing. Dragging a handle onto
+     * the exact offset currently occupied by the other handle is ignored, which keeps a minimum
+     * one-character selection without swapping positions.
      */
     fun moveHandle(session: SelectionSession, handleA: Boolean, rawOffset: Int) {
         if (active !== session) return
@@ -170,42 +171,13 @@ class SelectionController {
             return
         }
         val offset = rawOffset.coerceIn(0, length)
-        var a = session.handleAOffset.coerceIn(0, length)
-        var b = session.handleBOffset.coerceIn(0, length)
-        if (a == b) {
-            if (b < length) b += 1 else a = (a - 1).coerceAtLeast(0)
-        }
         if (handleA) {
-            if (offset == b) {
-                if (a < b) {
-                    // A was the start handle moving right onto B: swap their positions.
-                    a = offset
-                    b = (offset - 1).coerceAtLeast(0)
-                } else {
-                    // A was the end handle moving left onto B: swap their positions.
-                    a = offset
-                    b = (offset + 1).coerceAtMost(length)
-                }
-            } else {
-                a = offset
-            }
+            if (offset == session.handleBOffset) return
+            session.handleAOffset = offset
         } else {
-            if (offset == a) {
-                if (b > a) {
-                    // B was the end handle moving left onto A: swap their positions.
-                    b = offset
-                    a = (offset + 1).coerceAtMost(length)
-                } else {
-                    // B was the start handle moving right onto A: swap their positions.
-                    b = offset
-                    a = (offset - 1).coerceAtLeast(0)
-                }
-            } else {
-                b = offset
-            }
+            if (offset == session.handleAOffset) return
+            session.handleBOffset = offset
         }
-        session.handleAOffset = a
-        session.handleBOffset = b
     }
 
     fun clear() {
