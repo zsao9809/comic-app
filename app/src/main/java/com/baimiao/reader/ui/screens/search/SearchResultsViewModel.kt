@@ -16,14 +16,18 @@ import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.ui.navigation.Destinations
 import com.baimiao.reader.ui.screens.explore.defaultSortFor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val MIN_REFRESH_VISIBLE_MS = 350L
 
 data class SearchResultsUiState(
     val query: String = "",
@@ -145,6 +149,7 @@ class SearchResultsViewModel(
 
     private var loadJob: Job? = null
     private var generation = 0L
+    private var refreshStartedAtNanos = 0L
     private var tagsLoaded = false
     private var tagsLoading = false
 
@@ -249,6 +254,7 @@ class SearchResultsViewModel(
         ensureTagsLoaded()
 
         val requestGeneration = ++generation
+        refreshStartedAtNanos = System.nanoTime()
         loadJob?.cancel()
         _state.update {
             it.copy(
@@ -268,6 +274,8 @@ class SearchResultsViewModel(
                     sourceId = sourceId,
                 )
                 if (requestGeneration != generation) return@launch
+                awaitRefreshVisibilityWindow()
+                if (requestGeneration != generation) return@launch
                 _state.update { state ->
                     val items = page.items.distinctBy { it.key.value }
                     state.copy(
@@ -286,16 +294,29 @@ class SearchResultsViewModel(
             } catch (error: Exception) {
                 if (requestGeneration == generation) {
                     val failure = error.asSourceException()
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isLoadingMore = false,
-                            isRefreshing = false,
-                            error = failure,
-                            refreshError = failure,
-                        )
+                    awaitRefreshVisibilityWindow()
+                    if (requestGeneration == generation) {
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                isLoadingMore = false,
+                                isRefreshing = false,
+                                error = failure,
+                                refreshError = if (it.results.isNotEmpty()) failure else null,
+                            )
+                        }
                     }
                 }
+            }
+        }
+    }
+
+    private suspend fun awaitRefreshVisibilityWindow() {
+        val elapsedMs = (System.nanoTime() - refreshStartedAtNanos) / 1_000_000L
+        val remainingMs = MIN_REFRESH_VISIBLE_MS - elapsedMs
+        if (remainingMs > 0) {
+            withContext(NonCancellable + Dispatchers.Default) {
+                delay(remainingMs)
             }
         }
     }

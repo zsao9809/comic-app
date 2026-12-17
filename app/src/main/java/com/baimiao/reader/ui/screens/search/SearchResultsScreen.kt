@@ -13,13 +13,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -33,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,7 +51,6 @@ import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.SubpageHeader
-import com.baimiao.reader.ui.screens.explore.DiscoverFilterButton
 import com.baimiao.reader.ui.screens.explore.FilterSheet
 import com.baimiao.reader.ui.screens.home.AccessibleMangaTile
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
@@ -75,13 +81,12 @@ fun SearchResultsScreen(
                     title = "搜索结果",
                     onBack = onBack,
                     action = {
-                        DiscoverFilterButton(
+                        SearchResultsFilterButton(
                             activeCount = state.activeFilterCount,
                             onClick = {
                                 viewModel.ensureTagsLoaded()
                                 showFilters = true
                             },
-                            testTag = "search_filter_button",
                         )
                     },
                 )
@@ -152,6 +157,59 @@ fun SearchResultsScreen(
                 viewModel.applyFilters(filters)
             },
         )
+    }
+}
+
+@Composable
+private fun SearchResultsFilterButton(
+    activeCount: Int,
+    onClick: () -> Unit,
+) {
+    val description = if (activeCount > 0) {
+        "筛选和排序，已选 $activeCount 项"
+    } else {
+        "筛选和排序"
+    }
+    Box(
+        modifier = Modifier.size(48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("search_filter_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Tune,
+                contentDescription = description,
+                tint = if (activeCount > 0) {
+                    BaimiaoTheme.colors.indigo
+                } else {
+                    BaimiaoTheme.colors.ink
+                },
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        if (activeCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 2.dp)
+                    .clip(CircleShape)
+                    .background(BaimiaoTheme.colors.indigo)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = activeCount.coerceAtMost(99).toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BaimiaoTheme.colors.onIndigo,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
