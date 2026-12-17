@@ -16,11 +16,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -36,9 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // The expanded card sits one shade above the details hero (#263A57) so it reads as a
@@ -48,10 +46,19 @@ private val CardBorder = Color(0xFFF4F1E8).copy(alpha = 0.35f)
 private val CardShape = RoundedCornerShape(6.dp)
 private val CardPadding = 12.dp
 
-// Room reserved around the card for its elevation shadow. The card is placed inside the
-// popup window after this gutter, so the card's text origin still lines up with the
-// original title to the pixel. 6.dp keeps the window origin >= 0 for the details layout
-// (page padding 20.dp - 12.dp card padding = 8.dp of horizontal slack).
+// Transparent room around the card inside the Popup window for the in-window selection
+// toolbar (above) and handles (below and beside the text). The start margin is generous; the
+// end margin is kept small so the window still fits inside the screen while the card stays
+// pixel-aligned with the original title (the title block ends 20dp from the screen edge, and
+// card padding + shadow gutter + end margin = 12 + 6 + 2 = 20dp).
+private val OverlayHorizontalStart = 14.dp
+private val OverlayHorizontalEnd = 2.dp
+private val OverlayTop = 56.dp
+private val OverlayBottom = 40.dp
+
+// Room reserved around the card for its elevation shadow inside the overlay margins. The card
+// is placed inside the popup window after these gutters, so the card's text origin still lines
+// up with the original title to the pixel.
 private val ShadowGutter = 6.dp
 private val WindowMargin = 8.dp
 private const val MaxHeightFraction = 0.45f
@@ -64,8 +71,9 @@ private const val ShadowElevationDp = 6
  * the host list ([collapseSignal] becomes true) or changing [text] closes the card again.
  *
  * Long-pressing a truncated title opens the full-title card with the complete title selected so
- * it can be copied or adjusted with the system selection handles. Long-pressing an untruncated
- * title selects the title inline. Long-pressing text inside the card selects the full title too.
+ * it can be copied or adjusted with the custom selection handles and toolbar. Long-pressing an
+ * untruncated title selects the title inline. Long-pressing text inside the card selects the
+ * full title too.
  */
 @Composable
 fun ExpandableTitleText(
@@ -75,38 +83,26 @@ fun ExpandableTitleText(
     maxLines: Int = 2,
     collapseSignal: Boolean,
     modifier: Modifier = Modifier,
-    selectionCoordinator: TextSelectionCoordinator? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var selectOnOpen by remember { mutableStateOf(false) }
-    var popupSelectionActive by remember { mutableStateOf(false) }
-    var pendingDismissJob by remember { mutableStateOf<Job?>(null) }
     var hasVisualOverflow by remember(text) { mutableStateOf(false) }
     var anchorBounds by remember { mutableStateOf(IntRect(0, 0, 0, 0)) }
-    val scope = rememberCoroutineScope()
+    val inlineSelection = LocalSelectionController.current
 
     LaunchedEffect(text) {
-        pendingDismissJob?.cancel()
-        pendingDismissJob = null
         expanded = false
         selectOnOpen = false
-        popupSelectionActive = false
     }
     LaunchedEffect(collapseSignal) {
         if (collapseSignal) {
-            pendingDismissJob?.cancel()
-            pendingDismissJob = null
             expanded = false
             selectOnOpen = false
-            popupSelectionActive = false
         }
     }
     LaunchedEffect(expanded) {
         if (!expanded) {
-            pendingDismissJob?.cancel()
-            pendingDismissJob = null
             selectOnOpen = false
-            popupSelectionActive = false
         }
     }
 
@@ -122,16 +118,29 @@ fun ExpandableTitleText(
     val cardPaddingPx = with(density) { CardPadding.roundToPx() }
     val shadowGutterPx = with(density) { ShadowGutter.roundToPx() }
     val windowMarginPx = with(density) { WindowMargin.roundToPx() }
+    val overlayStartPx = with(density) { OverlayHorizontalStart.roundToPx() }
+    val overlayTopPx = with(density) { OverlayTop.roundToPx() }
+    val overlayBottomPx = with(density) { OverlayBottom.roundToPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
 
     // Reuse one position provider across recompositions; it reads the latest title bounds
     // through the lambda instead of capturing a stale IntRect.
-    val positionProvider = remember(cardPaddingPx, shadowGutterPx, windowMarginPx) {
+    val positionProvider = remember(
+        cardPaddingPx,
+        shadowGutterPx,
+        windowMarginPx,
+        overlayStartPx,
+        overlayTopPx,
+        overlayBottomPx,
+    ) {
         ExpandableTitlePositionProvider(
             titleBoundsProvider = { anchorBounds },
             cardPaddingPx = cardPaddingPx,
             shadowGutterPx = shadowGutterPx,
             windowMarginPx = windowMarginPx,
+            overlayStartPx = overlayStartPx,
+            overlayTopPx = overlayTopPx,
+            overlayBottomPx = overlayBottomPx,
         )
     }
 
@@ -155,12 +164,7 @@ fun ExpandableTitleText(
             onTextLayout = { layoutResult -> hasVisualOverflow = layoutResult.hasVisualOverflow },
             onClick = if (hasVisualOverflow) {
                 {
-                    if (!expanded) {
-                        selectionCoordinator?.clearAll()
-                    } else {
-                        pendingDismissJob?.cancel()
-                        pendingDismissJob = null
-                    }
+                    inlineSelection.clear()
                     selectOnOpen = false
                     expanded = !expanded
                 }
@@ -169,9 +173,7 @@ fun ExpandableTitleText(
             },
             onLongClick = if (hasVisualOverflow) {
                 {
-                    pendingDismissJob?.cancel()
-                    pendingDismissJob = null
-                    selectionCoordinator?.clearAll()
+                    inlineSelection.clear()
                     selectOnOpen = true
                     expanded = true
                 }
@@ -179,39 +181,19 @@ fun ExpandableTitleText(
                 null
             },
             selectionColors = titleSelectionColors,
-            selectionCoordinator = selectionCoordinator,
         )
 
         if (expanded && hasVisualOverflow && anchorBounds.width > 0) {
+            val chromePx = overlayTopPx + overlayBottomPx + 2 * shadowGutterPx
             val maxCardHeightPx = minOf(
                 (screenHeightPx * MaxHeightFraction).toInt(),
-                (screenHeightPx - 2 * (shadowGutterPx + windowMarginPx)).coerceAtLeast(0),
+                (screenHeightPx - chromePx - 2 * windowMarginPx).coerceAtLeast(0),
             )
             Popup(
                 popupPositionProvider = positionProvider,
                 onDismissRequest = {
-                    if (popupSelectionActive) {
-                        // Tapping the platform selection toolbar or dragging a handle can arrive
-                        // as an outside-touch event before the interaction reaches the text field;
-                        // defer dismissal briefly so that interaction/copy can cancel it. Keep an
-                        // already pending dismissal so repeated taps/back presses cannot postpone
-                        // closing indefinitely.
-                        if (pendingDismissJob?.isActive != true) {
-                            pendingDismissJob = scope.launch {
-                                delay(220L)
-                                expanded = false
-                                selectOnOpen = false
-                                popupSelectionActive = false
-                                pendingDismissJob = null
-                            }
-                        }
-                    } else {
-                        pendingDismissJob?.cancel()
-                        pendingDismissJob = null
-                        expanded = false
-                        selectOnOpen = false
-                        popupSelectionActive = false
-                    }
+                    expanded = false
+                    selectOnOpen = false
                 },
                 properties = PopupProperties(
                     focusable = true,
@@ -219,43 +201,68 @@ fun ExpandableTitleText(
                     dismissOnClickOutside = true,
                 ),
             ) {
-                // The outer padding is the shadow gutter. It keeps the shadow inside the
-                // popup window while the card below stays aligned with the original title.
-                Box(modifier = Modifier.padding(ShadowGutter)) {
-                    Column(
-                        modifier = Modifier
-                            .width(with(density) { (anchorBounds.width + cardPaddingPx * 2).toDp() })
-                            .heightIn(max = with(density) { maxCardHeightPx.toDp() })
-                            .shadow(
-                                elevation = ShadowElevationDp.dp,
-                                shape = CardShape,
-                                clip = false,
-                            )
-                            .clip(CardShape)
-                            .background(CardBackground)
-                            .border(1.dp, CardBorder, CardShape)
-                            .verticalScroll(rememberScrollState())
-                            .padding(CardPadding),
+                val popupSelection = rememberSelectionController()
+                val scrollState = rememberScrollState()
+                val cardBounds = remember { arrayOf(Rect.Zero) }
+                SelectionOverlayHost(
+                    controller = popupSelection,
+                    protectedContentBounds = { cardBounds[0] },
+                    onOutsidePress = {
+                        expanded = false
+                        selectOnOpen = false
+                    },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(
+                            start = OverlayHorizontalStart,
+                            end = OverlayHorizontalEnd,
+                            top = OverlayTop,
+                            bottom = OverlayBottom,
+                        ),
                     ) {
-                        SelectableCopyText(
-                            text = text,
-                            style = style,
-                            color = color,
-                            startSelected = selectOnOpen,
-                            selectionColors = titleSelectionColors,
-                            selectionCoordinator = selectionCoordinator,
-                            onSelectionActiveChanged = { active ->
-                                popupSelectionActive = active
-                            },
-                            onSelectionInteraction = {
-                                pendingDismissJob?.cancel()
-                                pendingDismissJob = null
-                            },
-                            onCopied = {
-                                pendingDismissJob?.cancel()
-                                pendingDismissJob = null
-                            },
-                        )
+                        // The inner shadow gutter keeps the elevation shadow inside the popup
+                        // window while the card below stays aligned with the original title.
+                        Box(modifier = Modifier.padding(ShadowGutter)) {
+                            Column(
+                                modifier = Modifier
+                                    .width(
+                                        with(density) {
+                                            (anchorBounds.width + cardPaddingPx * 2).toDp()
+                                        },
+                                    )
+                                    .heightIn(max = with(density) { maxCardHeightPx.toDp() })
+                                    .onGloballyPositioned { coordinates ->
+                                        if (coordinates.isAttached) {
+                                            val origin = coordinates.localToRoot(Offset.Zero)
+                                            cardBounds[0] = Rect(
+                                                left = origin.x,
+                                                top = origin.y,
+                                                right = origin.x + coordinates.size.width,
+                                                bottom = origin.y + coordinates.size.height,
+                                            )
+                                        }
+                                    }
+                                    .shadow(
+                                        elevation = ShadowElevationDp.dp,
+                                        shape = CardShape,
+                                        clip = false,
+                                    )
+                                    .clip(CardShape)
+                                    .background(CardBackground)
+                                    .border(1.dp, CardBorder, CardShape)
+                                    .verticalScroll(scrollState)
+                                    .padding(CardPadding),
+                            ) {
+                                SelectableCopyText(
+                                    text = text,
+                                    style = style,
+                                    color = color,
+                                    controller = popupSelection,
+                                    startSelected = selectOnOpen,
+                                    selectionColors = titleSelectionColors,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -264,15 +271,19 @@ fun ExpandableTitleText(
 }
 
 /**
- * Pins the popup window so the card (inside the window's shadow gutter) starts exactly
- * 12dp above/left of the title. The window is clamped into the visible area; when the card
- * would overflow the bottom of a short window, it flips above the title instead.
+ * Pins the popup window so that the card's text origin (after the overlay margins, shadow
+ * gutter and card padding) starts exactly at the original title's top-left. The window is
+ * clamped into the visible area; when the card would overflow the bottom of a short window, it
+ * flips above the title instead.
  */
 private class ExpandableTitlePositionProvider(
     private val titleBoundsProvider: () -> IntRect,
     private val cardPaddingPx: Int,
     private val shadowGutterPx: Int,
     private val windowMarginPx: Int,
+    private val overlayStartPx: Int,
+    private val overlayTopPx: Int,
+    private val overlayBottomPx: Int,
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -283,14 +294,18 @@ private class ExpandableTitlePositionProvider(
         val titleBounds = titleBoundsProvider()
             .takeIf { it.width > 0 && it.height > 0 }
             ?: anchorBounds
-        val inset = cardPaddingPx + shadowGutterPx
+        val insetLeft = overlayStartPx + shadowGutterPx + cardPaddingPx
+        val insetTop = overlayTopPx + shadowGutterPx + cardPaddingPx
         val maxLeft = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
         val maxTop = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
 
-        val desiredLeft = titleBounds.left - inset
-        var top = titleBounds.top - inset
+        val desiredLeft = titleBounds.left - insetLeft
+        var top = titleBounds.top - insetTop
         if (top + popupContentSize.height > windowSize.height - windowMarginPx) {
-            val aboveTitle = titleBounds.top - inset - popupContentSize.height
+            // Account for the window's asymmetric overlay margins so the card (not the window
+            // edge) sits just above the title.
+            val aboveTitle = titleBounds.top - cardPaddingPx + overlayBottomPx -
+                popupContentSize.height
             if (aboveTitle >= windowMarginPx) top = aboveTitle
         }
 

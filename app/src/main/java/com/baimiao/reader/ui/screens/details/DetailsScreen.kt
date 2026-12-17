@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -115,10 +119,11 @@ import com.baimiao.reader.ui.components.ExpandableTitleText
 import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.InlineLoading
+import com.baimiao.reader.ui.components.LocalSelectionController
 import com.baimiao.reader.ui.components.OfflineBanner
 import com.baimiao.reader.ui.components.SelectableCopyText
-import com.baimiao.reader.ui.components.TextSelectionCoordinator
-import com.baimiao.reader.ui.components.rememberTextSelectionCoordinator
+import com.baimiao.reader.ui.components.SelectionOverlayHost
+import com.baimiao.reader.ui.components.rememberSelectionController
 import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.screens.explore.normalizeTagQuery
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
@@ -145,7 +150,7 @@ fun DetailsScreen(
     val haptics = LocalHapticFeedback.current
     val view = LocalView.current
     val isDarkTheme = BaimiaoTheme.colors.isDark
-    val selectionCoordinator = rememberTextSelectionCoordinator()
+    val selectionController = rememberSelectionController()
     val scrolled by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 170
@@ -164,16 +169,16 @@ fun DetailsScreen(
         }
     }
 
-    BackHandler(enabled = selectionCoordinator.hasActiveSelection) {
-        selectionCoordinator.clearAll()
+    BackHandler(enabled = selectionController.hasActive) {
+        selectionController.clear()
     }
     LaunchedEffect(isListScrolling) {
         if (isListScrolling) {
-            selectionCoordinator.clearAll()
+            selectionController.clear()
         }
     }
     val exitScreen: () -> Unit = {
-        selectionCoordinator.clearAll()
+        selectionController.clear()
         onBack()
     }
 
@@ -198,6 +203,19 @@ fun DetailsScreen(
         viewModel.clearMessage()
     }
 
+    val overlayDensity = LocalDensity.current
+    val overlaySafeTopPx = with(overlayDensity) {
+        WindowInsets.statusBars.asPaddingValues().calculateTopPadding().roundToPx()
+    }
+    val overlaySafeBottomPx = with(overlayDensity) {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().roundToPx()
+    }
+    SelectionOverlayHost(
+        controller = selectionController,
+        modifier = Modifier.fillMaxSize(),
+        safeTopInsetPx = overlaySafeTopPx,
+        safeBottomInsetPx = overlaySafeBottomPx,
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -230,7 +248,6 @@ fun DetailsScreen(
                     MangaHero(
                         state = state,
                         collapseTitleExpansion = isListScrolling,
-                        selectionCoordinator = selectionCoordinator,
                         onSearchAuthor = { author ->
                             if (state.supportsAuthorSearch) {
                                 onSearchAuthor(author)
@@ -270,7 +287,6 @@ fun DetailsScreen(
                 item(key = "description") {
                     DescriptionSection(
                         state = state,
-                        selectionCoordinator = selectionCoordinator,
                         onSearchTag = { tag ->
                             val query = normalizeTagQuery(tag)
                             if (query.isNotBlank()) {
@@ -383,6 +399,7 @@ fun DetailsScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = BaimiaoSpacing.page, vertical = 16.dp),
         )
+    }
     }
 
     if (jumpDialogVisible) {
@@ -569,7 +586,6 @@ private fun DetailIconButton(
 private fun MangaHero(
     state: DetailsUiState,
     collapseTitleExpansion: Boolean,
-    selectionCoordinator: TextSelectionCoordinator?,
     onSearchAuthor: (String) -> Unit,
 ) {
     val manga = state.manga
@@ -628,7 +644,6 @@ private fun MangaHero(
                         color = Color(0xFFF7F3E9),
                         maxLines = 2,
                         collapseSignal = collapseTitleExpansion,
-                        selectionCoordinator = selectionCoordinator,
                     )
                     Spacer(Modifier.height(9.dp))
                     val author = AuthorSearch.query(manga.author)
@@ -780,10 +795,10 @@ private fun DetailsActions(
 @Composable
 private fun DescriptionSection(
     state: DetailsUiState,
-    selectionCoordinator: TextSelectionCoordinator?,
     onSearchTag: (String) -> Unit,
 ) {
     val manga = state.manga ?: return
+    val selectionController = LocalSelectionController.current
     var expanded by rememberSaveable(manga.id) { mutableStateOf(false) }
     val description = manga.description?.trim().orEmpty()
     val hasTags = manga.tags.isNotEmpty()
@@ -835,7 +850,7 @@ private fun DescriptionSection(
                     null
                 },
                 selectionRequest = selectAllRequest,
-                selectionCoordinator = selectionCoordinator,
+                controller = selectionController,
             )
             if (showExpandControl) {
                 Box(
@@ -844,7 +859,7 @@ private fun DescriptionSection(
                         .heightIn(min = 48.dp)
                         .clickable(role = Role.Button) {
                             if (expanded) {
-                                selectionCoordinator?.clearAll()
+                                selectionController.clear()
                             }
                             expanded = !expanded
                         },
