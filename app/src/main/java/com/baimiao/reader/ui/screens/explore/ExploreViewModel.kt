@@ -35,7 +35,9 @@ internal fun normalizeTagQuery(rawTag: String): String =
     rawTag.trim().trimStart('#').trim()
 
 private const val KEY_FOCUS_SEARCH_REQUEST = "explore_focus_search_request"
-private const val SEARCH_HISTORY_LIMIT = 5
+// Matches the 20-entry retention cap enforced by SearchHistoryDao.trim(); the history overlay
+// scrolls through the full list instead of truncating it.
+private const val SEARCH_HISTORY_LIMIT = 20
 private const val MIN_REFRESH_VISIBLE_MS = 350L
 
 internal fun defaultSortFor(query: String, supportedSorts: Set<MangaSort>): MangaSort {

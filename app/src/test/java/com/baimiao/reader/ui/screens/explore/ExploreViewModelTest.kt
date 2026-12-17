@@ -11,6 +11,7 @@ import com.baimiao.reader.core.model.SearchFilters
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.core.model.toUserMessage
+import com.baimiao.reader.data.local.SearchHistoryEntity
 import com.baimiao.reader.data.repository.CatalogRepository
 import com.baimiao.reader.data.source.ComicSource
 import com.baimiao.reader.data.source.SourceRegistry
@@ -517,6 +518,22 @@ class ExploreViewModelTest {
             viewModel.state.first { !it.isInitialLoading && it.searchHistory.contains("山月") }
         }
         assertEquals(listOf("山月"), state.searchHistory)
+    }
+
+    @Test
+    fun `recreated view model exposes all twenty retained search history entries`() = runBlocking {
+        val dao = graph.database.searchHistoryDao()
+        repeat(25) { index ->
+            dao.upsert(SearchHistoryEntity("query-$index", 1_000L + index))
+            dao.trim()
+        }
+
+        val viewModel = createViewModel()
+
+        val state = withTimeout(5_000) {
+            viewModel.state.first { !it.isInitialLoading && it.searchHistory.size == 20 }
+        }
+        assertEquals((24 downTo 5).map { "query-$it" }, state.searchHistory)
     }
 
     @Test
