@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,9 +72,10 @@ private const val ShadowElevationDp = 6
  * the host list ([collapseSignal] becomes true) or changing [text] closes the card again.
  *
  * Long-pressing a truncated title opens the full-title card with the complete title selected so
- * it can be copied or adjusted with the custom selection handles and toolbar. Long-pressing an
- * untruncated title selects the title inline. Long-pressing text inside the card selects the
- * full title too.
+ * it can be copied, searched or adjusted with the custom selection handles and toolbar.
+ * Long-pressing an untruncated title selects the title inline. Long-pressing text inside the
+ * card selects the full title too. Searching from the card closes it and clears the selection
+ * before invoking [onSearchText].
  */
 @Composable
 fun ExpandableTitleText(
@@ -83,12 +85,14 @@ fun ExpandableTitleText(
     maxLines: Int = 2,
     collapseSignal: Boolean,
     modifier: Modifier = Modifier,
+    onSearchText: ((String) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var selectOnOpen by remember { mutableStateOf(false) }
     var hasVisualOverflow by remember(text) { mutableStateOf(false) }
     var anchorBounds by remember { mutableStateOf(IntRect(0, 0, 0, 0)) }
     val inlineSelection = LocalSelectionController.current
+    val currentOnSearchText by rememberUpdatedState(onSearchText)
 
     LaunchedEffect(text) {
         expanded = false
@@ -210,6 +214,14 @@ fun ExpandableTitleText(
                     onOutsidePress = {
                         expanded = false
                         selectOnOpen = false
+                    },
+                    onSearchSelected = currentOnSearchText?.let { searchCallback ->
+                        { raw ->
+                            expanded = false
+                            selectOnOpen = false
+                            popupSelection.clear()
+                            searchCallback(raw)
+                        }
                     },
                 ) {
                     Box(

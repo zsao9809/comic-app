@@ -123,6 +123,7 @@ import com.baimiao.reader.ui.components.LocalSelectionController
 import com.baimiao.reader.ui.components.OfflineBanner
 import com.baimiao.reader.ui.components.SelectableCopyText
 import com.baimiao.reader.ui.components.SelectionOverlayHost
+import com.baimiao.reader.ui.components.normalizeSelectedSearchQuery
 import com.baimiao.reader.ui.components.rememberSelectionController
 import com.baimiao.reader.ui.LocalIsOnline
 import com.baimiao.reader.ui.screens.explore.normalizeTagQuery
@@ -139,8 +140,13 @@ fun DetailsScreen(
     onDownloads: () -> Unit,
     onSearchAuthor: (String) -> Unit,
     onSearchTag: (String) -> Unit = onSearchAuthor,
+    onSearchText: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val searchSelectedText: (String) -> Unit = { raw ->
+        val query = normalizeSelectedSearchQuery(raw)
+        if (query.isNotEmpty()) onSearchText(query)
+    }
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -213,6 +219,7 @@ fun DetailsScreen(
     SelectionOverlayHost(
         controller = selectionController,
         modifier = Modifier.fillMaxSize(),
+        onSearchSelected = searchSelectedText,
         safeTopInsetPx = overlaySafeTopPx,
         safeBottomInsetPx = overlaySafeBottomPx,
     ) {
@@ -248,6 +255,7 @@ fun DetailsScreen(
                     MangaHero(
                         state = state,
                         collapseTitleExpansion = isListScrolling,
+                        onSearchText = searchSelectedText,
                         onSearchAuthor = { author ->
                             if (state.supportsAuthorSearch) {
                                 onSearchAuthor(author)
@@ -586,6 +594,7 @@ private fun DetailIconButton(
 private fun MangaHero(
     state: DetailsUiState,
     collapseTitleExpansion: Boolean,
+    onSearchText: (String) -> Unit,
     onSearchAuthor: (String) -> Unit,
 ) {
     val manga = state.manga
@@ -644,6 +653,7 @@ private fun MangaHero(
                         color = Color(0xFFF7F3E9),
                         maxLines = 2,
                         collapseSignal = collapseTitleExpansion,
+                        onSearchText = onSearchText,
                     )
                     Spacer(Modifier.height(9.dp))
                     val author = AuthorSearch.query(manga.author)

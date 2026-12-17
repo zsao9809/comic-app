@@ -189,6 +189,37 @@ class SelectionController {
     }
 }
 
+/**
+ * Normalizes text selected in a text block into a search query: trims surrounding whitespace,
+ * collapses every whitespace run (including newlines, tabs and full-width spaces) to a single
+ * ASCII space, trims again, and caps the result to [maxLength] UTF-16 units without splitting a
+ * surrogate pair. Returns an empty string for blank selections.
+ */
+internal fun normalizeSelectedSearchQuery(raw: String, maxLength: Int = 60): String {
+    val builder = StringBuilder(raw.length)
+    var pendingSpace = false
+    for (ch in raw) {
+        if (ch.isWhitespace()) {
+            if (builder.length > 0) pendingSpace = true
+        } else {
+            if (pendingSpace) {
+                builder.append(' ')
+                pendingSpace = false
+            }
+            builder.append(ch)
+        }
+    }
+    if (builder.length == 0) return ""
+    val limit = maxLength.coerceAtLeast(0)
+    if (limit == 0) return ""
+    if (builder.length <= limit) return builder.toString()
+    var cutoff = limit
+    if (Character.isHighSurrogate(builder[cutoff - 1])) {
+        cutoff -= 1
+    }
+    return builder.substring(0, cutoff)
+}
+
 @Composable
 fun rememberSelectionController(): SelectionController = remember { SelectionController() }
 
@@ -198,9 +229,12 @@ val LocalSelectionController = staticCompositionLocalOf<SelectionController> {
 
 /**
  * Hosts all selectable text blocks in one window and draws the active selection highlight
- * (inside [SelectableCopyText]), handles and Copy / Select All toolbar as ordinary children of
+ * (inside [SelectableCopyText]), handles and Copy / Search toolbar as ordinary children of
  * the same window. No nested Popup windows or platform ActionMode are used, so selection works
  * identically inline and inside the full-title Popup.
+ *
+ * [onSearchSelected] receives the normalized selected text when the Search toolbar action is
+ * tapped; the Search action is only shown when a callback is supplied.
  *
  * [protectedContentBounds] optionally marks content (for example the popup card) that is not
  * text but should still swallow presses without invoking [onOutsidePress]. Any press outside the
@@ -214,12 +248,14 @@ fun SelectionOverlayHost(
     modifier: Modifier = Modifier,
     protectedContentBounds: () -> Rect = { Rect.Zero },
     onOutsidePress: (() -> Unit)? = null,
+    onSearchSelected: ((String) -> Unit)? = null,
     safeTopInsetPx: Int = 0,
     safeBottomInsetPx: Int = 0,
     content: @Composable () -> Unit,
 ) {
     val onOutsidePressState = rememberUpdatedState(onOutsidePress)
     val protectedBoundsState = rememberUpdatedState(protectedContentBounds)
+    val onSearchSelectedState = rememberUpdatedState(onSearchSelected)
     SideEffect {
         if (controller.safeTopInsetPx != safeTopInsetPx) {
             controller.safeTopInsetPx = safeTopInsetPx
@@ -279,6 +315,7 @@ fun SelectionOverlayHost(
                     SelectionOverlay(
                         controller = controller,
                         session = activeSession,
+                        onSearchSelected = onSearchSelectedState.value,
                     )
                 }
             }
@@ -288,7 +325,7 @@ fun SelectionOverlayHost(
 
 /**
  * Displays [text] as plain text until a long press starts selection, then draws a custom
- * highlight over the selected range. Selection handles and the Copy / Select All toolbar are
+ * highlight over the selected range. Selection handles and the Copy / Search toolbar are
  * drawn by the surrounding [SelectionOverlayHost], in the same window.
  *
  * - When [onClick] is provided, taps while unselected call it (used for the expandable title).
@@ -456,6 +493,7 @@ fun SelectableCopyText(
 private fun SelectionOverlay(
     controller: SelectionController,
     session: SelectionSession,
+    onSearchSelected: ((String) -> Unit)?,
 ) {
     DisposableEffect(session) {
         onDispose {
@@ -589,8 +627,22 @@ private fun SelectionOverlay(
                 session.onCopied?.invoke()
                 controller.clear()
             },
-            onSelectAll = {
-                controller.selectAll(session)
+            onSearch = onSearchSelected?.let { searchCallback ->
+                {
+                    val currentText = session.text
+                    val current = session.selection
+                    val searchStart = current.min.coerceIn(0, currentText.length)
+                    val searchEnd = current.max.coerceIn(0, currentText.length)
+                    val query = if (searchEnd > searchStart) {
+                        normalizeSelectedSearchQuery(currentText.substring(searchStart, searchEnd))
+                    } else {
+                        ""
+                    }
+                    if (query.isNotEmpty()) {
+                        controller.clear()
+                        searchCallback(query)
+                    }
+                }
             },
             modifier = Modifier
                 .offset { toolbarOffset }
@@ -707,7 +759,7 @@ private fun SelectionHandle(
 @Composable
 private fun SelectionToolbar(
     onCopy: () -> Unit,
-    onSelectAll: () -> Unit,
+    onSearch: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(6.dp)
@@ -726,18 +778,20 @@ private fun SelectionToolbar(
             onClick = onCopy,
             modifier = Modifier.testTag("selection_copy"),
         )
-        Box(
-            modifier = Modifier
-                .padding(vertical = 10.dp)
-                .width(0.6.dp)
-                .height(20.dp)
-                .background(BaimiaoTheme.colors.rule),
-        )
-        SelectionToolbarAction(
-            label = "全选",
-            onClick = onSelectAll,
-            modifier = Modifier.testTag("selection_select_all"),
-        )
+        if (onSearch != null) {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 10.dp)
+                    .width(0.6.dp)
+                    .height(20.dp)
+                    .background(BaimiaoTheme.colors.rule),
+            )
+            SelectionToolbarAction(
+                label = "搜索",
+                onClick = onSearch,
+                modifier = Modifier.testTag("selection_search"),
+            )
+        }
     }
 }
 

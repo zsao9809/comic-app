@@ -306,6 +306,11 @@ fun MainNavigation(
                                     Destinations.searchResults(query = query, sourceId = sourceId),
                                 )
                             },
+                            onSearchText = { query ->
+                                navController.navigate(
+                                    Destinations.searchResults(query = query, sourceId = sourceId),
+                                )
+                            },
                         )
                     }
                 }

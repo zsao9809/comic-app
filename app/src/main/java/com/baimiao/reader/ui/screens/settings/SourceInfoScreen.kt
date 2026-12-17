@@ -291,6 +291,8 @@ private fun SourceCard(
         if (source.supportsNetworkReset) add("可重置图床")
     }
 
+    // The whole card selects the source (ripple clipped to card shape); nested
+    // BaimiaoInlineAction rows consume their own taps for website/speed/reset.
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -301,14 +303,11 @@ private fun SourceCard(
                 if (selected) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.rule,
                 RoundedCornerShape(4.dp),
             )
+            .testTag("source_card_${source.id}")
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .padding(16.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(3.dp))
-                .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier

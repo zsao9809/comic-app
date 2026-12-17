@@ -125,7 +125,7 @@ fun SearchResultsScreen(
                         state.results.isEmpty() -> PullableStateBody {
                             EmptyState(
                                 title = "没有找到相关作品",
-                                body = "当前内容源没有匹配结果，可以返回换一个作者或标签。",
+                                body = "当前内容源没有匹配结果，可以返回调整选中的关键词，或换一个作者或标签。",
                             )
                         }
                         else -> SearchResultsGrid(
