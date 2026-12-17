@@ -89,7 +89,13 @@ class SelectionSession internal constructor(
     var layout by mutableStateOf<TextLayoutResult?>(null)
     var originInRoot by mutableStateOf(Offset.Zero)
     var textBoundsInRoot by mutableStateOf(Rect.Zero)
-    var selection by mutableStateOf(TextRange(0, text.length))
+    var handleAOffset by mutableStateOf(0)
+    var handleBOffset by mutableStateOf(text.length)
+    val selection: TextRange
+        get() = TextRange(
+            minOf(handleAOffset, handleBOffset),
+            maxOf(handleAOffset, handleBOffset),
+        )
     var colors by mutableStateOf(initialColors)
     var dragging by mutableStateOf(false)
 
@@ -136,7 +142,8 @@ class SelectionController {
             clear()
             return
         }
-        session.selection = TextRange(0, session.text.length)
+        session.handleAOffset = 0
+        session.handleBOffset = session.text.length
         session.dragging = false
         if (active !== session) {
             active?.let { previous ->
@@ -149,28 +156,56 @@ class SelectionController {
         active = session
     }
 
-    fun updateSelection(session: SelectionSession, start: Int, end: Int) {
+    /**
+     * Moves one physical handle to [rawOffset] (0..text.length). Handles may cross each other:
+     * whichever handle is currently left is the start of the normalized selection and the right
+     * one is the end. When a dragged handle reaches the other handle's exact offset, the two
+     * handles swap positions so the selection keeps at least one character.
+     */
+    fun moveHandle(session: SelectionSession, handleA: Boolean, rawOffset: Int) {
         if (active !== session) return
         val length = session.text.length
         if (length == 0) {
             clear()
             return
         }
-        var s = start.coerceIn(0, length)
-        var e = end.coerceIn(0, length)
-        if (s > e) {
-            val temp = s
-            s = e
-            e = temp
+        val offset = rawOffset.coerceIn(0, length)
+        var a = session.handleAOffset.coerceIn(0, length)
+        var b = session.handleBOffset.coerceIn(0, length)
+        if (a == b) {
+            if (b < length) b += 1 else a = (a - 1).coerceAtLeast(0)
         }
-        if (s == e) {
-            if (e < length) {
-                e += 1
+        if (handleA) {
+            if (offset == b) {
+                if (a < b) {
+                    // A was the start handle moving right onto B: swap their positions.
+                    a = offset
+                    b = (offset - 1).coerceAtLeast(0)
+                } else {
+                    // A was the end handle moving left onto B: swap their positions.
+                    a = offset
+                    b = (offset + 1).coerceAtMost(length)
+                }
             } else {
-                s = (s - 1).coerceAtLeast(0)
+                a = offset
+            }
+        } else {
+            if (offset == a) {
+                if (b > a) {
+                    // B was the end handle moving left onto A: swap their positions.
+                    b = offset
+                    a = (offset + 1).coerceAtMost(length)
+                } else {
+                    // B was the start handle moving right onto A: swap their positions.
+                    b = offset
+                    a = (offset - 1).coerceAtLeast(0)
+                }
+            } else {
+                b = offset
             }
         }
-        session.selection = TextRange(s, e)
+        session.handleAOffset = a
+        session.handleBOffset = b
     }
 
     fun clear() {
@@ -487,9 +522,12 @@ private fun SelectionOverlay(
 
     val hostOrigin = controller.hostOriginInRoot
     val textOriginInHost = session.originInRoot - hostOrigin
-    val startAnchorText = selectionHandleAnchor(layout, start, isStart = true)
-    val endAnchorText = selectionHandleAnchor(layout, end, isStart = false)
-    if (!startAnchorText.isSpecified || !endAnchorText.isSpecified) {
+    val aOffset = session.handleAOffset.coerceIn(0, length)
+    val bOffset = session.handleBOffset.coerceIn(0, length)
+    val aIsStartRole = aOffset <= bOffset
+    val anchorAText = selectionHandleAnchor(layout, aOffset, isStart = aIsStartRole)
+    val anchorBText = selectionHandleAnchor(layout, bOffset, isStart = !aIsStartRole)
+    if (!anchorAText.isSpecified || !anchorBText.isSpecified) {
         LaunchedEffect(controller, session) {
             if (controller.active === session) {
                 controller.clear()
@@ -498,29 +536,24 @@ private fun SelectionOverlay(
         return
     }
 
-    val startDirectionOffset = start.coerceIn(0, length - 1)
-    val endDirectionOffset = (end - 1).coerceIn(0, length - 1)
-    val startIsLeft =
-        layout.getBidiRunDirection(startDirectionOffset) == ResolvedTextDirection.Ltr
-    val endIsLeft =
-        layout.getBidiRunDirection(endDirectionOffset) == ResolvedTextDirection.Rtl
-
-    val startAnchor = textOriginInHost + startAnchorText
-    val endAnchor = textOriginInHost + endAnchorText
+    val leftA = handlePointsLeft(layout, aOffset, isStartRole = aIsStartRole, length = length)
+    val leftB = handlePointsLeft(layout, bOffset, isStartRole = !aIsStartRole, length = length)
+    val anchorA = textOriginInHost + anchorAText
+    val anchorB = textOriginInHost + anchorBText
 
     SelectionHandle(
         controller = controller,
         session = session,
-        isStart = true,
-        isLeft = startIsLeft,
-        anchorInHost = startAnchor,
+        handleIsA = true,
+        isLeft = leftA,
+        anchorInHost = anchorA,
     )
     SelectionHandle(
         controller = controller,
         session = session,
-        isStart = false,
-        isLeft = endIsLeft,
-        anchorInHost = endAnchor,
+        handleIsA = false,
+        isLeft = leftB,
+        anchorInHost = anchorB,
     )
 
     if (!session.dragging) {
@@ -614,7 +647,7 @@ private fun SelectionOverlay(
 private fun SelectionHandle(
     controller: SelectionController,
     session: SelectionSession,
-    isStart: Boolean,
+    handleIsA: Boolean,
     isLeft: Boolean,
     anchorInHost: Offset,
 ) {
@@ -626,9 +659,9 @@ private fun SelectionHandle(
         y = anchorInHost.y.roundToInt(),
     )
 
-    DisposableEffect(session, isStart) {
+    DisposableEffect(session, handleIsA) {
         onDispose {
-            if (isStart) {
+            if (handleIsA) {
                 session.startHandleHitRect = Rect.Zero
             } else {
                 session.endHandleHitRect = Rect.Zero
@@ -640,7 +673,7 @@ private fun SelectionHandle(
         modifier = Modifier
             .offset { boxOffset }
             .size(HandleTouchSize)
-            .testTag(if (isStart) "selection_handle_start" else "selection_handle_end")
+            .testTag(if (handleIsA) "selection_handle_start" else "selection_handle_end")
             .onGloballyPositioned { coordinates ->
                 handleCoordinates[0] = coordinates
                 if (coordinates.isAttached) {
@@ -651,14 +684,14 @@ private fun SelectionHandle(
                         right = origin.x + coordinates.size.width,
                         bottom = origin.y + coordinates.size.height,
                     )
-                    if (isStart) {
+                    if (handleIsA) {
                         session.startHandleHitRect = rect
                     } else {
                         session.endHandleHitRect = rect
                     }
                 }
             }
-            .pointerInput(controller, session, isStart) {
+            .pointerInput(controller, session, handleIsA) {
                 detectDragGestures(
                     onDragStart = { startOffset ->
                         session.dragging = true
@@ -668,7 +701,7 @@ private fun SelectionHandle(
                             updateSelectionFromRoot(
                                 controller = controller,
                                 session = session,
-                                isStart = isStart,
+                                handleIsA = handleIsA,
                                 rootPosition = coordinates.localToRoot(startOffset),
                             )
                         }
@@ -680,7 +713,7 @@ private fun SelectionHandle(
                             updateSelectionFromRoot(
                                 controller = controller,
                                 session = session,
-                                isStart = isStart,
+                                handleIsA = handleIsA,
                                 rootPosition = coordinates.localToRoot(change.position),
                             )
                         }
@@ -780,7 +813,7 @@ private fun DrawScope.drawSelectionTeardrop(
 private fun updateSelectionFromRoot(
     controller: SelectionController,
     session: SelectionSession,
-    isStart: Boolean,
+    handleIsA: Boolean,
     rootPosition: Offset,
 ) {
     if (controller.active !== session) return
@@ -799,18 +832,22 @@ private fun updateSelectionFromRoot(
         y = localPosition.y.coerceIn(0f, height),
     )
     val offset = layout.getOffsetForPosition(clampedPosition).coerceIn(0, textLength)
-    val range = session.selection
-    val currentStart = range.min.coerceIn(0, textLength)
-    val currentEnd = range.max.coerceIn(currentStart, textLength)
-    if (isStart) {
-        val newStart = offset.coerceIn(0, (currentEnd - 1).coerceAtLeast(0))
-        controller.updateSelection(session, newStart, currentEnd)
+    controller.moveHandle(session, handleA = handleIsA, rawOffset = offset)
+}
+
+private fun handlePointsLeft(
+    layout: TextLayoutResult,
+    offset: Int,
+    isStartRole: Boolean,
+    length: Int,
+): Boolean {
+    val directionOffset = if (isStartRole) offset else offset - 1
+    val safeOffset = directionOffset.coerceIn(0, (length - 1).coerceAtLeast(0))
+    val direction = layout.getBidiRunDirection(safeOffset)
+    return if (isStartRole) {
+        direction == ResolvedTextDirection.Ltr
     } else {
-        val newEnd = offset.coerceIn(
-            minimumValue = (currentStart + 1).coerceAtMost(textLength),
-            maximumValue = textLength,
-        )
-        controller.updateSelection(session, currentStart, newEnd)
+        direction == ResolvedTextDirection.Rtl
     }
 }
 
