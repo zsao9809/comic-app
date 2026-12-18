@@ -43,19 +43,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -63,13 +62,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.ImageFit
 import com.baimiao.reader.core.model.ReaderBackground
@@ -96,8 +91,78 @@ fun ReaderChrome(
     onInteraction: () -> Unit = {},
     onScrubbingChanged: (Boolean) -> Unit = {},
 ) {
-    val total = controls.totalPages.coerceAtLeast(1)
-    val page = if (atEndPage) total else (controls.currentPage + 1).coerceIn(1, total)
+    val totalPages = controls.totalPages
+    val activeSeekTarget = controls.activeSeekTarget
+    val chapterId = state.currentChapter?.id
+    val seekBarDraftState = remember(chapterId, totalPages) {
+        mutableStateOf(ReaderSeekBarDraft())
+    }
+    val latestOnScrubbingChanged by rememberUpdatedState(onScrubbingChanged)
+    DisposableEffect(chapterId, totalPages) {
+        onDispose {
+            if (seekBarDraftState.value.isDragging) {
+                seekBarDraftState.value = seekBarDraftState.value.copy(dragTarget = null)
+                latestOnScrubbingChanged(false)
+            }
+        }
+    }
+    val normalizedSeekBarDraft = normalizeReaderSeekBarDraft(
+        draft = seekBarDraftState.value,
+        currentPage = controls.currentPage,
+        totalPages = totalPages,
+        atEndPage = atEndPage,
+        activeSeekTarget = activeSeekTarget,
+    )
+    LaunchedEffect(
+        normalizedSeekBarDraft.pendingTarget,
+        activeSeekTarget,
+        controls.currentPage,
+        totalPages,
+        atEndPage,
+    ) {
+        val current = seekBarDraftState.value
+        val latestActiveSeekTarget = controls.activeSeekTarget
+        val normalized = normalizeReaderSeekBarDraft(
+            draft = current,
+            currentPage = controls.currentPage,
+            totalPages = totalPages,
+            atEndPage = atEndPage,
+            activeSeekTarget = latestActiveSeekTarget,
+        )
+        if (normalized != current) {
+            seekBarDraftState.value = normalized
+        }
+        val shouldClearActiveSeek = readerSeekBarShouldClearActiveSeekTarget(
+            activeSeekTarget = latestActiveSeekTarget,
+            currentPage = controls.currentPage,
+            totalPages = totalPages,
+            atEndPage = atEndPage,
+        )
+        if (shouldClearActiveSeek) {
+            controls.activeSeekTarget = null
+        }
+    }
+    val previewPageIndex = readerSeekBarPreviewPageIndex(
+        draft = normalizedSeekBarDraft,
+        currentPage = controls.currentPage,
+        totalPages = totalPages,
+        atEndPage = atEndPage,
+        activeSeekTarget = activeSeekTarget,
+    )
+    val pageLabel = readerSeekBarPageLabel(
+        showPageNumber = showPageNumber,
+        previewPageIndex = previewPageIndex,
+        currentPage = controls.currentPage,
+        totalPages = totalPages,
+        atEndPage = atEndPage,
+    )
+    val seekBarStateDescription = readerSeekBarStateDescription(
+        previewPageIndex = previewPageIndex,
+        currentPage = controls.currentPage,
+        totalPages = totalPages,
+        atEndPage = atEndPage,
+    )
+    val tickHaptic = rememberReaderSeekBarTick()
     val pageButtonsEnabled = controls.totalPages > 0
     val isVertical = mode == ReaderMode.VERTICAL
     val isRtl = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT
@@ -271,7 +336,7 @@ fun ReaderChrome(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (showPageNumber) {
                     Text(
-                        text = if (atEndPage) "本话完" else "第 $page 页 / 共 $total 页",
+                        text = pageLabel.orEmpty(),
                         style = MaterialTheme.typography.labelMedium,
                         color = foreground,
                         modifier = Modifier.weight(1f),
@@ -287,48 +352,53 @@ fun ReaderChrome(
             }
             Spacer(Modifier.height(3.dp))
             if (controls.totalPages > 1) {
-                var scrubValue by remember(controls.currentPage, controls.totalPages, atEndPage) {
-                    mutableFloatStateOf(
-                        if (atEndPage) {
-                            (controls.totalPages - 1).coerceAtLeast(0).toFloat()
-                        } else {
-                            controls.currentPage.coerceAtMost(controls.totalPages - 1).toFloat()
-                        },
-                    )
-                }
-                var sliderScrubbing by remember { mutableStateOf(false) }
-                val scrubPage = (scrubValue.roundToInt() + 1).coerceIn(1, total)
-                Slider(
-                    value = scrubValue,
+                ReaderSeekBarSlider(
+                    value = readerSeekBarValue(
+                        draft = normalizedSeekBarDraft,
+                        currentPage = controls.currentPage,
+                        totalPages = controls.totalPages,
+                        atEndPage = atEndPage,
+                        activeSeekTarget = activeSeekTarget,
+                    ),
+                    totalPages = controls.totalPages,
+                    foreground = foreground,
+                    stateDescriptionText = seekBarStateDescription,
                     onValueChange = { value ->
-                        if (!sliderScrubbing) {
-                            sliderScrubbing = true
+                        val update = readerSeekBarDrag(
+                            draft = seekBarDraftState.value,
+                            value = value,
+                            currentPage = controls.currentPage,
+                            totalPages = controls.totalPages,
+                            atEndPage = atEndPage,
+                            activeSeekTarget = controls.activeSeekTarget,
+                        )
+                        seekBarDraftState.value = update.draft
+                        if (update.startedDragging) {
                             onScrubbingChanged(true)
                             onInteraction()
                         }
-                        scrubValue = value
+                        if (update.pageChanged) {
+                            tickHaptic()
+                        }
                     },
                     onValueChangeFinished = {
-                        if (sliderScrubbing) {
-                            sliderScrubbing = false
+                        val result = readerSeekBarFinish(
+                            draft = seekBarDraftState.value,
+                            currentPage = controls.currentPage,
+                            totalPages = controls.totalPages,
+                            atEndPage = atEndPage,
+                            activeSeekTarget = controls.activeSeekTarget,
+                        )
+                        seekBarDraftState.value = result.draft
+                        if (result.stoppedDragging) {
                             onScrubbingChanged(false)
                         }
                         onInteraction()
-                        controls.onSeek(scrubValue.roundToInt())
+                        controls.onSeek(result.targetPageIndex)
                     },
-                    valueRange = 0f..(controls.totalPages - 1).toFloat(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(30.dp)
-                        .semantics {
-                            contentDescription = "阅读进度"
-                            stateDescription = "第 $scrubPage 页，共 $total 页"
-                        },
-                    colors = SliderDefaults.colors(
-                        thumbColor = foreground,
-                        activeTrackColor = foreground,
-                        inactiveTrackColor = foreground.copy(alpha = 0.24f),
-                    ),
+                        .height(30.dp),
                 )
             } else {
                 Box(

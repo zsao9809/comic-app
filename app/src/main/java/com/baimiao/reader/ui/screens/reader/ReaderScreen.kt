@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -89,6 +90,7 @@ import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -517,6 +519,16 @@ private fun PagedReader(
         pageCount = { totalItems + 1 },
     )
     val scope = rememberCoroutineScope()
+    var seekJob by remember { mutableStateOf<Job?>(null) }
+    val seekGeneration = remember { ReaderSeekGeneration() }
+    DisposableEffect(Unit) {
+        onDispose {
+            seekGeneration.begin()
+            seekJob?.cancel()
+            seekJob = null
+            controls.activeSeekTarget = null
+        }
+    }
     var zoomed by remember { mutableStateOf(false) }
     var pendingPreviousFromChapter by remember { mutableStateOf<String?>(null) }
     var pendingNextFromChapter by remember { mutableStateOf<String?>(null) }
@@ -548,6 +560,7 @@ private fun PagedReader(
     }
 
     fun goForward() {
+        controls.activeSeekTarget = null
         val chapterId = state.currentChapter?.id
         val nextInChapter = entryIndexForPage(chapterId, state.currentPage + 1)
         if (nextInChapter >= 0) {
@@ -571,6 +584,7 @@ private fun PagedReader(
     }
 
     fun goBackward() {
+        controls.activeSeekTarget = null
         val chapterId = state.currentChapter?.id
         val previousInChapter = entryIndexForPage(chapterId, state.currentPage - 1)
         if (previousInChapter >= 0) {
@@ -699,15 +713,44 @@ private fun PagedReader(
             }
             if (target >= 0) {
                 onResetZoom()
-                scope.launch { pagerState.animateScrollToPage(target) }
+                val token = seekGeneration.begin()
+                seekJob?.cancel()
+                controls.activeSeekTarget = page
+                seekJob = scope.launch {
+                    var completed = false
+                    try {
+                        pagerState.animateScrollToPage(target)
+                        completed = true
+                    } finally {
+                        if (seekGeneration.isCurrent(token)) {
+                            seekJob = null
+                            if (!completed) {
+                                controls.activeSeekTarget = null
+                            }
+                        }
+                    }
+                }
+            } else {
+                controls.activeSeekTarget = null
             }
         }
     }
 
     LaunchedEffect(state.windowVersion) {
+        controls.activeSeekTarget = null
         if (totalItems > 0) {
             pagerState.scrollToPage(state.currentItemIndex.coerceIn(0, totalItems - 1))
         }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { inProgress ->
+                if (inProgress && seekJob == null) {
+                    controls.activeSeekTarget = null
+                }
+            }
     }
 
     val accessibilityActions = listOf(
@@ -854,12 +897,23 @@ private fun VerticalReader(
         initialFirstVisibleItemIndex = initialPage.coerceIn(0, totalItems),
     )
     val scope = rememberCoroutineScope()
+    var seekJob by remember { mutableStateOf<Job?>(null) }
+    val seekGeneration = remember { ReaderSeekGeneration() }
+    DisposableEffect(Unit) {
+        onDispose {
+            seekGeneration.begin()
+            seekJob?.cancel()
+            seekJob = null
+            controls.activeSeekTarget = null
+        }
+    }
     var zoomed by remember { mutableStateOf(false) }
     var restoredWindowVersion by remember { mutableIntStateOf(-1) }
     var handledWindowVersion by remember { mutableIntStateOf(-1) }
     val hasNext = state.hasNextChapter || state.isPreloadingNext
 
     fun goForward() {
+        controls.activeSeekTarget = null
         if (listState.firstVisibleItemIndex < totalItems - 1) {
             onResetZoom()
             scope.launch { listState.animateScrollToItem(listState.firstVisibleItemIndex + 1) }
@@ -871,6 +925,7 @@ private fun VerticalReader(
     }
 
     fun goBackward() {
+        controls.activeSeekTarget = null
         if (listState.firstVisibleItemIndex == 0) {
             if (state.hasPreviousChapter) onPreloadPreviousChapter()
         } else {
@@ -940,7 +995,25 @@ private fun VerticalReader(
             }
             if (target >= 0) {
                 onResetZoom()
-                scope.launch { listState.animateScrollToItem(target) }
+                val token = seekGeneration.begin()
+                seekJob?.cancel()
+                controls.activeSeekTarget = page
+                seekJob = scope.launch {
+                    var completed = false
+                    try {
+                        listState.animateScrollToItem(target)
+                        completed = true
+                    } finally {
+                        if (seekGeneration.isCurrent(token)) {
+                            seekJob = null
+                            if (!completed) {
+                                controls.activeSeekTarget = null
+                            }
+                        }
+                    }
+                }
+            } else {
+                controls.activeSeekTarget = null
             }
         }
     }
@@ -961,6 +1034,7 @@ private fun VerticalReader(
             handledWindowVersion != state.windowVersion ||
             restoredWindowVersion != state.windowVersion
         if (needsScroll && totalItems > 0) {
+            controls.activeSeekTarget = null
             restoredWindowVersion = -1
             if (restoreIndex != null) {
                 listState.scrollToItem(
@@ -978,6 +1052,16 @@ private fun VerticalReader(
             .drop(1)
             .collect { (index, offset) ->
                 onVerticalScrollPositionChanged(index, offset)
+            }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { inProgress ->
+                if (inProgress && seekJob == null) {
+                    controls.activeSeekTarget = null
+                }
             }
     }
 
@@ -1096,24 +1180,26 @@ private fun ZoomableReader(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
-    val zoomed = scale > 1.01f
+    val zoomed by remember { derivedStateOf { scale > READER_ZOOM_THRESHOLD } }
+    val scope = rememberCoroutineScope()
+    val zoomAnimation = remember(scope) {
+        ReaderZoomAnimator(scope) { transform ->
+            scale = transform.scale
+            offset = transform.offset
+        }
+    }
 
     LaunchedEffect(resetKey) {
+        zoomAnimation.cancel()
         scale = 1f
         offset = Offset.Zero
     }
 
-    fun clampOffset(candidate: Offset, newScale: Float): Offset {
-        if (newScale <= 1.01f) return Offset.Zero
-        val maxX = (containerSize.width * (newScale - 1f) / 2f).coerceAtLeast(0f)
-        val maxY = (containerSize.height * (newScale - 1f) / 2f).coerceAtLeast(0f)
-        return Offset(
-            x = candidate.x.coerceIn(-maxX, maxX),
-            y = candidate.y.coerceIn(-maxY, maxY),
-        )
+    DisposableEffect(Unit) {
+        onDispose { zoomAnimation.cancel() }
     }
 
-    LaunchedEffect(scale) { onZoomChanged(zoomed) }
+    LaunchedEffect(zoomed) { onZoomChanged(zoomed) }
 
     Box(
         modifier = Modifier
@@ -1123,34 +1209,41 @@ private fun ZoomableReader(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    // A new touch immediately takes ownership of the current zoom values.
+                    zoomAnimation.cancel()
                     do {
                         val event = awaitPointerEvent()
                         val pressedCount = event.changes.count { it.pressed }
                         if (pressedCount > 1) {
                             val zoomChange = event.calculateZoom()
                             val pan = event.calculatePan()
-                            val newScale = (scale * zoomChange).coerceIn(1f, 5f)
-                            if (newScale != scale || (scale > 1.01f && pan != Offset.Zero)) {
+                            val newScale = (scale * zoomChange)
+                                .coerceIn(READER_ZOOM_MIN, READER_ZOOM_MAX)
+                            if (newScale != scale || (scale > READER_ZOOM_THRESHOLD && pan != Offset.Zero)) {
                                 scale = newScale
-                                offset = clampOffset(offset + pan, newScale)
+                                offset = clampReaderZoomOffset(offset + pan, newScale, containerSize)
                                 event.changes.forEach { change ->
                                     if (change.pressed || change.positionChanged()) change.consume()
                                 }
                             }
-                        } else if (scale > 1.01f) {
+                        } else if (scale > READER_ZOOM_THRESHOLD) {
                             val pan = event.calculatePan()
                             if (pan != Offset.Zero) {
                                 if (verticalPanEnabled) {
                                     // Paged mode: one finger pans the zoomed page in both
                                     // directions and never turns the page.
-                                    offset = clampOffset(offset + pan, scale)
+                                    offset = clampReaderZoomOffset(offset + pan, scale, containerSize)
                                     event.changes.forEach { change ->
                                         if (change.pressed || change.positionChanged()) change.consume()
                                     }
                                 } else if (pan.x != 0f) {
                                     // Vertical mode: pan horizontally, but leave the event
                                     // unconsumed so LazyColumn keeps scrolling vertically.
-                                    offset = clampOffset(offset + Offset(pan.x, 0f), scale)
+                                    offset = clampReaderZoomOffset(
+                                        offset + Offset(pan.x, 0f),
+                                        scale,
+                                        containerSize,
+                                    )
                                 }
                             }
                         }
@@ -1161,17 +1254,16 @@ private fun ZoomableReader(
                 detectTapGestures(
                     onTap = { onTap(it) },
                     onDoubleTap = { position ->
-                        if (scale > 1.01f) {
-                            scale = 1f
-                            offset = Offset.Zero
-                        } else {
-                            scale = 2.5f
-                            val focus = Offset(
-                                x = (containerSize.width / 2f - position.x) * (scale - 1f),
-                                y = (containerSize.height / 2f - position.y) * (scale - 1f),
-                            )
-                            offset = clampOffset(focus, scale)
-                        }
+                        val target = readerDoubleTapTarget(
+                            currentScale = scale,
+                            tapPosition = position,
+                            containerSize = containerSize,
+                        )
+                        zoomAnimation.animateTo(
+                            fromScale = scale,
+                            fromOffset = offset,
+                            target = target,
+                        )
                     },
                 )
             },
@@ -1179,13 +1271,13 @@ private fun ZoomableReader(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer(
-                    scaleX = scale,
-                    scaleY = scale,
-                    translationX = offset.x,
-                    translationY = offset.y,
-                    transformOrigin = TransformOrigin.Center,
-                ),
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                    transformOrigin = TransformOrigin.Center
+                },
         ) {
             content()
         }

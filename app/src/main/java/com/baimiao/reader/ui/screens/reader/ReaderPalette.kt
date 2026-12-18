@@ -43,6 +43,7 @@ fun readerPalette(background: ReaderBackground): ReaderPalette = when (backgroun
 class ReaderControls {
     var currentPage by mutableIntStateOf(0)
     var totalPages by mutableIntStateOf(0)
+    var activeSeekTarget by mutableStateOf<Int?>(null)
     var canGoPrevious by mutableStateOf(false)
     var canGoNext by mutableStateOf(false)
     var onPrevious: () -> Unit = {}
