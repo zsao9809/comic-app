@@ -20,8 +20,8 @@ class ReaderZoomTest {
         )
 
         assertEquals(2.5f, zoomIn.scale, 0.0001f)
-        assertEquals(250, zoomIn.durationMillis)
-        assertEquals(READER_ZOOM_IN_DURATION_MS, zoomIn.durationMillis)
+        assertEquals(200, zoomIn.durationMillis)
+        assertEquals(READER_ZOOM_DURATION_MS, zoomIn.durationMillis)
         // (center - tap) * (2.5 - 1); center is (500, 1000).
         assertEquals(375f, zoomIn.offset.x, 0.0001f)
         assertEquals(750f, zoomIn.offset.y, 0.0001f)
@@ -46,7 +46,7 @@ class ReaderZoomTest {
         assertEquals(1f, reset.scale, 0f)
         assertEquals(Offset.Zero, reset.offset)
         assertEquals(200, reset.durationMillis)
-        assertEquals(READER_ZOOM_RESET_DURATION_MS, reset.durationMillis)
+        assertEquals(READER_ZOOM_DURATION_MS, reset.durationMillis)
 
         val pinchZoomed = readerDoubleTapTarget(
             currentScale = 1.0101f,
@@ -63,7 +63,7 @@ class ReaderZoomTest {
             containerSize = container,
         )
         assertEquals(2.5f, atThreshold.scale, 0.0001f)
-        assertEquals(250, atThreshold.durationMillis)
+        assertEquals(200, atThreshold.durationMillis)
     }
 
     @Test

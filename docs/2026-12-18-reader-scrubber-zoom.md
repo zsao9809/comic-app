@@ -23,7 +23,7 @@
 
 ## 2. 双击放大 / 还原动画
 
-- **时长**：放大 250ms、还原 200ms，`FastOutSlowInEasing`；Compose `tween` 自动遵循系统动画时长缩放。
+- **时长**：放大与还原统一 200ms，`FastOutSlowInEasing`；Compose `tween` 自动遵循系统动画时长缩放。
 - **焦点与边界**：保持原目标：未放大（`scale <= 1.01f`）双击到 `2.5f`，以双击位置计算焦点偏移并 `clampReaderZoomOffset`；已放大双击回到 `1f / Offset.Zero`。缩放与偏移由同一动画进度线性插值，焦点不漂移、中间帧不越界，完成时显式落到精确目标值。
 - **手势中断与复位**：
   - 动画期间新手势按下即取消动画，从当前动画值接管；再次双击以当前值重新定向，双指/拖动直接按当前 `scale/offset` 继续；
@@ -35,5 +35,5 @@
 ## 3. 调研依据
 
 - 开源漫画阅读器中 Mihon / TachiyomiSY / Komikku / TachiyomiJ2K / Yokai / Rokku / Kotatsu / Komelia 均使用逐页离散滑杆；提交分为拖动即切页（Mihon 系）与仅预览、松手提交（Kotatsu / Komelia），本项目采用后者以保留拖动期间页面不变；
-- Mihon 系在拖动页码变化时使用 `TextHandleMove` 触感，PhotoView 默认缩放动画 200ms、Mihon 快速模式 250ms、Kotatsu 约 300ms，本项目取 250ms 放大 / 200ms 还原；
+- Mihon 系在拖动页码变化时使用 `TextHandleMove` 触感，PhotoView 默认缩放动画 200ms、Mihon 快速模式 250ms、Kotatsu 约 300ms；扩展调研的 60+ 个 Android/跨平台阅读器与图片查看实现均让放大/还原共用同一时长，故本项目统一取 200ms；
 - Android / Compose / Flutter 双击窗口标准均为 300ms，成熟阅读器保持不改判定窗口；本次仅新增动画，不改双击识别时长。

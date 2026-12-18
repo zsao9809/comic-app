@@ -13,8 +13,7 @@ internal const val READER_ZOOM_THRESHOLD = 1.01f
 internal const val READER_ZOOM_MIN = 1f
 internal const val READER_ZOOM_MAX = 5f
 internal const val READER_ZOOM_DOUBLE_TAP_SCALE = 2.5f
-internal const val READER_ZOOM_IN_DURATION_MS = 250
-internal const val READER_ZOOM_RESET_DURATION_MS = 200
+internal const val READER_ZOOM_DURATION_MS = 200
 
 internal data class ReaderZoomTransform(
     val scale: Float,
@@ -50,7 +49,7 @@ internal fun readerDoubleTapTarget(
         return ReaderZoomTarget(
             scale = READER_ZOOM_MIN,
             offset = Offset.Zero,
-            durationMillis = READER_ZOOM_RESET_DURATION_MS,
+            durationMillis = READER_ZOOM_DURATION_MS,
         )
     }
     val targetScale = READER_ZOOM_DOUBLE_TAP_SCALE
@@ -61,7 +60,7 @@ internal fun readerDoubleTapTarget(
     return ReaderZoomTarget(
         scale = targetScale,
         offset = clampReaderZoomOffset(focus, targetScale, containerSize),
-        durationMillis = READER_ZOOM_IN_DURATION_MS,
+        durationMillis = READER_ZOOM_DURATION_MS,
     )
 }
 
