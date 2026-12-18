@@ -829,10 +829,12 @@ private fun SearchHistorySection(
                 indication = null,
                 onClick = {},
             )
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = "最近搜索",
                 style = MaterialTheme.typography.labelLarge,
@@ -854,40 +856,47 @@ private fun SearchHistorySection(
                 )
             }
         }
-        history.forEach { query ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button) { onSelect(query) }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.History,
-                    contentDescription = null,
-                    tint = BaimiaoTheme.colors.inkFaint,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = query,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BaimiaoTheme.colors.ink,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                IconButton(
-                    onClick = { onRemove(query) },
-                    modifier = Modifier.size(48.dp),
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            history.forEach { query ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) { onSelect(query) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "删除搜索记录：$query",
+                        imageVector = Icons.Outlined.History,
+                        contentDescription = null,
                         tint = BaimiaoTheme.colors.inkFaint,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(16.dp),
                     )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = query,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BaimiaoTheme.colors.ink,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    IconButton(
+                        onClick = { onRemove(query) },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "删除搜索记录：$query",
+                            tint = BaimiaoTheme.colors.inkFaint,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                 }
             }
         }

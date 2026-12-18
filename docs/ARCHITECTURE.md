@@ -78,7 +78,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 ### 各页面数据来源
 
 - **首页**：并发请求 `latest` 和 `popular`（各 20 条，`CatalogRepository.PAGE_SIZE=20`），分别展示前 6 / 9 条；继续阅读取最近 5 条历史中的第 1 条；书架 rail 取库中所有有 `latestChapter` 的条目（`HomeViewModel.kt:51-140`）。
-- **发现**：初始加载 `popular` + tags；搜索每页 20 条，滚动触底自动加载，按 `MangaKey` 去重；搜索历史存 20 条，发现页搜索框聚焦浮层可滚动显示全部 20 条（`ExploreViewModel.kt`、`ExploreScreen.kt`、`SearchHistoryRepository`）。
+- **发现**：初始加载 `popular` + tags；搜索每页 20 条，滚动触底自动加载，按 `MangaKey` 去重；搜索历史存 20 条，发现页搜索框聚焦浮层固定「最近搜索 / 清空」头部并可在下方滚动显示全部 20 条（`ExploreViewModel.kt`、`ExploreScreen.kt`、`SearchHistoryRepository`）。
 - **书架**：本地库 + 进度合并；筛选（全部/在读/未开始）和排序（最近阅读/最近加入/标题）在内存完成；检查更新逐本请求 `manga` 并更新元数据，失败只影响该本（`LibraryViewModel.kt:75-117`）。
 - **详情**：并发请求作品与章节第一页，章节每页 100 条，按 `ChapterOrdering` 在内存排序；“加载更多章节”按当前原始 offset 再取 100 条，客户端没有固定总上限（`DetailsViewModel.kt:124-238`）。
 - **历史页**：最多 60 条；删除某条历史只删 `history` 行，不清除 `chapter_progress`（`HistoryViewModel.kt` / `ReadingRepository.removeHistoryForManga`）。
