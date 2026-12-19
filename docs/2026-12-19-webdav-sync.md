@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 已实现并通过云端验证（同步核心 run `50483671205` / `preview.107`；UI 改版 run `50493573218` / `preview.108`；UI 简化 run `50503095849` / `preview.109`；快捷按钮紧凑化与首页卡片调整 run `50510431731` / `preview.110`） |
+| 状态 | 已实现并通过云端验证（同步核心 run `50483671205` / `preview.107`；UI 改版 run `50493573218` / `preview.108`；UI 简化 run `50503095849` / `preview.109`；首页卡片调整 run `50510431731` / `preview.110`）；我的页撤掉快捷按钮、只留 WebDAV 列表入口，待新一次云端构建验证 |
 | 协议 | 桌面端 `docs/SYNC_PROTOCOL.md`（`baimiao-sync` v1；含 §10 Android 对齐结论与 §11 验收清单） |
 | 范围 | 仅 `library`（`bookshelf`）、`history`、`chapter_progress`（`chapterProgress`）三张表 |
 | 不同步 | 搜索历史、设置 / 主题 / 默认源 / 成人确认、下载、图片缓存、`comic_cache`、WebDAV 配置与凭据 |
@@ -20,7 +20,7 @@
 - WebDAV 网络与配置：`WebDavClient.kt`、`WebDavConfigValidator.kt`、`WebDavConfigStore.kt`。
 - 恢复快照与 SAF 文件：`SyncRecoveryStore.kt`、`SyncDocumentStore.kt`、`SyncDocumentStreams.kt`。
 - 流程编排：`SyncManager.kt`。
-- UI / 导航：`ui/screens/settings/SyncScreen.kt`、`SyncViewModel.kt`（共享摘要 / 操作会话）、`SyncConfigScreen.kt`、`SyncConfigViewModel.kt`（配置表单）、`ui/screens/profile/ProfileScreen.kt`（我的 → 同步与备份快捷区）；路由 `profile/sync` 与 `profile/sync/config`（`Destinations.SYNC` / `SYNC_CONFIG`），`BaimiaoViewModelFactory` 注入 `container.syncManager`；设置页不再保留同步入口。
+- UI / 导航：`ui/screens/settings/SyncScreen.kt`、`SyncViewModel.kt`（共享摘要 / 操作会话）、`SyncConfigScreen.kt`、`SyncConfigViewModel.kt`（配置表单）、`ui/screens/profile/ProfileScreen.kt`（我的 → 同步与备份 WebDAV 列表入口）；路由 `profile/sync` 与 `profile/sync/config`（`Destinations.SYNC` / `SYNC_CONFIG`），`BaimiaoViewModelFactory` 注入 `container.syncManager`；设置页不再保留同步入口。
 
 ## 2. baimiao-sync v1 校验与导出
 
@@ -82,14 +82,14 @@
 
 ## 6. UI / 导航（2026-12-19 改版，含最终简化）
 
-- **我的页入口**：`ProfileScreen` 在「阅读」与「偏好与设置」之间新增「同步与备份」分组。`WebDAV` 行右侧显示 `已配置` / `未配置`（加载中留空避免闪烁），整行可点进入详情页；该行使用独立布局：保留 48dp 点击区但内容靠下、文字底部距行底约 3dp（不直接复用通用列表行的 13dp 上下内边距）。配置后在行下显示**正常三等分紧凑按钮**（无图标，间距 8dp，可视高 34dp、圆角 4dp、13sp，最多两行，外层 48dp 触控热区）：`双向同步` 为 `indigoSoft` 底 + 靛蓝 SemiBold，`上传云端` / `下载合并` 为 `paperRaised` 底 + 0.8dp 浅墨描边 + 墨色字；文字到按钮可视间距约 10dp。三个快捷操作与详情页共享同一把操作锁，进行中禁用并在下方显示进度行（`profile_sync_progress`，间距 6dp），结果通过我的页底部 snackbar 提示。未配置时隐藏三个按钮，显示「配置 WebDAV 后可在这里直接同步」提示（顶部 4dp）。快捷上传 / 下载经用户确认不弹二次确认；共享 Activity 作用域 `SyncViewModel` + 路由 `profile/sync`。
-- **同步详情页 `profile/sync`**：`SubpageHeader("跨端同步")` 仅保留返回 + 标题（右上「配置」与「更多操作」弹层均已移除）。加载中只显示带边框状态卡的紧凑「正在读取配置…」；已配置显示 `WebDAV` + `已配置` + chevron、服务器 host 与单行同步文件路径；未配置显示 `WebDAV` + `未配置` + chevron 与「点击填写服务器地址与账号」。整块状态卡可点进入配置页，视觉为 `paperRaised` 底、1dp `rule` 描边、4dp 圆角、14dp 内边距，无灰底紧贴文字。
+- **我的页入口**：`ProfileScreen` 在「偏好与设置」与「内容与关于」之间新增「同步与备份」分组（顺序：阅读 → 偏好与设置 → 同步与备份 → 内容与关于），只保留一行正常列表项 `WebDAV`（使用通用 `ProfileRow`，图标 Sync，右侧显示 `已配置` / `未配置`，加载中留空；整行点击进入详情页）。我的页不再提供同步快捷按钮、未配置提示或进度行，所有同步 / 文件操作都在详情页内完成。状态摘要由共享 Activity 作用域 `SyncViewModel`（`sync_session`）提供，详情页与配置页仍共用该操作会话。
+- **同步详情页 `profile/sync`**：`SubpageHeader("跨端同步")` 仅保留返回 + 标题（右上「配置」与「更多操作」弹层均已移除）。加载中只显示带边框状态卡的紧凑「正在读取配置…」；已配置卡片左侧三行显示 `WebDAV`、服务器 host 与单行同步文件路径，右侧 `已配置 ›` 相对整卡垂直居中；未配置卡片左侧显示 `WebDAV` 与「点击填写服务器地址与账号」，右侧 `未配置 ›` 同样垂直居中。整块状态卡可点进入配置页，视觉为 `paperRaised` 底、1dp `rule` 描边、4dp 圆角、14dp 内边距，无灰底紧贴文字。
   - 配置后显示「云端」组：`双向同步`（indigo SemiBold，说明「下载合并后上传最新数据」）、`上传云端`（「用本机数据覆盖云端」，保留覆盖确认）、`下载合并`（「只下载合并，不上传」）。
   - 始终显示「本地」组：`导出备份`（「导出三张同步表为 JSON」）、`导入合并`（「合并到本机，较旧记录不覆盖」）、`覆盖导入`（「清空本地后按备份导入」，朱砂色标题 + 选择文件后确认）、`清空本地同步数据`（「仅清空三张同步表」，朱砂色标题 + 确认）。
   - 所有操作均为扁平列表行（行高 ≥56dp、标题 bodyLarge、说明 bodySmall 单行 `maxLines = 1` 省略、右侧 18dp chevron、行间 `Hairline`），不再有整宽主按钮或底部弹层；状态卡到第一组 14dp、两组之间 18dp；页尾仅一行「仅同步书架、历史、进度；删除不传播，不自动同步」。进行中在页头下固定显示进度行并禁用操作。
 - **配置子页 `profile/sync/config`**：独立「WebDAV 配置」页，`SyncConfigViewModel` 为路由作用域。**配置加载完成前不组合表单**（只显示页头下固定进度行「正在读取配置…」），数据到位后字段带值首次出现；输入框改用**静态标签 + `BasicTextField` 自绘 48dp 紧凑框**（`paperRaised` 底、0.8dp 边框、4dp 圆角，聚焦靛蓝、朱砂光标），彻底去掉浮动 label 动画与标签背景色块。字段：`服务器地址`、`用户名`、`密码`（已保存时框内占位「已保存，留空保持不变」；输入新密码后显示圆点与显示/隐藏图标）。**远程目录与文件名**作为一个可展开行（摘要 `Baimiao / baimiao-sync.json`，无独立「服务器 / 高级」分组标题）。底部并排紧凑按钮：`测试连接`（描边在左）与 `保存配置`（靛蓝在右），各最小 48dp、间隔 10dp；不再显示 HTTPS / Keystore 长段脚注、密码重复说明或测试连接说明（安全说明保留在隐私政策）。保存 / 测试期间固定进度行、禁用字段并拦截系统返回与标题栏返回；加载配置期间可返回。保存成功 `configSavedCounter` 触发单次 `onSaved()` 刷新共享 `SyncViewModel`（`showSavedMessage = true`）并返回详情页，显示「WebDAV 配置已保存」。已保存密码不进入任何 UI 状态，仅当前密码输入暂存于 `SyncConfigUiState.passwordInput` 并在保存成功后清空；错误只显示脱敏后的可读 `SyncException` 消息。
 - **设置页**：原「跨端同步」分组与 `onSync` 参数已移除，避免双入口。
-- **主要 testTag**：我的页 `profile_sync`、`profile_sync_synchronize`、`profile_sync_upload`、`profile_sync_download`、`profile_sync_progress`、`profile_sync_hint`；详情页 `sync_screen`、`sync_status`、`sync_status_loading`、`sync_configure_empty`（未配置卡片内说明文字 tag，整卡入口为 `sync_status`）、`sync_progress`、`sync_synchronize`、`sync_upload`、`sync_download_merge`、`sync_export`、`sync_import_merge`、`sync_overwrite_import`、`sync_clear_local`、`sync_v1_note` 及既有确认弹窗 tags；配置页 `sync_config_screen`、`sync_config_progress`、`sync_server_url`、`sync_username`、`sync_password`、`sync_advanced_toggle`、`sync_remote_dir`、`sync_file_name`、`sync_save_config`、`sync_test_connection`。已移除 `sync_config_entry`、`sync_more_actions`、`sync_more_sheet`。
+- **主要 testTag**：我的页 `profile_sync`；详情页 `sync_screen`、`sync_status`、`sync_status_loading`、`sync_configure_empty`（未配置卡片内说明文字 tag，整卡入口为 `sync_status`）、`sync_progress`、`sync_synchronize`、`sync_upload`、`sync_download_merge`、`sync_export`、`sync_import_merge`、`sync_overwrite_import`、`sync_clear_local`、`sync_v1_note` 及既有确认弹窗 tags；配置页 `sync_config_screen`、`sync_config_progress`、`sync_server_url`、`sync_username`、`sync_password`、`sync_advanced_toggle`、`sync_remote_dir`、`sync_file_name`、`sync_save_config`、`sync_test_connection`。已移除 `sync_config_entry`、`sync_more_actions`、`sync_more_sheet`。
 
 ## 7. 独立复核与边界
 
@@ -106,8 +106,8 @@
 - v1 无墓碑、无 ETag / `If-Match`、无并发锁与自动后台同步；删除不会传播，旧记录可能在另一端重新出现；桌面端独有字段在 Android 胜出后按协议回退为默认值 / `null`。
 - 真实 Android Keystore 行为与 Rom / 设备差异依赖 Robolectric 与 CI 构建验证；桌面端 ↔ Android 真机往返仍需在两端构建后按 §11 做一次人工互操作验收。
 - 已保存配置暂无独立「清除配置」按钮；覆盖保存可更新地址 / 凭据，彻底移除需清除应用数据或卸载（隐私说明已注明）。
-- 我的页与详情页共享 Activity 作用域 `SyncViewModel`：进行中的同步 / 文件操作切换页面后继续运行并共享锁与进度，进程结束才会丢失；配置页保存 / 测试期间阻止返回，配置加载期间可正常返回；保存成功后返回详情页并提示「WebDAV 配置已保存」。
-- 我的页快捷按钮中的上传云端 / 下载合并经用户确认不弹二次确认直接执行；详情页上传云端仍保留覆盖确认，覆盖导入与清空本地三表仍保留确认弹窗。
+- 我的页与详情页共享 Activity 作用域 `SyncViewModel`：进行中的同步 / 文件操作切换页面后继续运行并共享锁与状态（进度行在详情页显示），进程结束才会丢失；配置页保存 / 测试期间阻止返回，配置加载期间可正常返回；保存成功后返回详情页并提示「WebDAV 配置已保存」。
+- 我的页仅保留 WebDAV 列表入口，不直接执行同步操作；详情页上传云端保留覆盖确认，覆盖导入与清空本地三表保留确认弹窗。
 
 ## 8. 测试
 
@@ -126,4 +126,4 @@
 | `SyncViewModelUriTest` | 6 | Robolectric `Uri` 文件操作路径 |
 | `SyncExportFileNameTest` | 2 | 导出文件名格式与补零 |
 
-共 **156** 个同步相关测试；全树 JVM / Robolectric 测试 **593** 个（`app/src/test` 511 + `app/src/testDebug` 82，76 个测试类）与仪器化 **6** 个。CI 见 `.github/workflows/android.yml` 的 `verify`（`testDebugUnitTest` 包含主源集与 `testDebug` 源集、Lint、debug / release APK、androidTest APK）。2026-12-19 云端 run `50483671205`（同步核心，570 个测试）、run `50493573218`（UI 改版，593 个测试）与 run `50503095849`（UI 最终简化，593 个测试）的 `verify` 与 `Publish technical preview` 均通过，分别发布 `1.0.0-preview.107`（`versionCode=107`）、`1.0.0-preview.108`（`versionCode=108`）与 `1.0.0-preview.109`（`versionCode=109`）；2026-12-20 云端 run `50510431731`（我的页三等分紧凑按钮 + 首页封面详情入口，593 个测试）通过并发布 `1.0.0-preview.110`（`versionCode=110`）；均未运行 Emulator Compose QA。
+共 **156** 个同步相关测试；全树 JVM / Robolectric 测试 **593** 个（`app/src/test` 511 + `app/src/testDebug` 82，76 个测试类）与仪器化 **6** 个。CI 见 `.github/workflows/android.yml` 的 `verify`（`testDebugUnitTest` 包含主源集与 `testDebug` 源集、Lint、debug / release APK、androidTest APK）。2026-12-19 云端 run `50483671205`（同步核心，570 个测试）、run `50493573218`（UI 改版，593 个测试）与 run `50503095849`（UI 最终简化，593 个测试）的 `verify` 与 `Publish technical preview` 均通过，分别发布 `1.0.0-preview.107`（`versionCode=107`）、`1.0.0-preview.108`（`versionCode=108`）与 `1.0.0-preview.109`（`versionCode=109`）；2026-12-20 云端 run `50510431731`（首页封面详情入口，593 个测试；当时我的页仍含三等分快捷按钮，已在后续工作树移除）通过并发布 `1.0.0-preview.110`（`versionCode=110`）；均未运行 Emulator Compose QA。

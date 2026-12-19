@@ -349,7 +349,7 @@ private fun ConfiguredStatusCard(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(syncStatusCardShape)
@@ -358,18 +358,36 @@ private fun ConfiguredStatusCard(
             .testTag("sync_status")
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "WebDAV",
                 style = MaterialTheme.typography.labelMedium,
                 color = BaimiaoTheme.colors.inkMuted,
-                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = serverHost.ifBlank { "WebDAV" },
+                style = MaterialTheme.typography.bodyLarge,
+                color = BaimiaoTheme.colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = syncFilePath,
+                style = MaterialTheme.typography.bodySmall,
+                color = BaimiaoTheme.colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text(
                 text = "已配置",
                 style = MaterialTheme.typography.labelMedium,
@@ -383,22 +401,6 @@ private fun ConfiguredStatusCard(
                 modifier = Modifier.size(18.dp),
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = serverHost.ifBlank { "WebDAV" },
-            style = MaterialTheme.typography.bodyLarge,
-            color = BaimiaoTheme.colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = syncFilePath,
-            style = MaterialTheme.typography.bodySmall,
-            color = BaimiaoTheme.colors.inkMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -407,7 +409,7 @@ private fun UnconfiguredStatusCard(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(syncStatusCardShape)
@@ -416,18 +418,29 @@ private fun UnconfiguredStatusCard(
             .testTag("sync_status")
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "WebDAV",
                 style = MaterialTheme.typography.labelMedium,
                 color = BaimiaoTheme.colors.inkMuted,
-                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "点击填写服务器地址与账号",
+                style = MaterialTheme.typography.bodySmall,
+                color = BaimiaoTheme.colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("sync_configure_empty"),
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text(
                 text = "未配置",
                 style = MaterialTheme.typography.labelMedium,
@@ -441,15 +454,6 @@ private fun UnconfiguredStatusCard(
                 modifier = Modifier.size(18.dp),
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "点击填写服务器地址与账号",
-            style = MaterialTheme.typography.bodySmall,
-            color = BaimiaoTheme.colors.inkMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("sync_configure_empty"),
-        )
     }
 }
 

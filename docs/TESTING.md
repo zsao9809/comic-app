@@ -7,7 +7,7 @@
 - 当前树有 **593 个 JVM/Robolectric `@Test`（76 个测试类）**：`app/src/test` 511 个 / 65 个类，`app/src/testDebug` 82 个 / 11 个类（JM 源集）；另有 **6 个仪器化 `@Test`（1 个类）**，合计 599。
 - WebDAV 跨端同步相关 JVM/Robolectric 测试共 156 个（后端 98 + UI/ViewModel/文件名/URI 58；同步 UI 改版将配置表单拆出后新增 23 个），逐类明细见 [2026-12-19-webdav-sync.md](2026-12-19-webdav-sync.md)。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
-- 最近一次云端发布 run `50510431731`（2026-12-20，preview.110）的 `verify` 与 `Publish technical preview` 通过：593 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，发布 `1.0.0-preview.110`（`versionCode=110`），包含首页继续阅读卡封面详情入口与「继续阅读」小字恢复、我的页三等分紧凑同步按钮。
+- 当前工作树撤掉我的页同步快捷按钮，只保留 WebDAV 列表入口，测试数量仍为 593，待新一次云端构建验证。上一次云端发布 run `50510431731`（2026-12-20，preview.110）的 `verify` 与 `Publish technical preview` 通过：593 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，发布 `1.0.0-preview.110`（`versionCode=110`）。
 
 ## 1. 测试分层
 
@@ -137,11 +137,11 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 ## 5. 当前未覆盖 / 已知空白
 
 - **DownloadWorker / WorkManager 端到端**：没有直接测试 `DownloadWorker`、暂停/恢复、指数退避、网络约束、DB 状态迁移；只测了 `DownloadStore` 的路径/文件逻辑。`DownloadRepository` 本身也没有单测。
-- **ViewModel / Compose 覆盖不均衡**：没有 `DownloadsViewModelTest`；`ProfileScreen` 同步快捷按钮、`SyncScreen` / `SyncConfigScreen` 与确认弹窗尚无 Compose instrumentation 测试（仅有 ViewModel / UI 静态构建检查与 Robolectric URI 测试）；下载管理、清缓存等页面只有局部测试或间接覆盖。
+- **ViewModel / Compose 覆盖不均衡**：没有 `DownloadsViewModelTest`；`ProfileScreen` 同步入口、`SyncScreen` / `SyncConfigScreen` 与确认弹窗尚无 Compose instrumentation 测试（仅有 ViewModel / UI 静态构建检查与 Robolectric URI 测试）；下载管理、清缓存等页面只有局部测试或间接覆盖。
 - **没有真实 MangaDex 网络测试**：source 测试全部是 MockWebServer/fixtures，不访问第三方内容；真实限流、图片 CDN、中文章节可用性没有自动化 smoke test。
 - **Room**：跨端同步的 DAO（`clear/all`）与 LWW 事务由 `SyncRepositoryTest` 在 CI 中以 Robolectric + 内存 Room 执行；没有 migration 测试（当前 version 1），没有并发/大库/磁盘满场景。
 - **设备/API 矩阵**：emulator 只有 API 30 x86_64；Robolectric 固定 sdk 34；没有 API 26/35/36、真机、低内存、旋转、进程死亡测试。
-- **WebDAV 跨端同步**：`WebDavClientTest` 通过内部测试端点对 MockWebServer 本地 HTTP 端口验证传输，公开入口仍硬性要求 HTTPS；真实 HTTPS WebDAV 服务商互操作、真实 Android Keystore（非 Robolectric）以及桌面端 ↔ Android 真机往返尚无自动化 / 人工记录。`ProfileScreen` 快捷按钮 / `SyncScreen` / `SyncConfigScreen` 的 Compose 交互与弹窗无 instrumentation；v1 无墓碑 / ETag / 并发锁 / 自动同步。
+- **WebDAV 跨端同步**：`WebDavClientTest` 通过内部测试端点对 MockWebServer 本地 HTTP 端口验证传输，公开入口仍硬性要求 HTTPS；真实 HTTPS WebDAV 服务商互操作、真实 Android Keystore（非 Robolectric）以及桌面端 ↔ Android 真机往返尚无自动化 / 人工记录。`ProfileScreen` 同步入口 / `SyncScreen` / `SyncConfigScreen` 的 Compose 交互与弹窗无 instrumentation；v1 无墓碑 / ETag / 并发锁 / 自动同步。
 - **无障碍**：没有 TalkBack 手动记录；没有 font scale 200%、高对比度或 RTL UI 测试。Compose 测试只验证 tag 可见/可点，不验证朗读顺序。
 - **截图**：无 pixel diff、无基线、无失败阈值；只校验 PNG 头/大小/数量与 FATAL EXCEPTION。深色覆盖不完整。
 - **测试隔离**：6 个 Compose 测试共用一个 `BaimiaoApplication`/数据库，只在 instrumentation 启动前 `pm clear`；没有逐测试清库，失败顺序可能影响状态。

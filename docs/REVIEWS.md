@@ -110,6 +110,19 @@
 
 **证据边界**：两路均为静态复核；随后云端 run `50510431731` 的 `verify` 与 `Publish technical preview` 通过（593 个 JVM/Robolectric 测试、Lint、debug / release / androidTest 编译，发布 `1.0.0-preview.110`），本次未运行 Emulator Compose QA。仍无首页封面点击 / Profile 快捷按钮的 Compose instrumentation 测试，触控与 TalkBack 需真机 / 模拟器验收；封面嵌套点击与快捷按钮视觉/触控热区需在真机或模拟器上验收。
 
+> 注：Round 6 后按用户反馈，我的页撤掉三等分快捷按钮，只保留正常列表行 WebDAV（并将「偏好与设置」移到「同步与备份」上方）；随后跨端同步状态卡右侧 `已配置 ›` / `未配置 ›` 改为相对整卡垂直居中，见 Round 7。
+
+### Round 7 — 我的页恢复 WebDAV 入口并重排设置、状态卡右侧垂直居中（2026-12-20）
+
+两路 fresh-context 只读复核（无本地 Gradle 构建）+ 一轮增量复验：UI / 编译 / 需求，以及回归 / 安全 / 文档。
+
+| 复核线 | 发现 | 处理 |
+| --- | --- | --- |
+| UI / 编译 / 需求 | 通过。我的页只保留通用 `ProfileRow` 的 WebDAV 行（状态加载中留空 / 已配置 / 未配置，点击进入详情），快捷按钮、提示、进度行与自定义 helper 全部移除且全仓无残留引用；顺序为 阅读 → 偏好与设置（设置）→ 同步与备份（WebDAV）→ 内容与关于，间距统一 26dp；同步详情页全部云端 / 本地操作与确认弹窗完整；Snackbar 按消息匹配一次性消费 | 无代码阻塞项；状态卡改动确认左列（WebDAV / host / 文件路径或未配置说明）+ 右侧 `已配置 ›` / `未配置 ›` 相对整卡垂直居中，`sync_status` / `sync_configure_empty` / 确认弹窗 tags 保留 |
+| 回归 / 安全 / 文档 | 通过。后端 / 凭据 / 导航 / VM / 测试 / 脚本均未改；Hero / HomeScreen 保持 preview.110 状态；`BaimiaoUiTest` 与截图脚本所用 profile tags 完整 | **文档阻塞项**：`app/src/main/assets/PRIVACY.md` 仍含已删除的“Profile 快捷按钮”句子，且 DESIGN / 同步说明仍残留“快捷区 / 同步操作条”措辞。已修复：assets 与 docs/PRIVACY 字节同步，DESIGN、ARCHITECTURE、TESTING、README、CHANGELOG、同步实现说明、PRIVACY 与 Round 7 全部同步当前「只保留 WebDAV 列表入口」状态 |
+
+**证据边界**：复核为静态阅读；云端结果随后见 `README.md` / `docs/TESTING.md`。同步快捷按钮与我的页新入口无 Compose instrumentation 测试；首页封面点击、详情页状态卡布局与入口导航仍建议真机 / 模拟器验收。
+
 ## 结论
 
 Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）；Round 4 的同步 UI 改版经三路复核与修复后，云端 run `50493573218` 的 verify 与 Release 发布通过（`preview.108`）；Round 5 的同步 UI 最终简化与首页卡片瘦身经三路复核及增量复验后，云端 run `50503095849` 的 verify 与 Release 发布通过（`preview.109`）；Round 6 的首页封面详情入口 / 「继续阅读」恢复与我的页三等分紧凑按钮经两路复核后，云端 run `50510431731` 的 verify 与 Release 发布通过（`preview.110`）。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
