@@ -66,7 +66,7 @@
 - Release：仅在 `main` 上的手动 dispatch 或 `[release]` 提交，且 `verify` 通过后重新构建 debug APK 并更新技术预览 Release
 - Storage cleanup：每 6 小时清理过期 artifact / cache；artifact 采用 1 天保留。配额耗尽时 artifact 上传会跳过，QA 与 Release 各自构建 APK，不依赖 artifact 下载
 
-当前工作树撤掉我的页同步快捷按钮，只保留 WebDAV 列表入口（已配置 / 未配置），待新一次云端构建验证。上一次发布验证（2026-12-20）：run `50510431731` 的 `verify` 与 `Publish technical preview` 通过；593 个 JVM/Robolectric 测试（76 个测试类，含 `testDebug` 82 个）、Lint、debug / release / androidTest 编译通过，发布 `1.0.0-preview.110`（`versionCode=110`）。完整 Compose QA 仍为 run `48732092364` 的 6 个测试与 18 张截图。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
+最近一次发布验证（2026-12-20）：run `50514986622` 的 `verify` 与 `Publish technical preview` 通过；593 个 JVM/Robolectric 测试（76 个测试类，含 `testDebug` 82 个）、Lint、debug / release / androidTest 编译通过，发布 `1.0.0-preview.111`（`versionCode=111`），包含我的页只保留 WebDAV 列表入口（设置位于其上方）、同步详情状态卡右侧状态垂直居中、首页继续阅读卡封面进详情与「继续阅读」小字恢复、同步详情 / 配置页简化。完整 Compose QA 仍为 run `48732092364` 的 6 个测试与 18 张截图。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
 
 ## 截图
 

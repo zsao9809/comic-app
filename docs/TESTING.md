@@ -7,7 +7,7 @@
 - 当前树有 **593 个 JVM/Robolectric `@Test`（76 个测试类）**：`app/src/test` 511 个 / 65 个类，`app/src/testDebug` 82 个 / 11 个类（JM 源集）；另有 **6 个仪器化 `@Test`（1 个类）**，合计 599。
 - WebDAV 跨端同步相关 JVM/Robolectric 测试共 156 个（后端 98 + UI/ViewModel/文件名/URI 58；同步 UI 改版将配置表单拆出后新增 23 个），逐类明细见 [2026-12-19-webdav-sync.md](2026-12-19-webdav-sync.md)。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
-- 当前工作树撤掉我的页同步快捷按钮，只保留 WebDAV 列表入口，测试数量仍为 593，待新一次云端构建验证。上一次云端发布 run `50510431731`（2026-12-20，preview.110）的 `verify` 与 `Publish technical preview` 通过：593 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，发布 `1.0.0-preview.110`（`versionCode=110`）。
+- 最近一次云端发布 run `50514986622`（2026-12-20，preview.111）的 `verify` 与 `Publish technical preview` 通过：593 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，发布 `1.0.0-preview.111`（`versionCode=111`），包含我的页只保留 WebDAV 列表入口并重排设置、详情状态卡右侧状态垂直居中、首页封面进详情与「继续阅读」小字恢复。
 
 ## 1. 测试分层
 
