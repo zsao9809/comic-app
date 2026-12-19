@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 已实现；同步核心与详情 / 配置页已通过云端验证（run `50483671205` / `preview.107`、`50493573218` / `preview.108`、`50503095849` / `preview.109`），我的页三等分紧凑按钮与首页卡片调整待新一次云端构建验证 |
+| 状态 | 已实现并通过云端验证（同步核心 run `50483671205` / `preview.107`；UI 改版 run `50493573218` / `preview.108`；UI 简化 run `50503095849` / `preview.109`；快捷按钮紧凑化与首页卡片调整 run `50510431731` / `preview.110`） |
 | 协议 | 桌面端 `docs/SYNC_PROTOCOL.md`（`baimiao-sync` v1；含 §10 Android 对齐结论与 §11 验收清单） |
 | 范围 | 仅 `library`（`bookshelf`）、`history`、`chapter_progress`（`chapterProgress`）三张表 |
 | 不同步 | 搜索历史、设置 / 主题 / 默认源 / 成人确认、下载、图片缓存、`comic_cache`、WebDAV 配置与凭据 |
@@ -126,4 +126,4 @@
 | `SyncViewModelUriTest` | 6 | Robolectric `Uri` 文件操作路径 |
 | `SyncExportFileNameTest` | 2 | 导出文件名格式与补零 |
 
-共 **156** 个同步相关测试；全树 JVM / Robolectric 测试 **593** 个（`app/src/test` 511 + `app/src/testDebug` 82，76 个测试类）与仪器化 **6** 个。CI 见 `.github/workflows/android.yml` 的 `verify`（`testDebugUnitTest` 包含主源集与 `testDebug` 源集、Lint、debug / release APK、androidTest APK）。2026-12-19 云端 run `50483671205`（同步核心，570 个测试）、run `50493573218`（UI 改版，593 个测试）与 run `50503095849`（UI 最终简化，593 个测试）的 `verify` 与 `Publish technical preview` 均通过，分别发布 `1.0.0-preview.107`（`versionCode=107`）、`1.0.0-preview.108`（`versionCode=108`）与 `1.0.0-preview.109`（`versionCode=109`）；本次未运行 Emulator Compose QA。
+共 **156** 个同步相关测试；全树 JVM / Robolectric 测试 **593** 个（`app/src/test` 511 + `app/src/testDebug` 82，76 个测试类）与仪器化 **6** 个。CI 见 `.github/workflows/android.yml` 的 `verify`（`testDebugUnitTest` 包含主源集与 `testDebug` 源集、Lint、debug / release APK、androidTest APK）。2026-12-19 云端 run `50483671205`（同步核心，570 个测试）、run `50493573218`（UI 改版，593 个测试）与 run `50503095849`（UI 最终简化，593 个测试）的 `verify` 与 `Publish technical preview` 均通过，分别发布 `1.0.0-preview.107`（`versionCode=107`）、`1.0.0-preview.108`（`versionCode=108`）与 `1.0.0-preview.109`（`versionCode=109`）；2026-12-20 云端 run `50510431731`（我的页三等分紧凑按钮 + 首页封面详情入口，593 个测试）通过并发布 `1.0.0-preview.110`（`versionCode=110`）；均未运行 Emulator Compose QA。

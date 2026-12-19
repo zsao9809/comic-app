@@ -7,7 +7,7 @@
 - 当前树有 **593 个 JVM/Robolectric `@Test`（76 个测试类）**：`app/src/test` 511 个 / 65 个类，`app/src/testDebug` 82 个 / 11 个类（JM 源集）；另有 **6 个仪器化 `@Test`（1 个类）**，合计 599。
 - WebDAV 跨端同步相关 JVM/Robolectric 测试共 156 个（后端 98 + UI/ViewModel/文件名/URI 58；同步 UI 改版将配置表单拆出后新增 23 个），逐类明细见 [2026-12-19-webdav-sync.md](2026-12-19-webdav-sync.md)。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
-- 当前工作树进一步调整首页继续阅读卡（恢复「继续阅读」小字、封面点击进作品详情）与我的页三等分紧凑同步按钮，测试数量仍为 593，待新一次云端构建验证。上一次云端发布 run `50503095849`（2026-12-19，preview.109）的 `verify` 与 `Publish technical preview` 通过：593 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，发布 `1.0.0-preview.109`（`versionCode=109`）。完整 Emulator Compose QA 本次未运行，仍以上一轮记录为准。JUnit XML / Lint HTML / 完整 artifact 只保留 1 天；需要时应在过期前下载/归档。
+- 最近一次云端发布 run `50510431731`（2026-12-20，preview.110）的 `verify` 与 `Publish technical preview` 通过：593 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，发布 `1.0.0-preview.110`（`versionCode=110`），包含首页继续阅读卡封面详情入口与「继续阅读」小字恢复、我的页三等分紧凑同步按钮。
 
 ## 1. 测试分层
 
