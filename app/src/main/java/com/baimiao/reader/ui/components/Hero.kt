@@ -3,7 +3,6 @@ package com.baimiao.reader.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,7 +50,7 @@ fun ContinueReadingCard(
         HeroBody(
             coverUrl = history.manga.coverUrl,
             title = history.manga.title,
-            kicker = "继续阅读",
+            kicker = null,
             subtitle = history.chapter.displayTitle,
             detail = if (history.pageCount > 0) {
                 "第 ${(history.pageIndex + 1).coerceAtMost(history.pageCount)} 页 / 共 ${history.pageCount} 页"
@@ -132,7 +131,7 @@ private fun HeroSurface(
 private fun HeroBody(
     coverUrl: String?,
     title: String,
-    kicker: String,
+    kicker: String?,
     subtitle: String?,
     detail: String?,
     progress: Float?,
@@ -157,12 +156,14 @@ private fun HeroBody(
         Column(
             modifier = Modifier.weight(1f),
         ) {
-            Text(
-                text = kicker,
-                style = MaterialTheme.typography.labelSmall,
-                color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.78f),
-            )
-            Spacer(Modifier.height(7.dp))
+            if (!kicker.isNullOrBlank()) {
+                Text(
+                    text = kicker,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.78f),
+                )
+                Spacer(Modifier.height(7.dp))
+            }
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,

@@ -84,7 +84,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - **详情**：并发请求作品与章节第一页，章节每页 100 条，按 `ChapterOrdering` 在内存排序；“加载更多章节”按当前原始 offset 再取 100 条，客户端没有固定总上限（`DetailsViewModel.kt:124-238`）。
 - **历史页**：最多 60 条；删除某条历史只删 `history` 行，不清除 `chapter_progress`（`HistoryViewModel.kt` / `ReadingRepository.removeHistoryForManga`）。
 - **源站测速**：从内容源详情进入，`speedTestEndpoints()` 给出公开 API / 备用 API / 域名分发 / 图片 CDN 端点；`SourceSpeedTestViewModel` 通过 `SourceSpeedProber` 以最多 3 个并发直接请求（不读缓存）并逐行更新耗时、HTTP 状态与失败原因，支持完成后重新测速；当前内容源标记跟随 `SettingsRepository`。
-- **跨端同步页（我的 → 同步与备份）**：`ProfileScreen` 的 WebDAV 行显示已配置 / 未配置，配置后显示三个快捷按钮（双向同步、上传云端、下载合并；快捷上传 / 下载不弹确认）与进度行，未配置显示配置提示；快捷操作与详情页共享同一个 Activity 作用域 `SyncViewModel`（`sync_session`），只依赖 `SyncCoordinator`，不把已保存密码放进 UI 状态。详情页 `profile/sync` 只显示状态、常用操作与「更多操作」底部弹层（导出备份、导入合并、覆盖导入、清空本地同步数据）；WebDAV 表单与「高级」折叠在 `profile/sync/config`，保存后返回并提示「WebDAV 配置已保存」；详情页上传云端、覆盖导入、清空三表保留确认弹窗；配置页测试连接不保存；错误只显示脱敏后的可读 `SyncException` 消息。
+- **跨端同步页（我的 → 同步与备份）**：`ProfileScreen` 的 WebDAV 行显示已配置 / 未配置，配置后显示纯文字三列快捷操作条（双向同步靛蓝 SemiBold、上传云端、下载合并，0.6dp 竖线分隔，无填充/描边容器；快捷上传 / 下载不弹确认）与进度行，未配置显示配置提示；快捷操作与详情页共享同一个 Activity 作用域 `SyncViewModel`（`sync_session`），只依赖 `SyncCoordinator`，不把已保存密码放进 UI 状态。详情页 `profile/sync` 页头仅返回 + 标题，WebDAV 状态卡片本身可点进入配置；配置后显示「云端」组（双向同步 / 上传云端确认 / 下载合并）与始终显示的「本地」组（导出备份 / 导入合并 / 覆盖导入 / 清空本地同步数据，后两项朱砂红并确认），所有操作为单行说明的扁平列表行，无整宽主按钮、无「更多操作」弹层。配置页 `profile/sync/config` 在配置加载完成前不组合表单，输入框用静态标签 + 48dp 紧凑框（`BasicTextField`，无浮动 label 动画），远程目录 / 文件名折叠在可展开行内，测试连接与保存配置并排紧凑按钮；保存后返回并提示「WebDAV 配置已保存」，测试连接不保存；确认弹窗保留，错误只显示脱敏后的可读 `SyncException` 消息。
 
 ## 4. 内容源策略
 

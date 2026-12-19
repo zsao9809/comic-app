@@ -39,8 +39,8 @@ class SyncConfigViewModel(
     /** Full saved configuration, including the password, never copied into [SyncConfigUiState]. */
     private var savedConfig: WebDavConfig? = null
 
-    // Per-field edit markers let a slow initial load fill untouched fields without discarding
-    // anything the user already typed while the load was in flight.
+    // Per-field edit markers keep a slow initial load from overwriting any field edited
+    // programmatically (the config screen only composes inputs after loading finishes).
     private var serverUrlEdited = false
     private var usernameEdited = false
     private var passwordEdited = false

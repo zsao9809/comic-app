@@ -1,12 +1,10 @@
 package com.baimiao.reader.ui.screens.profile
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
@@ -28,12 +25,9 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -47,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,10 +50,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.R
@@ -379,51 +374,37 @@ private fun ProfileSyncActions(
     val enabled = !isBusy
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
+            ProfileSyncAction(
+                text = "双向同步",
+                tag = "profile_sync_synchronize",
+                enabled = enabled,
+                color = if (enabled) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.inkFaint,
+                fontWeight = FontWeight.SemiBold,
                 onClick = onSynchronize,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .testTag("profile_sync_synchronize"),
-                enabled = enabled,
-                shape = RoundedCornerShape(4.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BaimiaoTheme.colors.indigo,
-                    contentColor = BaimiaoTheme.colors.onIndigo,
-                    disabledContainerColor = BaimiaoTheme.colors.rule,
-                    disabledContentColor = BaimiaoTheme.colors.inkFaint,
-                ),
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-            ) {
-                Text(
-                    text = "双向同步",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontSize = 14.sp,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            ProfileSyncOutlinedButton(
-                text = "上传云端",
-                onClick = onUpload,
-                enabled = enabled,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .testTag("profile_sync_upload"),
+                modifier = Modifier.weight(1f),
             )
-            ProfileSyncOutlinedButton(
-                text = "下载合并",
-                onClick = onDownloadMerge,
+            ProfileSyncActionSeparator()
+            ProfileSyncAction(
+                text = "上传云端",
+                tag = "profile_sync_upload",
                 enabled = enabled,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .testTag("profile_sync_download"),
+                color = if (enabled) BaimiaoTheme.colors.ink else BaimiaoTheme.colors.inkFaint,
+                onClick = onUpload,
+                modifier = Modifier.weight(1f),
+            )
+            ProfileSyncActionSeparator()
+            ProfileSyncAction(
+                text = "下载合并",
+                tag = "profile_sync_download",
+                enabled = enabled,
+                color = if (enabled) BaimiaoTheme.colors.ink else BaimiaoTheme.colors.inkFaint,
+                onClick = onDownloadMerge,
+                modifier = Modifier.weight(1f),
             )
         }
         if (activeOperation != null) {
@@ -452,39 +433,40 @@ private fun ProfileSyncActions(
 }
 
 @Composable
-private fun ProfileSyncOutlinedButton(
+private fun ProfileSyncAction(
     text: String,
-    onClick: () -> Unit,
+    tag: String,
     enabled: Boolean,
+    color: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    fontWeight: FontWeight = FontWeight.Normal,
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        shape = RoundedCornerShape(4.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = BaimiaoTheme.colors.paperRaised,
-            contentColor = BaimiaoTheme.colors.ink,
-            disabledContainerColor = BaimiaoTheme.colors.paper,
-            disabledContentColor = BaimiaoTheme.colors.inkFaint,
-        ),
-        border = BorderStroke(
-            width = 0.8.dp,
-            color = if (enabled) {
-                BaimiaoTheme.colors.ink.copy(alpha = 0.32f)
-            } else {
-                BaimiaoTheme.colors.rule
-            },
-        ),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .testTag(tag)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            fontSize = 14.sp,
+            color = color,
+            fontWeight = fontWeight,
             maxLines = 2,
             textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 2.dp),
         )
     }
+}
+
+@Composable
+private fun ProfileSyncActionSeparator() {
+    Box(
+        modifier = Modifier
+            .width(0.6.dp)
+            .height(14.dp)
+            .background(BaimiaoTheme.colors.rule),
+    )
 }

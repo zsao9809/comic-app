@@ -10,7 +10,7 @@ Please report security issues privately via GitHub Security Advisories for this 
 - Backups are disabled (`allowBackup=false`); data extraction rules exclude the database, preferences and files.
 - Cleartext HTTP is disabled; only system trust anchors are accepted.
 - No analytics, advertising or crash-reporting SDK is included.
-- Network requests go only to the configured content source (MangaDex by default) and its image CDN.
+- Network requests go to the configured content source (Dongman by default, optional MangaDex; debug-only personal sources) and its image CDN. Optional user-configured WebDAV sync sends only the three sync tables over HTTPS to the user's own server when explicitly triggered.
 
 ## Hardening notes
 

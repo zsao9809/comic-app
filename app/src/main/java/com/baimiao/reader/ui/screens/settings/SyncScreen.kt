@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,16 +25,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,14 +49,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.ui.components.BaimiaoPageFrame
-import com.baimiao.reader.ui.components.BaimiaoPrimaryButton
 import com.baimiao.reader.ui.components.BaimiaoSnackbarHost
 import com.baimiao.reader.ui.components.Hairline
-import com.baimiao.reader.ui.components.SettingsSection
 import com.baimiao.reader.ui.components.SubpageHeader
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -81,10 +77,8 @@ fun SyncScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val moreSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showUploadConfirm by rememberSaveable { mutableStateOf(false) }
     var showClearLocalConfirm by rememberSaveable { mutableStateOf(false) }
-    var showMoreSheet by rememberSaveable { mutableStateOf(false) }
     var pendingOverwriteUri by rememberSaveable { mutableStateOf<String?>(null) }
     val actionsEnabled = !state.isBusy && !state.isLoadingConfig
 
@@ -137,26 +131,6 @@ fun SyncScreen(
                 SubpageHeader(
                     title = "跨端同步",
                     onBack = onBack,
-                    action = {
-                        TextButton(
-                            onClick = onOpenConfig,
-                            enabled = !state.isBusy,
-                            modifier = Modifier
-                                .heightIn(min = BaimiaoSpacing.touch)
-                                .testTag("sync_config_entry"),
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = BaimiaoTheme.colors.indigo,
-                                disabledContentColor = BaimiaoTheme.colors.inkFaint,
-                            ),
-                        ) {
-                            Text(
-                                text = "配置",
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 2,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    },
                 )
                 state.activeOperation?.let { operation ->
                     SyncProgressRow(
@@ -173,165 +147,119 @@ fun SyncScreen(
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    SettingsSection(title = "WEBDAV") {
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = BaimiaoSpacing.page),
+                    ) {
                         when {
-                            state.isLoadingConfig -> {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp)
-                                        .testTag("sync_status_loading")
-                                        .semantics { liveRegion = LiveRegionMode.Polite },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(15.dp),
-                                        color = BaimiaoTheme.colors.indigo,
-                                        strokeWidth = 1.6.dp,
-                                    )
-                                    Text(
-                                        text = "正在读取配置…",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = BaimiaoTheme.colors.inkMuted,
-                                    )
-                                }
-                            }
-                            state.isConfigured -> {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("sync_status")
-                                        .clickable(
-                                            enabled = !state.isBusy,
-                                            role = Role.Button,
-                                            onClick = onOpenConfig,
-                                        )
-                                        .padding(vertical = 10.dp),
-                                ) {
-                                    Text(
-                                        text = "已配置",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = BaimiaoTheme.colors.ink,
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = state.serverHost.ifBlank { "WebDAV" },
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = BaimiaoTheme.colors.ink,
-                                    )
-                                    Text(
-                                        text = "同步文件：${state.syncFilePath}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = BaimiaoTheme.colors.inkMuted,
-                                    )
-                                }
-                            }
-                            else -> {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 10.dp),
-                                ) {
-                                    Text(
-                                        text = "尚未配置",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = BaimiaoTheme.colors.ink,
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = "填写 WebDAV 服务器和账号后，即可在设备间合并书架、历史与阅读进度。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = BaimiaoTheme.colors.inkMuted,
-                                    )
-                                    Spacer(Modifier.height(14.dp))
-                                    BaimiaoPrimaryButton(
-                                        text = "配置 WebDAV",
-                                        onClick = onOpenConfig,
-                                        enabled = !state.isBusy,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("sync_configure_empty"),
-                                    )
-                                }
-                            }
+                            state.isLoadingConfig -> LoadingStatusCard()
+                            state.isConfigured -> ConfiguredStatusCard(
+                                serverHost = state.serverHost,
+                                syncFilePath = state.syncFilePath,
+                                enabled = !state.isBusy,
+                                onClick = onOpenConfig,
+                            )
+                            else -> UnconfiguredStatusCard(
+                                enabled = !state.isBusy,
+                                onClick = onOpenConfig,
+                            )
                         }
                     }
 
                     if (!state.isLoadingConfig) {
                         if (state.isConfigured) {
-                            SettingsSection(title = "同步") {
-                                Spacer(Modifier.height(12.dp))
-                                BaimiaoPrimaryButton(
-                                    text = "双向同步",
-                                    onClick = viewModel::synchronize,
+                            Spacer(Modifier.height(14.dp))
+                            SyncActionGroup(title = "云端") {
+                                SyncActionRow(
+                                    title = "双向同步",
+                                    subtitle = "下载合并后上传最新数据",
+                                    tag = "sync_synchronize",
                                     enabled = actionsEnabled,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("sync_synchronize"),
+                                    emphasize = true,
+                                    onClick = { if (actionsEnabled) viewModel.synchronize() },
                                 )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "下载云端并合并到本机，再上传合并后的完整数据。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = BaimiaoTheme.colors.inkMuted,
-                                )
-                                Spacer(Modifier.height(10.dp))
                                 Hairline()
                                 SyncActionRow(
                                     title = "上传云端",
-                                    subtitle = "用本机数据覆盖云端同步文件（需确认）",
+                                    subtitle = "用本机数据覆盖云端",
+                                    tag = "sync_upload",
                                     enabled = actionsEnabled,
                                     onClick = { if (actionsEnabled) showUploadConfirm = true },
-                                    modifier = Modifier.testTag("sync_upload"),
                                 )
                                 Hairline()
                                 SyncActionRow(
                                     title = "下载合并",
-                                    subtitle = "只下载云端合并到本机，不上传",
+                                    subtitle = "只下载合并，不上传",
+                                    tag = "sync_download_merge",
                                     enabled = actionsEnabled,
                                     onClick = { if (actionsEnabled) viewModel.downloadMerge() },
-                                    modifier = Modifier.testTag("sync_download_merge"),
-                                )
-                                Hairline()
-                                SyncActionRow(
-                                    title = "更多操作",
-                                    subtitle = "本地备份、导入与清理",
-                                    enabled = !state.isBusy,
-                                    onClick = { if (!state.isBusy) showMoreSheet = true },
-                                    modifier = Modifier.testTag("sync_more_actions"),
-                                )
-                                Spacer(Modifier.height(12.dp))
-                                Text(
-                                    text = "仅同步书架、历史与阅读进度。v1 不会把删除同步到其他设备，也不会自动同步。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = BaimiaoTheme.colors.inkMuted,
-                                    modifier = Modifier.testTag("sync_v1_note"),
                                 )
                             }
+                            Spacer(Modifier.height(18.dp))
                         } else {
-                            SettingsSection(title = "本地操作") {
-                                SyncActionRow(
-                                    title = "更多操作",
-                                    subtitle = "本地备份、导入与清理",
-                                    enabled = !state.isBusy,
-                                    onClick = { if (!state.isBusy) showMoreSheet = true },
-                                    modifier = Modifier.testTag("sync_more_actions"),
-                                )
-                                Spacer(Modifier.height(12.dp))
-                                Text(
-                                    text = "仅同步书架、历史与阅读进度。v1 不会把删除同步到其他设备，也不会自动同步。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = BaimiaoTheme.colors.inkMuted,
-                                    modifier = Modifier.testTag("sync_v1_note"),
-                                )
-                            }
+                            Spacer(Modifier.height(14.dp))
                         }
+                        SyncActionGroup(title = "本地") {
+                            SyncActionRow(
+                                title = "导出备份",
+                                subtitle = "导出三张同步表为 JSON",
+                                tag = "sync_export",
+                                enabled = actionsEnabled,
+                                onClick = {
+                                    if (actionsEnabled) {
+                                        exportLauncher.launch(defaultSyncExportFileName())
+                                    }
+                                },
+                            )
+                            Hairline()
+                            SyncActionRow(
+                                title = "导入合并",
+                                subtitle = "合并到本机，较旧记录不覆盖",
+                                tag = "sync_import_merge",
+                                enabled = actionsEnabled,
+                                onClick = {
+                                    if (actionsEnabled) {
+                                        importMergeLauncher.launch(arrayOf("*/*"))
+                                    }
+                                },
+                            )
+                            Hairline()
+                            SyncActionRow(
+                                title = "覆盖导入",
+                                subtitle = "清空本地后按备份导入",
+                                tag = "sync_overwrite_import",
+                                enabled = actionsEnabled,
+                                destructive = true,
+                                onClick = {
+                                    if (actionsEnabled) {
+                                        overwriteImportLauncher.launch(arrayOf("*/*"))
+                                    }
+                                },
+                            )
+                            Hairline()
+                            SyncActionRow(
+                                title = "清空本地同步数据",
+                                subtitle = "仅清空三张同步表",
+                                tag = "sync_clear_local",
+                                enabled = actionsEnabled,
+                                destructive = true,
+                                onClick = { if (actionsEnabled) showClearLocalConfirm = true },
+                            )
+                        }
+                        Text(
+                            text = "仅同步书架、历史、进度；删除不传播，不自动同步",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BaimiaoTheme.colors.inkMuted,
+                            modifier = Modifier
+                                .padding(horizontal = BaimiaoSpacing.page)
+                                .padding(top = 14.dp)
+                                .testTag("sync_v1_note"),
+                        )
                     }
-
-                    Spacer(Modifier.height(24.dp))
                     Spacer(Modifier.navigationBarsPadding())
+                    Spacer(Modifier.height(24.dp))
                 }
             }
         }
@@ -344,89 +272,6 @@ fun SyncScreen(
                 .imePadding()
                 .padding(horizontal = BaimiaoSpacing.page, vertical = 12.dp),
         )
-    }
-
-    if (showMoreSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showMoreSheet = false },
-            sheetState = moreSheetState,
-            containerColor = BaimiaoTheme.colors.paper,
-            contentColor = BaimiaoTheme.colors.ink,
-            scrimColor = BaimiaoTheme.colors.scrim.copy(alpha = 0.42f),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .testTag("sync_more_sheet")
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = BaimiaoSpacing.page)
-                    .padding(bottom = 16.dp),
-            ) {
-                Text(
-                    text = "更多操作",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = BaimiaoTheme.colors.ink,
-                    modifier = Modifier
-                        .padding(top = 4.dp, bottom = 8.dp)
-                        .semantics { heading() },
-                )
-                Hairline()
-                SyncSheetActionRow(
-                    title = "导出备份",
-                    subtitle = "将三张同步表导出为 JSON 文件",
-                    tag = "sync_export",
-                    enabled = actionsEnabled,
-                    onClick = {
-                        if (actionsEnabled) {
-                            showMoreSheet = false
-                            exportLauncher.launch(defaultSyncExportFileName())
-                        }
-                    },
-                )
-                Hairline()
-                SyncSheetActionRow(
-                    title = "导入合并",
-                    subtitle = "从备份合并到本机，较旧记录不会覆盖",
-                    tag = "sync_import_merge",
-                    enabled = actionsEnabled,
-                    onClick = {
-                        if (actionsEnabled) {
-                            showMoreSheet = false
-                            importMergeLauncher.launch(arrayOf("*/*"))
-                        }
-                    },
-                )
-                Hairline()
-                SyncSheetActionRow(
-                    title = "覆盖导入",
-                    subtitle = "先写恢复快照，再清空本地三表导入",
-                    tag = "sync_overwrite_import",
-                    enabled = actionsEnabled,
-                    destructive = true,
-                    onClick = {
-                        if (actionsEnabled) {
-                            showMoreSheet = false
-                            overwriteImportLauncher.launch(arrayOf("*/*"))
-                        }
-                    },
-                )
-                Hairline()
-                SyncSheetActionRow(
-                    title = "清空本地同步数据",
-                    subtitle = "仅清空三张同步表，不影响云端、设置和下载",
-                    tag = "sync_clear_local",
-                    enabled = actionsEnabled,
-                    destructive = true,
-                    onClick = {
-                        if (actionsEnabled) {
-                            showMoreSheet = false
-                            showClearLocalConfirm = true
-                        }
-                    },
-                )
-            }
-        }
     }
 
     if (showUploadConfirm) {
@@ -463,33 +308,213 @@ fun SyncScreen(
     }
 }
 
+private val syncStatusCardShape = RoundedCornerShape(4.dp)
+
+@Composable
+private fun LoadingStatusCard() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(syncStatusCardShape)
+            .background(BaimiaoTheme.colors.paperRaised)
+            .border(1.dp, BaimiaoTheme.colors.rule, syncStatusCardShape)
+            .padding(14.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("sync_status_loading")
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(15.dp),
+                color = BaimiaoTheme.colors.indigo,
+                strokeWidth = 1.6.dp,
+            )
+            Text(
+                text = "正在读取配置…",
+                style = MaterialTheme.typography.bodySmall,
+                color = BaimiaoTheme.colors.inkMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConfiguredStatusCard(
+    serverHost: String,
+    syncFilePath: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(syncStatusCardShape)
+            .background(BaimiaoTheme.colors.paperRaised)
+            .border(1.dp, BaimiaoTheme.colors.rule, syncStatusCardShape)
+            .testTag("sync_status")
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "WebDAV",
+                style = MaterialTheme.typography.labelMedium,
+                color = BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "已配置",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = BaimiaoTheme.colors.indigo,
+            )
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = serverHost.ifBlank { "WebDAV" },
+            style = MaterialTheme.typography.bodyLarge,
+            color = BaimiaoTheme.colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = syncFilePath,
+            style = MaterialTheme.typography.bodySmall,
+            color = BaimiaoTheme.colors.inkMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun UnconfiguredStatusCard(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(syncStatusCardShape)
+            .background(BaimiaoTheme.colors.paperRaised)
+            .border(1.dp, BaimiaoTheme.colors.rule, syncStatusCardShape)
+            .testTag("sync_status")
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "WebDAV",
+                style = MaterialTheme.typography.labelMedium,
+                color = BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "未配置",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = BaimiaoTheme.colors.inkMuted,
+            )
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "点击填写服务器地址与账号",
+            style = MaterialTheme.typography.bodySmall,
+            color = BaimiaoTheme.colors.inkMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("sync_configure_empty"),
+        )
+    }
+}
+
+@Composable
+private fun SyncActionGroup(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BaimiaoSpacing.page),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = BaimiaoTheme.colors.inkMuted,
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(Modifier.height(2.dp))
+        content()
+    }
+}
+
 @Composable
 private fun SyncActionRow(
     title: String,
     subtitle: String,
+    tag: String,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    emphasize: Boolean = false,
+    destructive: Boolean = false,
 ) {
+    val resolvedTitleColor = when {
+        !enabled -> BaimiaoTheme.colors.inkFaint
+        destructive -> BaimiaoTheme.colors.seal
+        emphasize -> BaimiaoTheme.colors.indigo
+        else -> BaimiaoTheme.colors.ink
+    }
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .testTag(tag)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) BaimiaoTheme.colors.ink else BaimiaoTheme.colors.inkFaint,
+                color = resolvedTitleColor,
+                fontWeight = if (emphasize) FontWeight.SemiBold else null,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (enabled) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.size(8.dp))
@@ -499,44 +524,6 @@ private fun SyncActionRow(
             tint = if (enabled) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
             modifier = Modifier.size(18.dp),
         )
-    }
-}
-
-@Composable
-private fun SyncSheetActionRow(
-    title: String,
-    subtitle: String,
-    tag: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    destructive: Boolean = false,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .testTag(tag)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = when {
-                    !enabled -> BaimiaoTheme.colors.inkFaint
-                    destructive -> BaimiaoTheme.colors.seal
-                    else -> BaimiaoTheme.colors.ink
-                },
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (enabled) BaimiaoTheme.colors.inkMuted else BaimiaoTheme.colors.inkFaint,
-            )
-        }
     }
 }
 
