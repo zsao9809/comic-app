@@ -33,7 +33,7 @@
 | 作品详情 | 沉浸式封面、来源与章节数、收藏、章节正倒序、逐话下载、已读 / 进度标记 |
 | 阅读器 | 纵向 / 分页、方向、缩放、进度拖动、章节切换、自动隐藏控制栏、离线内容、阅读设置即时生效、页码开关 |
 | 离线 | WorkManager 下载、队列状态、暂停 / 继续 / 重试 / 删除、文件存在性与图片头校验、Wi-Fi 约束 |
-| 跨端同步（可选） | 「我的 → 同步与备份」显示 WebDAV 已配置 / 未配置与纯文字快捷操作（双向同步 / 上传云端 / 下载合并）；详情页以「云端」「本地」两组平铺全部操作（导出 / 导入合并 / 覆盖导入 / 清空三张同步表），无底部弹层；独立配置页使用静态标签输入框（加载完成后渲染）、高级目录 / 文件名折叠与并排测试 / 保存按钮；自备 WebDAV（仅 HTTPS）与 `baimiao-sync` v1 三表 LWW 合并，凭据仅存本机并以 Android Keystore AES-GCM 加密密码 |
+| 跨端同步（可选） | 「我的 → 同步与备份」显示 WebDAV 已配置 / 未配置与三等分紧凑快捷按钮（双向同步 / 上传云端 / 下载合并）；详情页以「云端」「本地」两组平铺全部操作（导出 / 导入合并 / 覆盖导入 / 清空三张同步表），无底部弹层；独立配置页使用静态标签输入框（加载完成后渲染）、高级目录 / 文件名折叠与并排测试 / 保存按钮；自备 WebDAV（仅 HTTPS）与 `baimiao-sync` v1 三表 LWW 合并，凭据仅存本机并以 Android Keystore AES-GCM 加密密码 |
 | 个人 | 阅读统计、历史、下载管理、跨端同步、内容源、设置入口、关于与隐私说明 |
 | 隐私 | 无账号、无分析 SDK、本地数据库、备份关闭、明文流量关闭、可选自备 WebDAV 同步、应用内隐私说明 |
 
@@ -66,7 +66,7 @@
 - Release：仅在 `main` 上的手动 dispatch 或 `[release]` 提交，且 `verify` 通过后重新构建 debug APK 并更新技术预览 Release
 - Storage cleanup：每 6 小时清理过期 artifact / cache；artifact 采用 1 天保留。配额耗尽时 artifact 上传会跳过，QA 与 Release 各自构建 APK，不依赖 artifact 下载
 
-最近一次发布验证（2026-12-19）：run `50503095849` 的 `verify` 与 `Publish technical preview` 通过；593 个 JVM/Robolectric 测试（76 个测试类，含 `testDebug` 82 个）、Lint、debug / release / androidTest 编译通过，发布 `1.0.0-preview.109`（`versionCode=109`），包含纯文字同步操作条、云端 / 本地两组平铺详情页、配置页静态标签表单与首页继续阅读卡片精简。完整 Compose QA 仍为 run `48732092364` 的 6 个测试与 18 张截图。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
+当前工作树在 preview.109 基础上进一步调整：我的页同步操作改为三等分紧凑小按钮并收紧与 WebDAV 行的间距；首页继续阅读卡恢复「继续阅读」小字，封面点击进入作品详情（卡片其余区域仍继续阅读），待新一次云端构建验证。最近一次发布验证（2026-12-19）：run `50503095849` 的 `verify` 与 `Publish technical preview` 通过；593 个 JVM/Robolectric 测试（76 个测试类，含 `testDebug` 82 个）、Lint、debug / release / androidTest 编译通过，发布 `1.0.0-preview.109`（`versionCode=109`）。完整 Compose QA 仍为 run `48732092364` 的 6 个测试与 18 张截图。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
 
 ## 截图
 

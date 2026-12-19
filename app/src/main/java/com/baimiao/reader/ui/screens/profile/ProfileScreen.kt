@@ -1,6 +1,7 @@
 package com.baimiao.reader.ui.screens.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
@@ -41,7 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.R
@@ -155,9 +158,9 @@ fun ProfileScreen(
                     onClick = onDownloads,
                 )
 
-                Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(18.dp))
                 SectionLabel("同步与备份")
-                ProfileRow(
+                ProfileSyncHeaderRow(
                     icon = Icons.Outlined.Sync,
                     label = "WebDAV",
                     value = when {
@@ -165,8 +168,7 @@ fun ProfileScreen(
                         syncState.isConfigured -> "已配置"
                         else -> "未配置"
                     },
-                    tag = "profile_sync",
-                    onClick = onSync,
+                    onSync = onSync,
                 )
                 when {
                     syncState.isLoadingConfig -> Unit
@@ -182,7 +184,7 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = BaimiaoTheme.colors.inkMuted,
                         modifier = Modifier
-                            .padding(top = 6.dp)
+                            .padding(top = 4.dp)
                             .testTag("profile_sync_hint"),
                     )
                 }
@@ -364,6 +366,65 @@ private fun ProfileRow(
 }
 
 @Composable
+private fun ProfileSyncHeaderRow(
+    icon: ImageVector,
+    label: String,
+    value: String?,
+    onSync: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("profile_sync")
+            .clickable(role = Role.Button, onClick = onSync),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = BaimiaoTheme.colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!value.isNullOrBlank()) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BaimiaoTheme.colors.inkMuted,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = BaimiaoTheme.colors.inkMuted,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ProfileSyncActions(
     isBusy: Boolean,
     activeOperation: SyncOperation?,
@@ -374,41 +435,37 @@ private fun ProfileSyncActions(
     val enabled = !isBusy
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ProfileSyncAction(
+            ProfileSyncButton(
                 text = "双向同步",
                 tag = "profile_sync_synchronize",
                 enabled = enabled,
-                color = if (enabled) BaimiaoTheme.colors.indigo else BaimiaoTheme.colors.inkFaint,
-                fontWeight = FontWeight.SemiBold,
+                primary = true,
                 onClick = onSynchronize,
                 modifier = Modifier.weight(1f),
             )
-            ProfileSyncActionSeparator()
-            ProfileSyncAction(
+            ProfileSyncButton(
                 text = "上传云端",
                 tag = "profile_sync_upload",
                 enabled = enabled,
-                color = if (enabled) BaimiaoTheme.colors.ink else BaimiaoTheme.colors.inkFaint,
+                primary = false,
                 onClick = onUpload,
                 modifier = Modifier.weight(1f),
             )
-            ProfileSyncActionSeparator()
-            ProfileSyncAction(
+            ProfileSyncButton(
                 text = "下载合并",
                 tag = "profile_sync_download",
                 enabled = enabled,
-                color = if (enabled) BaimiaoTheme.colors.ink else BaimiaoTheme.colors.inkFaint,
+                primary = false,
                 onClick = onDownloadMerge,
                 modifier = Modifier.weight(1f),
             )
         }
         if (activeOperation != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -433,15 +490,31 @@ private fun ProfileSyncActions(
 }
 
 @Composable
-private fun ProfileSyncAction(
+private fun ProfileSyncButton(
     text: String,
     tag: String,
     enabled: Boolean,
-    color: Color,
+    primary: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    fontWeight: FontWeight = FontWeight.Normal,
 ) {
+    val background = when {
+        !enabled -> BaimiaoTheme.colors.paper
+        primary -> BaimiaoTheme.colors.indigoSoft
+        else -> BaimiaoTheme.colors.paperRaised
+    }
+    val textColor = when {
+        !enabled -> BaimiaoTheme.colors.inkFaint
+        primary -> BaimiaoTheme.colors.indigo
+        else -> BaimiaoTheme.colors.ink
+    }
+    val borderColor = when {
+        !enabled -> BaimiaoTheme.colors.rule
+        primary -> null
+        else -> BaimiaoTheme.colors.ink.copy(alpha = 0.32f)
+    }
+    val fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Medium
+    val shape = RoundedCornerShape(4.dp)
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -449,24 +522,27 @@ private fun ProfileSyncAction(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            color = color,
-            fontWeight = fontWeight,
-            maxLines = 2,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 34.dp)
+                .clip(shape)
+                .background(background)
+                .let { if (borderColor != null) it.border(0.8.dp, borderColor, shape) else it }
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = fontWeight,
+                ),
+                color = textColor,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
-}
-
-@Composable
-private fun ProfileSyncActionSeparator() {
-    Box(
-        modifier = Modifier
-            .width(0.6.dp)
-            .height(14.dp)
-            .background(BaimiaoTheme.colors.rule),
-    )
 }

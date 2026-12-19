@@ -28,18 +28,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.baimiao.reader.core.model.HistoryItem
 import com.baimiao.reader.core.model.Manga
-import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 
 @Composable
 fun ContinueReadingCard(
     history: HistoryItem,
     onClick: () -> Unit,
+    onOpenDetails: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     HeroSurface(
@@ -50,7 +51,7 @@ fun ContinueReadingCard(
         HeroBody(
             coverUrl = history.manga.coverUrl,
             title = history.manga.title,
-            kicker = null,
+            kicker = "继续阅读",
             subtitle = history.chapter.displayTitle,
             detail = if (history.pageCount > 0) {
                 "第 ${(history.pageIndex + 1).coerceAtMost(history.pageCount)} 页 / 共 ${history.pageCount} 页"
@@ -58,6 +59,7 @@ fun ContinueReadingCard(
                 null
             },
             progress = history.progress,
+            onCoverClick = onOpenDetails,
         )
     }
 }
@@ -131,10 +133,11 @@ private fun HeroSurface(
 private fun HeroBody(
     coverUrl: String?,
     title: String,
-    kicker: String?,
+    kicker: String,
     subtitle: String?,
     detail: String?,
     progress: Float?,
+    onCoverClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -142,28 +145,51 @@ private fun HeroBody(
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MangaCover(
-            coverUrl = coverUrl,
-            title = title,
-            modifier = Modifier
-                .width(84.dp)
-                .aspectRatio(2f / 3f),
-            cornerDp = 2,
-            contentDescription = null,
-            retryClickable = false,
-        )
+        if (onCoverClick != null) {
+            Box(
+                modifier = Modifier
+                    .width(84.dp)
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(2.dp))
+                    .testTag("continue_reading_cover")
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "查看作品详情",
+                        onClick = onCoverClick,
+                    )
+                    .semantics { contentDescription = "《$title》封面，查看作品详情" },
+            ) {
+                MangaCover(
+                    coverUrl = coverUrl,
+                    title = title,
+                    modifier = Modifier.fillMaxSize(),
+                    cornerDp = 2,
+                    contentDescription = null,
+                    retryClickable = false,
+                )
+            }
+        } else {
+            MangaCover(
+                coverUrl = coverUrl,
+                title = title,
+                modifier = Modifier
+                    .width(84.dp)
+                    .aspectRatio(2f / 3f),
+                cornerDp = 2,
+                contentDescription = null,
+                retryClickable = false,
+            )
+        }
         Spacer(Modifier.width(14.dp))
         Column(
             modifier = Modifier.weight(1f),
         ) {
-            if (!kicker.isNullOrBlank()) {
-                Text(
-                    text = kicker,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.78f),
-                )
-                Spacer(Modifier.height(7.dp))
-            }
+            Text(
+                text = kicker,
+                style = MaterialTheme.typography.labelSmall,
+                color = BaimiaoTheme.colors.onIndigo.copy(alpha = 0.78f),
+            )
+            Spacer(Modifier.height(7.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,

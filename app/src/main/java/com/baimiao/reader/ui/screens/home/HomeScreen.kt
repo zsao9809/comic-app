@@ -168,6 +168,9 @@ fun HomeScreen(
                                             history.chapter.id,
                                         )
                                     },
+                                    onOpenDetails = {
+                                        onOpenManga(history.manga.sourceId, history.manga.id)
+                                    },
                                     modifier = Modifier.padding(horizontal = BaimiaoSpacing.page),
                                 )
                             }

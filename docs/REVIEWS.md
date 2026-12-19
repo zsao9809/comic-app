@@ -96,6 +96,19 @@
 
 **证据边界**：三路均为静态复核；随后云端 run `50503095849` 的 `verify` 与 `Publish technical preview` 通过（593 个 JVM/Robolectric 测试、Lint、debug / release / androidTest 编译，发布 `1.0.0-preview.109`）；本次未运行 Emulator Compose QA，当前树仍无 Profile/Sync/Config 的 Compose instrumentation 测试，配置页静态标签的 TalkBack 显式关联、真实大字体与键盘交互需真机 / 模拟器验收。
 
+> 注：Round 5 后按用户反馈再次调整：首页恢复「继续阅读」小字并让封面点击进入作品详情；我的页快捷操作改为正常三等分紧凑小按钮并收紧与 WebDAV 行间距，见 Round 6。
+
+
+### Round 6 — 首页封面详情入口与我的页三等分紧凑按钮（2026-12-20）
+
+两路 fresh-context 只读复核（无本地 Gradle 构建）：UI / 语义 / 可点击区，以及静态编译 / 回归 / 文档。
+
+| 复核线 | 发现 | 处理 |
+| --- | --- | --- |
+| UI / 语义 | 通过。ContinueReadingCard 恢复 `继续阅读`（双行标题 + 单行章节卡片回到约 175dp）；封面 84×126dp 独立可点进作品详情、无叠加文字，读屏为「《标题》封面，查看作品详情」，卡片其余区域与箭头继续阅读；TodayPickCard 不变。我的页三等分小按钮（可视 34dp / 触控 48dp、间距 8dp、双向同步 indigoSoft、其余纸色浅描边）与 WebDAV 行视觉间距约 10dp，不再复用通用行的 13dp 内边距 | 非阻塞小项已顺手修：禁用主按钮补 `rule` 描边、按钮 Row 垂直居中（保留外层 48dp 触控热区；ripple 仍覆盖整个热区） |
+| 编译 / 回归 / 文档 | 通过。仅改 `Hero.kt`、`HomeScreen.kt`、`ProfileScreen.kt` 与文档；回调接线至 `onOpenManga` 详情页与 `onContinueReading` 阅读器正确；后端 / 同步详情 / 配置页 / 测试 / 脚本未变（593 + 6） | 非阻塞项已修：WebDAV 自定义行改为 `heightIn(min = 48dp)` 防大字体裁切；文档中快捷操作条/旧 Hero 尺寸漂移更新；新增本 Round 记录 |
+
+**证据边界**：两路均为静态复核；云端构建与发布结果随后记录于 `README.md` / `docs/TESTING.md`。仍无首页封面点击 / Profile 快捷按钮的 Compose instrumentation 测试，触控与 TalkBack 需真机 / 模拟器验收。
 
 ## 结论
 

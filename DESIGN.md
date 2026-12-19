@@ -144,16 +144,16 @@ Gap：token 与屏幕字面值并存，`pageLarge/sectionGap/rowGap/tight/touch`
 - 底部导航只出现在 首页/发现/书架/我的 四个 route；进入详情、阅读器、设置等自动隐藏（`MainNavigation.kt:62-87`）。高度 64dp + navigation bar inset，纸色背景，顶部 0.6dp 细线；选中项是 3dp 朱砂短线 + 墨色图标，不做胶囊底（`BottomBar.kt:61-135`）。
 - 封面固定 2:3。首页书架 rail 宽 92dp，普通横向 rail 宽 126dp，网格 3 列；发现页网格 3 列，≥600dp 变 5 列（`ExploreScreen.kt:108-112`）；书架 3 列，≥600dp 变 4 列，≥840dp 变 6 列（`LibraryScreen.kt:82-88`）。
 - 根页面页头：共享 `TopLevelHeaderRow` 结构（20dp 水平内边距、10dp 顶部、最小 48dp 高、左对齐基线一致）。首页保留「白描」词标 + 朱砂印 + 搜索；发现/书架/我的分别显示 22sp 衬线标题「发现」「书架」「我的」，不重复品牌词标（`ui/components/Brand.kt`）。
-- 首页结构：Header（词标 + 搜索）→ ContinueReading / TodayPick → 书架 rail → 最近更新/热门分区。`latest` 最多 6 本、`popular` 最多 9 本（`HomeViewModel.kt:95-115`）；继续阅读只取最近 1 条历史。继续阅读卡不再显示「继续阅读」小字（信息由章节、页码与进度条承担；无障碍点击描述仍读作「继续阅读 作品名」），今天精选卡保留「最近上架」。
+- 首页结构：Header（词标 + 搜索）→ ContinueReading / TodayPick → 书架 rail → 最近更新/热门分区。`latest` 最多 6 本、`popular` 最多 9 本（`HomeViewModel.kt:95-115`）；继续阅读只取最近 1 条历史。继续阅读卡保留「继续阅读」小字；封面点击进入作品详情（不加额外小字/徽标，读屏描述「《作品名》封面，查看作品详情」），卡片其余区域点击继续阅读；今天精选卡保留「最近上架」。
 - 详情页：380dp 固定头图，112×168dp 封面，主按钮 52dp，收藏是独立的 52dp 方形 toggle；章节行式列表默认倒序，首次 100 话，“加载更多章节”每次再取 100（`DetailsViewModel.kt:124-238`）。
-- 我的页「同步与备份」：正常列表行「WebDAV」右侧显示已配置 / 未配置；配置后在行下显示纯文字三列操作条（双向同步靛蓝 SemiBold、上传云端 / 下载合并墨色，列间 0.6×14dp 竖线，无填充/描边/图标，48dp 触控高度、最多两行），进行中在下方显示进度行，未配置显示一行提示。同步详情页（`profile/sync`）：页头仅返回 + 标题；状态卡片用 `paperRaised` 底、1dp `rule` 描边、4dp 圆角、14dp 内边距，整块可点进入配置；配置后为「云端」「本地」两个扁平分组（`labelMedium` 标题、行高 ≥56dp、18dp chevron、行间 `Hairline`），说明最多一行；覆盖导入 / 清空本地同步数据用朱砂色标题并保留确认弹窗；无整宽主按钮、无底部弹层。WebDAV 配置子页（`profile/sync/config`）：配置加载完成前不渲染表单；静态标签在 48dp 圆角描边输入框上方（聚焦靛蓝边框、朱砂光标），密码已保存时框内占位「已保存，留空保持不变」；远程目录与文件名折叠为一行展开项；底部并排紧凑 48dp 按钮（测试连接描边在左、保存配置靛蓝在右，间隔 10dp），无冗长脚注；保存后返回详情页并刷新状态。
+- 我的页「同步与备份」：WebDAV 行右侧显示已配置 / 未配置；配置后在行下显示正常三等分紧凑按钮（间距 8dp；可视高 34dp、圆角 4dp、13sp，外层 48dp 触控热区；双向同步浅靛蓝底 + 靛蓝 SemiBold，上传云端 / 下载合并纸色底 + 0.8dp 浅墨描边；无图标）。同步分组单独布局：WebDAV 行保留 48dp 点击区但内容靠下、文字底部距行底约 3dp，按钮紧接其下（文字到按钮可视间距约 10dp），避免复用通用列表行 13dp 内边距造成脱节；进行中在下方显示进度行，未配置显示一行提示。同步详情页（`profile/sync`）：页头仅返回 + 标题；状态卡片用 `paperRaised` 底、1dp `rule` 描边、4dp 圆角、14dp 内边距，整块可点进入配置；配置后为「云端」「本地」两个扁平分组（`labelMedium` 标题、行高 ≥56dp、18dp chevron、行间 `Hairline`），说明最多一行；覆盖导入 / 清空本地同步数据用朱砂色标题并保留确认弹窗；无整宽主按钮、无底部弹层。WebDAV 配置子页（`profile/sync/config`）：配置加载完成前不渲染表单；静态标签在 48dp 圆角描边输入框上方（聚焦靛蓝边框、朱砂光标），密码已保存时框内占位「已保存，留空保持不变」；远程目录与文件名折叠为一行展开项；底部并排紧凑 48dp 按钮（测试连接描边在左、保存配置靛蓝在右，间隔 10dp），无冗长脚注；保存后返回详情页并刷新状态。
 - 阅读器：上下两条半透明渐变 chrome 覆盖在页面上，3.2 秒后自动隐藏（`ReaderScreen.kt:126-131`）；顶栏返回、目录、设置，底栏页码 + Slider + 上一页/下一页。左右分页模式点击页面左/右 32% 翻页、中间切换 chrome，并按阅读方向镜像；纵向模式点击任意位置切换 chrome（`ReaderScreen.kt:455-470`、`:592-593`）。
 - 触控目标：主按钮 52dp（同步配置页与我的页同步操作条采用 48dp 紧凑触控高度）、搜索/筛选 50dp、图标按钮走 Material 最小触控区；`touch=48dp` 目前仍只是 token。没有自动化触控目标检查。
 
 ## 5. Components（当前实现）
 
 - **Wordmark / SealMark / TopLevelHeader**：`白描` 用 `headlineMedium` 22sp 衬线，右侧 13dp 朱砂方印，印内用 `paperRaised` 写“白”；仅首页显示。发现/书架/我的用共享 `TopLevelHeader` 显示同名页面标题，保持与词标相同的 22sp 衬线、边距和 48dp 行高（`ui/components/Brand.kt:54-169`）。没有英文图形标。
-- **ContinueReadingCard / TodayPickCard**：靛蓝 `#263A57`、5dp 圆角、94dp 2:3 封面、2dp 进度线、38dp 圆形前进按钮；整卡可点，圆钮用 content description 表达动作（`ui/components/Hero.kt:41-225`）。Hero 没有竖向折线；折线用于空态、个人页和关于页。
+- **ContinueReadingCard / TodayPickCard**：靛蓝 `#263A57`、5dp 圆角、84dp 2:3 封面、2dp 进度线、34dp 圆形前进按钮；整卡点击继续阅读，ContinueReadingCard 的封面另有独立 84×126dp 点击区进入作品详情（无叠加文字，读屏「《标题》封面，查看作品详情」）；TodayPickCard 整卡进入详情；两张卡保留「继续阅读」/「最近上架」小字（`ui/components/Hero.kt`）。Hero 没有竖向折线；折线用于空态、个人页和关于页。
 - **MangaCover / MangaTile**：封面 2:3、默认 3dp、0.5dp 墨色描边、无阴影；占位为按标题生成的色块 + 大首字。Tile 标题 14sp/600，副标题 11sp（`ui/components/Cover.kt:40-104`、`MangaTile.kt:21-63`）。
 - **SectionHeader**：20sp 衬线标题 + 可选 13sp 副标题 + 右侧 14sp 靛蓝文字动作；没有胶囊“全部”（`ui/components/Common.kt:91-126`）。
 - **搜索框** 是发现页局部组件，不是全局面板：`paperRaised` 底、0.8dp 墨色 32% 边框、4dp 圆角、最小 50dp、朱砂光标（`ExploreScreen.kt:386-417`）。
