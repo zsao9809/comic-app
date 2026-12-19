@@ -94,9 +94,9 @@
 | Compose API / 行为 | 通过。`BasicTextField` + `MutableInteractionSource` / `collectIsFocusedAsState` / `decorationBox`、Button border、图标与颜色 token 均与 BOM 2024.10.01 匹配；加载 / 保存 / 测试 / 返回保护、单次 `onSaved`、创 SAF → 确认流、凭据不进状态均通过 | 清理 `SyncActionRow` 未用参数与配置页禁用标签色；更新 `SyncConfigViewModel` 过时注释；静态标签的 TalkBack 关联保留为非阻塞后续项 |
 | 全树回归 / 文档 | 通过，后端 / ViewModel / 导航 / 脚本 / 测试数量未变（593 + 6）；发现旧文档仍描述预览.108 的按钮/弹层/配置入口，并新增首页卡片 `Hero.kt` 改动 | 同步更新同步实现说明 §6、ARCHITECTURE、DESIGN、README、CHANGELOG、TESTING、SECURITY 与 REVIEWS；首页 `ContinueReadingCard` 将 kicker 设为 null（保留「继续阅读 作品名」读屏点击描述与今天精选「最近上架」） |
 
-**证据边界**：三路均为静态复核；当前树仍无 Profile/Sync/Config 的 Compose instrumentation 测试，配置页静态标签的 TalkBack 显式关联、真实大字体与键盘交互需真机 / 模拟器验收；云端结果见 `README.md` / `docs/TESTING.md`。
+**证据边界**：三路均为静态复核；随后云端 run `50503095849` 的 `verify` 与 `Publish technical preview` 通过（593 个 JVM/Robolectric 测试、Lint、debug / release / androidTest 编译，发布 `1.0.0-preview.109`）；本次未运行 Emulator Compose QA，当前树仍无 Profile/Sync/Config 的 Compose instrumentation 测试，配置页静态标签的 TalkBack 显式关联、真实大字体与键盘交互需真机 / 模拟器验收。
 
 
 ## 结论
 
-Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）；Round 4 的同步 UI 改版经三路复核与修复后，云端 run `50493573218` 的 verify 与 Release 发布通过（`preview.108`）。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
+Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）；Round 4 的同步 UI 改版经三路复核与修复后，云端 run `50493573218` 的 verify 与 Release 发布通过（`preview.108`）；Round 5 的同步 UI 最终简化与首页卡片瘦身经三路复核及增量复验后，云端 run `50503095849` 的 verify 与 Release 发布通过（`preview.109`）。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
