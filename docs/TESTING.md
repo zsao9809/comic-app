@@ -7,7 +7,7 @@
 - 当前树有 **570 个 JVM/Robolectric `@Test`（75 个测试类）**：`app/src/test` 488 个 / 64 个类，`app/src/testDebug` 82 个 / 11 个类（JM 源集）；另有 **6 个仪器化 `@Test`（1 个类）**，合计 576。
 - 本次 WebDAV 跨端同步新增 133 个 JVM/Robolectric 测试（后端 98 + UI/ViewModel/文件名/URI 35），逐类明细见 [2026-12-19-webdav-sync.md](2026-12-19-webdav-sync.md)。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
-- 因此本文不把任何一次历史运行写成“仓库内已验证通过”。最近一次云端运行与 APK 下载信息见 [README.md](../README.md)；需要时应在 artifact 过期前下载/归档。
+- 最近一次云端发布 run `50483671205`（2026-12-19）的 `verify` 与 `Publish technical preview` 通过：570 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，并发布 `1.0.0-preview.107`（`versionCode=107`）。完整 Emulator Compose QA 本次未运行，仍以上一轮记录为准。JUnit XML / Lint HTML / 完整 artifact 只保留 1 天；需要时应在过期前下载/归档。
 
 ## 1. 测试分层
 

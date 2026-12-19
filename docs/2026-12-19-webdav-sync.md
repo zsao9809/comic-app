@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 已实现（待云端构建验证） |
+| 状态 | 已实现并通过云端验证（run `50483671205`，发布 `1.0.0-preview.107`） |
 | 协议 | 桌面端 `docs/SYNC_PROTOCOL.md`（`baimiao-sync` v1；含 §10 Android 对齐结论与 §11 验收清单） |
 | 范围 | 仅 `library`（`bookshelf`）、`history`、`chapter_progress`（`chapterProgress`）三张表 |
 | 不同步 | 搜索历史、设置 / 主题 / 默认源 / 成人确认、下载、图片缓存、`comic_cache`、WebDAV 配置与凭据 |
@@ -121,4 +121,4 @@
 | `SyncViewModelUriTest` | 5 | Robolectric `Uri` 文件操作路径 |
 | `SyncExportFileNameTest` | 2 | 导出文件名格式与补零 |
 
-共 **133** 个同步相关测试；全树 JVM / Robolectric 测试 **570** 个（`app/src/test` 488 + `app/src/testDebug` 82，75 个测试类）与仪器化 **6** 个。CI 见 `.github/workflows/android.yml` 的 `verify`（`testDebugUnitTest` 包含主源集与 `testDebug` 源集、Lint、debug / release APK、androidTest APK）；Cloud 运行结果见 `README.md` 与 `docs/TESTING.md`。
+共 **133** 个同步相关测试；全树 JVM / Robolectric 测试 **570** 个（`app/src/test` 488 + `app/src/testDebug` 82，75 个测试类）与仪器化 **6** 个。CI 见 `.github/workflows/android.yml` 的 `verify`（`testDebugUnitTest` 包含主源集与 `testDebug` 源集、Lint、debug / release APK、androidTest APK）。2026-12-19 云端 run `50483671205` 的 `verify` 与 `Publish technical preview` 均通过，发布 `1.0.0-preview.107`（`versionCode=107`）；本次未运行 Emulator Compose QA。

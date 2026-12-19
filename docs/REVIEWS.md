@@ -67,8 +67,8 @@
 
 **终检补充**：最终独立复核发现 `SyncRepositoryTest` 的「本地独有记录保留」用例把 2 条来源记录写成 `inserted=2, replaced=1`（应为 `inserted=1, replaced=1`），已修正；并补上 `remoteDir` 在 `trim()` 前拒绝首尾控制字符的校验与用例。
 
-**证据边界**：本轮复核为静态阅读 + 实现代理在受限环境下编译并运行纯 JVM / stub 测试；`SyncRepositoryTest`（Room / Robolectric）、`WebDavConfigStoreTest` 的 Robolectric 运行、真实 Android Keystore 与桌面端 ↔ Android 真机互操作需以云端构建和后续真机验收为准。v1 已知边界（无墓碑、无 ETag / 并发锁、不自动同步）保留并在 UI 明示。
+**证据边界**：本轮复核为静态阅读 + 实现代理在受限环境下编译并运行纯 JVM / stub 测试；随后云端 run `50483671205` 的 `verify` 与 `Publish technical preview` 通过（570 个 JVM/Robolectric 测试含 `SyncRepositoryTest`、Lint、debug / release / androidTest 编译，发布 `preview.107`）。真实 Android Keystore 设备差异与桌面端 ↔ Android 真机互操作仍需后续真机验收；本次未运行 Emulator Compose QA。v1 已知边界（无墓碑、无 ETag / 并发锁、不自动同步）保留并在 UI 明示。
 
 ## 结论
 
-Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
+Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
