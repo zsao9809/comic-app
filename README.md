@@ -66,7 +66,7 @@
 - Release：仅在 `main` 上的手动 dispatch 或 `[release]` 提交，且 `verify` 通过后重新构建 debug APK 并更新技术预览 Release
 - Storage cleanup：每 6 小时清理过期 artifact / cache；artifact 采用 1 天保留。配额耗尽时 artifact 上传会跳过，QA 与 Release 各自构建 APK，不依赖 artifact 下载
 
-代码当前包含「我的 → 同步与备份」WebDAV 快捷入口与独立配置页（待新一次云端构建验证）；当前树共有 593 个 JVM/Robolectric 测试（76 个测试类，含 `testDebug` 82 个）。最近一次已发布验证（2026-12-19，preview.107）：run `50483671205` 的 `verify` 与 `Publish technical preview` 通过；发布时测试为 570 个。完整 Compose QA 仍为 run `48732092364` 的 6 个测试与 18 张截图。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
+最近一次发布验证（2026-12-19）：run `50493573218` 的 `verify` 与 `Publish technical preview` 通过；593 个 JVM/Robolectric 测试（76 个测试类，含 `testDebug` 82 个）、Lint、debug / release / androidTest 编译通过，发布 `1.0.0-preview.108`（`versionCode=108`），包含「我的 → 同步与备份」WebDAV 快捷入口与独立配置页。完整 Compose QA 仍为 run `48732092364` 的 6 个测试与 18 张截图。详细矩阵见 [docs/TESTING.md](docs/TESTING.md)，架构见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，独立评审与修复记录见 [docs/REVIEWS.md](docs/REVIEWS.md)。
 
 ## 截图
 

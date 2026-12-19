@@ -82,8 +82,8 @@
 | 状态层 / 测试 | 无阻塞：共享 `SyncViewModel` 的摘要刷新、锁、错误脱敏与 `SyncConfigViewModel` 密码规则 / 慢加载保护 / 测试连接不保存、测试 fake 与 URI 测试均通过静态与本地纯 JVM harness | 顺手修：空配置 `refreshConfig` 清理旧错误消息；新增 `SyncConfigViewModelTest`（25）与共享操作测试；测试数 58（UI/ViewModel/文件名/URI，含新增 23） |
 | 全树接线 / 协议回归 | 静态编译与接线通过，后端未变。**阻塞项**：新增分组把 `profile_settings` / `profile_about` 下移，现有 `BaimiaoUiTest` 与截图脚本直接点击可能点不到；文档 / 测试计数仍为 preview.107 数值 | 已修：`BaimiaoUiTest` 点击前 `performScrollTo()`；`capture-screenshots.sh` 增加上下滚动重试 helper 并用于设置 / 关于 / 历史 / 下载行；同步更新测试计数、旧同步文档 UI 章节、PRIVACY / LEGAL 中可选 WebDAV 披露与文案 |
 
-**证据边界**：三路复核均为静态阅读；实现代理在受限环境用本地 jar harness 编译主代码 / 测试并运行纯 JVM 测试（不运行 Gradle / Robolectric 运行时）。云端构建与发布结果在 `README.md` / `TESTING.md` 中记录；当前未新增 Emulator Compose instrumentation 测试覆盖我的页同步区 / 配置页，真实 Android Keystore 与桌面端 ↔ Android 真机互操作仍需真机验收。
+**证据边界**：三路复核均为静态阅读；实现代理在受限环境用本地 jar harness 编译主代码 / 测试并运行纯 JVM 测试（不运行 Gradle / Robolectric 运行时）。随后云端 run `50493573218` 的 `verify` 与 `Publish technical preview` 通过（593 个 JVM/Robolectric 测试、Lint、debug / release / androidTest 编译，发布 `1.0.0-preview.108`）；本次未运行 Emulator Compose QA，未新增 Compose instrumentation 测试覆盖我的页同步区 / 配置页，真实 Android Keystore 与桌面端 ↔ Android 真机互操作仍需真机验收。
 
 ## 结论
 
-Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
+Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）；Round 4 的同步 UI 改版经三路复核与修复后，云端 run `50493573218` 的 verify 与 Release 发布通过（`preview.108`）。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
