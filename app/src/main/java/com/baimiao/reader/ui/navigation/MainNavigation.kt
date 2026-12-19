@@ -71,6 +71,8 @@ import com.baimiao.reader.ui.screens.settings.SourceSpeedTestScreen
 import com.baimiao.reader.ui.screens.settings.SourceSpeedTestViewModel
 import com.baimiao.reader.ui.screens.settings.SourceViewModel
 import com.baimiao.reader.ui.screens.settings.SourceInfoScreen
+import com.baimiao.reader.ui.screens.settings.SyncScreen
+import com.baimiao.reader.ui.screens.settings.SyncViewModel
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import kotlin.math.roundToInt
@@ -385,6 +387,16 @@ fun MainNavigation(
                             viewModel = vm,
                             onBack = { navController.popBackStack() },
                             onReaderSettings = { navController.navigate(Destinations.READER_SETTINGS) },
+                            onSync = { navController.navigate(Destinations.SYNC) },
+                        )
+                    }
+                }
+                composable(Destinations.SYNC) {
+                    val vm: SyncViewModel = viewModel(factory = viewModelFactory)
+                    ResponsivePage {
+                        SyncScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                 }
@@ -485,6 +497,7 @@ private val savedStateRoutes = listOf(
     Destinations.DOWNLOADS,
     Destinations.HISTORY,
     Destinations.SETTINGS,
+    Destinations.SYNC,
     Destinations.READER_SETTINGS,
     Destinations.SOURCE_INFO,
     Destinations.SOURCE_SPEED_TEST,

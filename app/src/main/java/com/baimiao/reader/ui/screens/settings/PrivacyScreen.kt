@@ -50,11 +50,16 @@ fun PrivacyScreen(
                 )
                 SettingsSection(title = "留在本机") {
                     PolicyParagraph("书架、阅读进度、已读标记、阅读历史、搜索记录、偏好与阅读设置、你主动下载的章节（图片与元数据）只保存在当前设备。可在设置中随时清除图片缓存、搜索记录和阅读记录；卸载应用会删除这些内容，系统云备份已关闭。")
+                    PolicyParagraph("可选 WebDAV 同步的服务器地址、用户名与密码也只保存在本机：密码用 Android Keystore AES-GCM 加密后存入应用私有存储，不进入同步包、导出文件、日志或错误提示。覆盖导入前的恢复快照保存在应用私有 recovery 目录。")
                     PolicyParagraph("远程封面与页面图片会进入应用私有的临时图片缓存，上限 256 MB，以便重开章节时更快加载；它不属于离线下载，可随时在设置中清除。")
                 }
                 SettingsSection(title = "网络请求") {
                     PolicyParagraph("使用发现、搜索、作品详情、在线阅读或下载时，应用会直接通过 HTTPS 请求你选择的内容源及其图片 CDN：默认内容源咚漫（m.dongmanmanhua.cn、cdn.dongmanmanhua.cn、cdn-sns.dongmanmanhua.cn），可选 MangaDex 公共 API（api.mangadex.org、uploads.mangadex.org、*.mangadex.network）。Debug 个人预览还注册非官方聚合源：漫画社（www.311s.com、comic.5um.net、manhua.5um.net）、再漫画（v4api.zaimanhua.com、images.zaimanhua.com、i.zaimanhua.com）、拷贝漫画（api.copy4000.com、www.copy4000.com、*.mangafunb.fun），以及 JMComic（禁漫官方 App 移动端接口、轮换图片 CDN 及其域名服务文本文件）。")
                     PolicyParagraph("请求会携带设备 IP、User-Agent 与所请求的作品/章节标识；搜索时还会发送搜索词。各内容源按自身条款与隐私政策处理这些请求。白描没有自建代理服务器，也不接收这些请求的副本；应用不接入广告、分析、崩溃收集或账号 SDK。")
+                }
+                SettingsSection(title = "可选跨端同步（WebDAV）") {
+                    PolicyParagraph("跨端同步默认关闭，保存配置只写入本机；只有你主动点击测试连接或执行同步 / 上传 / 下载时，才会通过 HTTPS 向你在设置中填写的 WebDAV 服务器发送请求，并使用 Basic Auth 携带你保存的凭据。")
+                    PolicyParagraph("同步文件只包含书架、阅读历史和阅读进度三张表与格式元数据；不包含搜索历史、设置、默认内容源、成人确认、离线下载、图片缓存或 WebDAV 凭据。白描不提供同步代理或托管云端，你的 WebDAV 服务按自身条款处理这些数据；请在你信任的自建或托管 WebDAV 上使用。")
                 }
                 if (isDebugBuild) {
                     SettingsSection(title = "Debug 个人预览源") {

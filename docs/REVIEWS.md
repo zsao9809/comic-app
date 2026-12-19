@@ -55,6 +55,20 @@
 - 最近一次完整云端 run `48638066943`：`verify`、`Emulator tests & screenshots` 与 `Publish technical preview` 均成功；5 个 Compose 测试通过、18 张截图通过计数检查，Release asset 已上传。
 - 没有真实 MangaDex 网络 smoke test；source 测试使用 MockWebServer/fixtures。
 
+### Round 3 — WebDAV 跨端同步独立复核（2026-12-19）
+
+三路 fresh-context、只读复核（无本地 Gradle 构建）按 `baimiao-sync` v1 协议 §11 验收清单分线检查：
+
+| 复核线 | 范围 | 发现与处理 |
+| --- | --- | --- |
+| 同步包 / 合并 / 恢复 | `SyncContract`、`SyncModels`、`SyncValidator`、`SyncCodec`、`SyncRepository`、`SyncRecoveryStore`、新增 DAO 查询及测试 | 确认严格校验、Android 字段映射、LWW 合并、Room 事务与导出排序通过。**阻塞项**：恢复快照先提交 `previous.json` 再提交 `latest.json`，若后者失败，旧 `previous` 已丢失或首次轮换会留下新建 `previous.json`。已改为预读 / 备份旧 `previous` + 失败回滚（`previous` 不存在则删除新建文件）+ 回滚失败诚实报错 + 临时文件清理，并补失败注入测试（首次轮换、已有 previous、备份失败、最新提交失败、回滚失败） |
+| WebDAV / 凭据 / 操作语义 | `WebDavClient`、`WebDavConfigValidator`、`WebDavConfigStore`、`SyncDocumentStore`、`SyncDocumentStreams`、`SyncManager`、`AppContainer` 接线 | 确认 HTTPS 硬约束、重定向拒绝、OPTIONS / PROPFIND、递归 MKCOL 409、PUT 状态码、无 ETag / If-Match / DELETE、操作失败语义、清空仅三表和凭据不出现在同步包/错误中通过。**阻塞项**：`serverUrl` 未拒绝 ISO 控制字符和反斜杠，解析器会重写路径。已改为解析前硬拒绝并补公开入口测试。同时补强：校验非空用户名 / 非空原始密码（空格密码保留）、配置存储空密码复用与损坏旧条目覆盖、`Mutex` 与 Keystore key 创建串行化、OkHttp 调用取消覆盖响应体读取 |
+| UI / 导航 / DI | `SyncScreen`、`SyncViewModel`、设置入口、`settings/sync` 路由、ViewModel 工厂、`AppContainer.syncManager` | 确认接线、SAF 合约、默认导出文件名、确认弹窗、进度与禁用态、密码脱敏和测试编译逻辑。已修：`SyncViewModel` 不再裁剪密码、非 `SyncException` 使用可读兜底文案、慢速初始加载不覆盖用户已编辑字段并防陈旧保存覆盖。仍有非阻塞项：操作进行中返回会取消并清理本页 ViewModel；`SyncScreen` 无 Compose instrumentation 测试；导入 MIME 使用 `*/*` |
+
+**终检补充**：最终独立复核发现 `SyncRepositoryTest` 的「本地独有记录保留」用例把 2 条来源记录写成 `inserted=2, replaced=1`（应为 `inserted=1, replaced=1`），已修正；并补上 `remoteDir` 在 `trim()` 前拒绝首尾控制字符的校验与用例。
+
+**证据边界**：本轮复核为静态阅读 + 实现代理在受限环境下编译并运行纯 JVM / stub 测试；`SyncRepositoryTest`（Room / Robolectric）、`WebDavConfigStoreTest` 的 Robolectric 运行、真实 Android Keystore 与桌面端 ↔ Android 真机互操作需以云端构建和后续真机验收为准。v1 已知边界（无墓碑、无 ETag / 并发锁、不自动同步）保留并在 UI 明示。
+
 ## 结论
 
 Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。

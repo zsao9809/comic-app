@@ -29,12 +29,20 @@ import com.baimiao.reader.data.source.copymanga.CopyMangaSource
 import com.baimiao.reader.data.source.dongman.DongmanSource
 import com.baimiao.reader.data.source.manhuashe.ManhuasheSource
 import com.baimiao.reader.data.source.zaimanhua.ZaimanhuaSource
+import com.baimiao.reader.data.sync.SyncCoordinator
+import com.baimiao.reader.data.sync.SyncDocumentStore
+import com.baimiao.reader.data.sync.SyncManager
+import com.baimiao.reader.data.sync.SyncRecoveryStore
+import com.baimiao.reader.data.sync.SyncRepository
+import com.baimiao.reader.data.sync.WebDavClient
+import com.baimiao.reader.data.sync.WebDavConfigStore
 import com.baimiao.reader.demo.DemoSeeder
 import com.baimiao.reader.demo.DemoSource
 import com.baimiao.reader.ui.screens.reader.CoilReaderImagePrefetcher
 import com.baimiao.reader.ui.screens.reader.ReaderImagePrefetcher
 import com.baimiao.reader.ui.screens.reader.ReaderProgressWriter
 import com.baimiao.reader.ui.screens.settings.AdultContentGate
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +89,16 @@ class AppContainer(context: Context) {
     /** Metadata/search clients use a shorter total deadline; image downloads keep 45s. */
     private val sourceOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
         .callTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    /** Dedicated WebDAV sync client: protocol timeouts, never follows redirects. */
+    private val syncOkHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     val sourceSpeedTester: SourceSpeedProber = SourceSpeedTester(
@@ -197,6 +215,15 @@ class AppContainer(context: Context) {
             concurrencyLimiter = downloadLimiter,
         )
     }
+
+    val syncManager: SyncCoordinator = SyncManager(
+        localStore = SyncRepository(database = database, time = time),
+        webDav = WebDavClient(syncOkHttpClient),
+        configStore = WebDavConfigStore(appContext),
+        documents = SyncDocumentStore(appContext),
+        recoveryStore = SyncRecoveryStore(File(appContext.filesDir, "recovery")),
+        time = time,
+    )
 
     val imageLoader: ImageLoader by lazy {
         ImageLoader.Builder(appContext)

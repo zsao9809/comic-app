@@ -14,6 +14,7 @@ object Destinations {
     const val DOWNLOADS = "downloads"
     const val HISTORY = "history"
     const val SETTINGS = "settings"
+    const val SYNC = "settings/sync"
     const val READER_SETTINGS = "settings/reader"
     const val SOURCE_INFO = "settings/source"
     const val SOURCE_SPEED_TEST = "settings/source/speed/{sourceId}"

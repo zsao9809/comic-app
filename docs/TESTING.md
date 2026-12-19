@@ -4,52 +4,49 @@
 
 ## 0. 证据边界
 
-- 当前树有 **108 个 JVM/Robolectric `@Test`（25 个测试类）** 和 **6 个仪器化 `@Test`（1 个类）**，合计 114。
+- 当前树有 **570 个 JVM/Robolectric `@Test`（75 个测试类）**：`app/src/test` 488 个 / 64 个类，`app/src/testDebug` 82 个 / 11 个类（JM 源集）；另有 **6 个仪器化 `@Test`（1 个类）**，合计 576。
+- 本次 WebDAV 跨端同步新增 133 个 JVM/Robolectric 测试（后端 98 + UI/ViewModel/文件名/URI 35），逐类明细见 [2026-12-19-webdav-sync.md](2026-12-19-webdav-sync.md)。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
-- 因此本文不把任何一次历史运行写成“仓库内已验证通过”。最近一次云端运行据报告为绿（2026-12-11），但该证据不在 git 中，无法从仓库独立复核；需要时应在 artifact 过期前下载/归档。
+- 因此本文不把任何一次历史运行写成“仓库内已验证通过”。最近一次云端运行与 APK 下载信息见 [README.md](../README.md)；需要时应在 artifact 过期前下载/归档。
 
 ## 1. 测试分层
 
 | 层 | 数量 | 位置 / 方式 | 覆盖 |
-| --- | --- | --- | --- |
-| 纯 JVM | 62 | JUnit 4 + `runTest`；MangaDex、咚漫、漫画社、再漫画、拷贝漫画用 MockWebServer | API 查询参数、DTO/mapper、错误映射、章节排序/标题、设置读写/默认值/clamp、五个源解析 |
-| Robolectric + Room | 15 | 内存 Room；`@Config(sdk=[34])` | DAO、阅读事务/历史、书架组合、下载列表转换 |
-| Robolectric 文件/资源 | 9 | `DownloadStoreTest` 5、`DemoSourceTest` 4 | 下载路径消毒/扩展名/本地文件；演示源确定性与原创数据 |
-| ViewModel | 22 | Robolectric + fakes/内存 Room | Home、Explore、Library、History、Reader、Source |
-| Compose instrumentation | 6 | `BaimiaoUiTest`，AndroidJUnit4 | 演示源主链路、搜索与顶栏切换、搜索筛选、设置/隐私、Onboarding、书架滚动 |
+| --- | ---: | --- | --- |
+| JVM / Robolectric / ViewModel 单元 | 570（75 类） | `app/src/test` 488 + `app/src/testDebug` 82；JUnit 4 + `runTest` + Robolectric（`@Config(sdk=[34])`）+ 内存 Room + MockWebServer | 来源解析与 JM、同步包 / 合并 / 恢复 / WebDAV / 凭据 / ViewModel、下载、阅读器、历史、设置、发现、首页、书架 |
+| Compose instrumentation | 6 | `BaimiaoUiTest`，AndroidJUnit4 | 演示源主链路、搜索与顶栏切换、搜索筛选、设置 / 隐私、Onboarding、书架滚动 |
 | Emulator 截图 | 18 场景 | `scripts/capture-screenshots.sh` + adb | 非像素断言的视觉证据 |
 
-说明：`app/src/test` 有 28 个 `.kt`，其中 4 个是 `testutil` 辅助类，不含 `@Test`；实际测试类是 24 个。
+说明：`app/src/test` 有 68 个 `.kt`，其中 4 个是 `testutil` 辅助类，不含 `@Test`；实际单元/Robolectric 测试类为 64 + 11 = 75 个，加 1 个仪器化类，共 76 个测试类。
 
-### 逐类数量（可核对）
+### 分组数量（可核对）
+
+| 范围 | `@Test` | 说明 |
+| --- | ---: | --- |
+| 来源解析 / 来源 / JM（含 `testDebug`） | 156 | MockWebServer / fixtures：MangaDex、咚漫、漫画社、再漫画、拷贝漫画、源注册与测速、JM 11 个源集测试类（82） |
+| 下载与本地存储状态 | 36 | 下载协调器、条件 DAO 迁移、暂停/继续/取消、路径安全、状态文案、下载仓库状态 |
+| Room / Repository / 偏好 | 25 | 阅读事务、书架合并、设置、搜索历史、基础 DAO |
+| WebDAV 同步后端 | 98 | 以下 8 个类 |
+| WebDAV 同步 UI / ViewModel | 35 | 以下 3 个类 |
+| 阅读器 | 59 | 呈现、进度条、缩放、ReaderViewModel |
+| 其他 ViewModel / UI / core | 157 | 首页、发现、详情、历史、书架、搜索、设置、个人页、作者搜索、章节标题等 |
+| **合计** | **570** | `app/src/test` 488 + `app/src/testDebug` 82 |
+
+### WebDAV 跨端同步新增测试（133）
 
 | 测试类 | `@Test` | 说明 |
 | --- | ---: | --- |
-| `MangaDexSourceTest` | 11 | MockWebServer；中文/safe 查询、标签、章节过滤、at-home、429/404/5xx/解析错误、tags 缓存 |
-| `ReadingRepositoryTest` | 8 | 进度+历史事务、完成状态粘性、恢复、统计、批量完成、清除/移除历史 |
-| `MangaDexMapperTest` | 6 | 标题/简介/标签/封面/章节标题/成人标签过滤 |
-| `ChapterOrderingTest` | 6 | 小数、卷号、无编号、双语去重、外链末位 |
-| `ReaderViewModelTest` | 9 | 恢复页、进度去重、上下话、切章失败重试、进程重建、本地优先、前后跨话预加载/裁剪、索引移位后的位置事件 |
-| `HomeViewModelTest` | 5 | 最新/热门、网络错误、刷新恢复、继续阅读、书架 rail |
-| `ExploreViewModelTest` | 5 | 初次加载、搜索、空查询、快速标签、筛选 |
-| `DownloadStoreTest` | 5 | 路径越界、扩展名、存在文件、按章清除 |
-| `DemoSourceTest` | 4 | 确定性标题、章节页数、标签/关键词搜索 |
-| `LibraryRepositoryTest` | 4 | 幂等收藏、toggle、进度合并、元数据刷新 |
-| `SettingsRepositoryTest` | 4 | 默认值、读写、clamp、long 时间戳 |
-| `LibraryViewModelTest` | 3 | 过滤、排序、更新失败 |
-| `DatabaseDaoTest` | 3 | 下载列表转换/进度、搜索历史 trim、复合主键 |
-| `HistoryViewModelTest` | 2 | 历史清除、移除记录保留进度 |
-| `ChapterDisplayTitleTest` | 4 | 第 X 话前缀、已有中文章节号去重、英文标题、空标题 |
-| `DongmanParserTest` | 4 | 搜索 JSON、榜单卡片、详情/章节、阅读页图片清单 |
-| `DongmanSourceTest` | 3 | 榜单缓存、搜索 POST 分页、章节与阅读页 URL |
-| `ManhuasheParserTest` | 4 | 列表卡片、详情目录/去重、阅读页图片、题材标签 |
-| `ManhuasheSourceTest` | 2 | 搜索路径、章节/阅读页 URL |
-| `ZaimanhuaParserTest` | 5 | 列表/搜索、详情章节、空章节组、下架映射、HD 阅读页 |
-| `ZaimanhuaSourceTest` | 3 | 搜索 JSON、章节/阅读页 URL、并发详情单飞 |
-| `CopyMangaParserTest` | 5 | 列表/详情、章节、AES 阅读页、API 阅读页 |
-| `CopyMangaSourceTest` | 2 | 搜索头/参数、章节与加密阅读页 |
-| `SourceViewModelTest` | 1 | 源列表与 active source 写入 |
-| **合计** | **108** | |
+| `data/sync/SyncCodecTest` | 14 | 严格字段 / 枚举 / 时间戳 / 页码 / 版本、重复主键后者胜出、排序、32 MiB、Android 字段默认值与往返 |
+| `data/sync/SyncRepositoryTest` | 10 | Robolectric + 内存 Room：LWW 插入 / 严格大于覆盖 / 平局保留、整条覆盖、覆盖导入、仅清三表 |
+| `data/sync/SyncRecoveryStoreTest` | 12 | 恢复快照格式、首次 / 已有 previous 轮换、各提交与备份失败回滚、回滚失败诚实报错、临时文件清理 |
+| `data/sync/SyncManagerTest` | 19 | 各操作成功 / 失败 / 404 / 部分失败 / 本地未改动 / 清空三表 / 配置校验 / 计数 |
+| `data/sync/WebDavClientTest` | 19 | MockWebServer：OPTIONS / PROPFIND 回退、GET / 404 / 大小上限、PUT 状态码、递归 MKCOL 409、不重定向、认证与头、取消、不泄露凭据 |
+| `data/sync/WebDavConfigValidatorTest` | 6 | 硬 HTTPS、URL 规范化、路径规则、控制字符、反斜杠、凭据校验 |
+| `data/sync/WebDavConfigStoreTest` | 11 | Robolectric：加密存取、留空复用、空格密码、损坏 / 错误类型条目、覆盖恢复、互斥与损坏提示 |
+| `data/sync/SyncDocumentStoreTest` | 7 | SAF 读取上限 / 精确边界、权限与 IO 错误、写入与流关闭 |
+| `ui/screens/settings/SyncViewModelTest` | 28 | 初始加载、保存 / 复用密码 / 空格密码、慢加载不覆盖已编辑字段、防重入、错误脱敏与兜底 |
+| `ui/screens/settings/SyncViewModelUriTest` | 5 | Robolectric `Uri`：文件导出 / 导入 / 覆盖导入 / 清空 |
+| `ui/screens/settings/SyncExportFileNameTest` | 2 | `baimiao-sync-YYYYMMDD-HHmm.json` 补零与格式 |
 
 ### 仪器化 Compose（6）
 
@@ -73,6 +70,7 @@
   :app:testDebugUnitTest \
   :app:lintDebug \
   :app:assembleDebug \
+  :app:assembleRelease \
   :app:assembleDebugAndroidTest
 ```
 
@@ -137,10 +135,11 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 ## 5. 当前未覆盖 / 已知空白
 
 - **DownloadWorker / WorkManager 端到端**：没有直接测试 `DownloadWorker`、暂停/恢复、指数退避、网络约束、DB 状态迁移；只测了 `DownloadStore` 的路径/文件逻辑。`DownloadRepository` 本身也没有单测。
-- **缺 ViewModel 测试**：没有 `DetailsViewModelTest`、`DownloadsViewModelTest`、`SettingsViewModelTest`；详情分页/下载按钮、下载管理、清缓存/清历史都没有 ViewModel 级证据。
+- **ViewModel / Compose 覆盖不均衡**：没有 `DownloadsViewModelTest`；`SyncScreen` / `SettingsScreen` 同步入口与确认弹窗尚无 Compose instrumentation 测试；下载管理、清缓存等页面只有局部测试或间接覆盖。
 - **没有真实 MangaDex 网络测试**：source 测试全部是 MockWebServer/fixtures，不访问第三方内容；真实限流、图片 CDN、中文章节可用性没有自动化 smoke test。
-- **Room**：没有 migration 测试（当前 version 1）；没有并发/大库/磁盘满场景。
+- **Room**：跨端同步的 DAO（`clear/all`）与 LWW 事务由 `SyncRepositoryTest` 在 CI 中以 Robolectric + 内存 Room 执行；没有 migration 测试（当前 version 1），没有并发/大库/磁盘满场景。
 - **设备/API 矩阵**：emulator 只有 API 30 x86_64；Robolectric 固定 sdk 34；没有 API 26/35/36、真机、低内存、旋转、进程死亡测试。
+- **WebDAV 跨端同步**：`WebDavClientTest` 通过内部测试端点对 MockWebServer 本地 HTTP 端口验证传输，公开入口仍硬性要求 HTTPS；真实 HTTPS WebDAV 服务商互操作、真实 Android Keystore（非 Robolectric）以及桌面端 ↔ Android 真机往返尚无自动化 / 人工记录。`SyncScreen` 的 Compose 交互无 instrumentation；v1 无墓碑 / ETag / 并发锁 / 自动同步。
 - **无障碍**：没有 TalkBack 手动记录；没有 font scale 200%、高对比度或 RTL UI 测试。Compose 测试只验证 tag 可见/可点，不验证朗读顺序。
 - **截图**：无 pixel diff、无基线、无失败阈值；只校验 PNG 头/大小/数量与 FATAL EXCEPTION。深色覆盖不完整。
 - **测试隔离**：6 个 Compose 测试共用一个 `BaimiaoApplication`/数据库，只在 instrumentation 启动前 `pm clear`；没有逐测试清库，失败顺序可能影响状态。

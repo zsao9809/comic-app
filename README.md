@@ -33,8 +33,9 @@
 | 作品详情 | 沉浸式封面、来源与章节数、收藏、章节正倒序、逐话下载、已读 / 进度标记 |
 | 阅读器 | 纵向 / 分页、方向、缩放、进度拖动、章节切换、自动隐藏控制栏、离线内容、阅读设置即时生效、页码开关 |
 | 离线 | WorkManager 下载、队列状态、暂停 / 继续 / 重试 / 删除、文件存在性与图片头校验、Wi-Fi 约束 |
-| 个人 | 阅读统计、历史、下载管理、内容源、设置入口、关于与隐私说明 |
-| 隐私 | 无账号、无分析 SDK、本地数据库、备份关闭、明文流量关闭、应用内隐私说明 |
+| 跨端同步（可选） | 自备 WebDAV（仅 HTTPS）：保存配置与测试连接、双向同步、上传云端（二次确认）、下载合并、导出 / 导入合并 / 覆盖导入（恢复快照 `latest.json` / `previous.json`）、仅清空三张同步表；`baimiao-sync` v1 三表（书架 / 历史 / 进度）LWW 合并，凭据仅存本机并以 Android Keystore AES-GCM 加密密码 |
+| 个人 | 阅读统计、历史、下载管理、跨端同步、内容源、设置入口、关于与隐私说明 |
+| 隐私 | 无账号、无分析 SDK、本地数据库、备份关闭、明文流量关闭、可选自备 WebDAV 同步、应用内隐私说明 |
 
 ## 内容源与版权
 
@@ -93,6 +94,7 @@ app/src/main/java/com/baimiao/reader/
   data/local/       Room
   data/repository/  目录、书架、阅读、下载、搜索历史
   data/download/    DownloadStore、WorkManager Worker
+  data/sync/        WebDAV 客户端、baimiao-sync 编解码 / 校验、LWW 合并、恢复快照
   ui/theme/         纸墨设计令牌
   ui/components/    共享 Compose 组件
   ui/screens/       功能屏幕与 ViewModel
@@ -101,8 +103,8 @@ app/src/main/java/com/baimiao/reader/
 ## 明确未包含
 
 - 生产签名、AAB、Play / 国内应用商店上架、ICP / 软著、内容授权
-- 账号、云同步、推送、评论 / 社交、付费或订阅
-- iOS、平板专用双栏布局、CBZ/EPUB 本地导入、WebDAV
+- 账号系统、托管云同步、推送、评论 / 社交、付费或订阅（跨端同步仅支持用户自备 WebDAV 的三表 `baimiao-sync` v1；v1 无墓碑 / ETag、无自动后台同步）
+- iOS、平板专用双栏布局、CBZ/EPUB 本地导入
 - 分析、广告、崩溃收集 SDK
 - 未成年人模式、实名认证、内容审核后台
 
@@ -110,7 +112,7 @@ app/src/main/java/com/baimiao/reader/
 
 代码采用 [MIT License](LICENSE)。Baimiao Serif / Noto Serif SC 子集遵循 [SIL OFL 1.1](licenses/OFL-BaimiaoSerif.txt)，第三方通知见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。演示书库的画作、作品名与作者均为本项目原创的虚构内容；人物与故事纯属虚构。
 
-隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)，使用条款见 [docs/TERMS.md](docs/TERMS.md)，权利请求见 [docs/TAKEDOWN.md](docs/TAKEDOWN.md)。应用内“我的 → 关于白描 → 查看隐私与许可”提供同一份说明。
+隐私说明见 [docs/PRIVACY.md](docs/PRIVACY.md)，使用条款见 [docs/TERMS.md](docs/TERMS.md)，权利请求见 [docs/TAKEDOWN.md](docs/TAKEDOWN.md)。应用内“我的 → 关于白描 → 查看隐私与许可”提供同一份说明。跨端同步协议与 Android 实现说明见 [docs/2026-12-19-webdav-sync.md](docs/2026-12-19-webdav-sync.md)。
 
 ## 反馈
 

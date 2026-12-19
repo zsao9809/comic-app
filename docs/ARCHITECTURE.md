@@ -48,10 +48,10 @@ ui/
 
 - 单 Activity：`MainActivity` + Compose；`enableEdgeToEdge()`，系统栏透明（`MainActivity.kt:20-47`）。
 - `BaimiaoApp` 收集 `SettingsRepository.settings` 和 `NetworkMonitor.isOnline`，用 `Crossfade(360ms)` 在 Onboarding 与主界面之间切换（`ui/BaimiaoApp.kt:36-84`）。
-- 主界面是 Navigation Compose 单 NavHost：`home / explore / library / profile / manga/{sourceId}/{mangaId} / search/{query}/{sourceId} / reader/{sourceId}/{mangaId}/{chapterId} / downloads / history / settings / settings/reader / settings/source / settings/source/speed/{sourceId} / settings/about / settings/privacy`（`ui/navigation/Destinations.kt`）。底部导航只在四个 top-level route 显示；四个 tab 的 ViewModel 各自以 Activity 作用域持有并在 tab 切换间复用。
+- 主界面是 Navigation Compose 单 NavHost：`home / explore / library / profile / manga/{sourceId}/{mangaId} / search/{query}/{sourceId} / reader/{sourceId}/{mangaId}/{chapterId} / downloads / history / settings / settings/reader / settings/source / settings/source/speed/{sourceId} / settings/about / settings/privacy / settings/sync`（`ui/navigation/Destinations.kt`）。底部导航只在四个 top-level route 显示；四个 tab 的 ViewModel 各自以 Activity 作用域持有并在 tab 切换间复用。
 - **没有 deep link。** Manifest 只有 `MAIN/LAUNCHER` intent-filter，NavHost 没有 `navDeepLink`；所有作品/阅读跳转都是应用内 route 字符串，内容源网站用系统浏览器打开。
-- **手工 DI。** `BaimiaoApplication.onCreate()` 创建 `AppContainer`（`BaimiaoApplication.kt:10-14`、`AppContainer.kt`）；`BaimiaoViewModelFactory` 用 `SavedStateHandle` + 显式构造器创建 12 个 ViewModel：Home、Explore、Library、Profile、Details、SearchResults、Reader、Settings、Source、SourceSpeedTest、History、Downloads（`ui/navigation/BaimiaoViewModelFactory.kt`）。没有 Hilt、Koin 或运行时反射图；KSP 只用于 Room 编译器。
-- `AppContainer` 同时提供：OkHttp client、`SourceSpeedProber`（独立 5s/8s 超时的测速 client）、Room、NetworkMonitor、咚漫 + MangaDex +（Debug）Demo source、SourceRegistry、各 repository、`DownloadStore`、`Semaphore(2)` 和 Coil `ImageLoader`；`DownloadRepository` 内部使用默认 `WorkManager`。ViewModel 不直接碰 Retrofit 或 DAO。
+- **手工 DI。** `BaimiaoApplication.onCreate()` 创建 `AppContainer`（`BaimiaoApplication.kt:10-14`、`AppContainer.kt`）；`BaimiaoViewModelFactory` 用 `SavedStateHandle` + 显式构造器创建 13 个 ViewModel：Home、Explore、Library、Profile、Details、SearchResults、Reader、Settings、Source、SourceSpeedTest、History、Downloads、Sync（`ui/navigation/BaimiaoViewModelFactory.kt`）。没有 Hilt、Koin 或运行时反射图；KSP 只用于 Room 编译器。
+- `AppContainer` 同时提供：OkHttp client、`SourceSpeedProber`（独立 5s/8s 超时的测速 client）、Room、NetworkMonitor、咚漫 + MangaDex +（Debug）Demo source、SourceRegistry、各 repository、`DownloadStore`、`Semaphore(2)` 和 Coil `ImageLoader`；`DownloadRepository` 内部使用默认 `WorkManager`。ViewModel 不直接碰 Retrofit 或 DAO。`AppContainer.syncManager: SyncCoordinator` 注入同步页面（`SyncManager` 组合 `SyncRepository`、专用 `syncOkHttpClient` 的 `WebDavClient`、`WebDavConfigStore`、`SyncDocumentStore`、`filesDir/recovery` 的 `SyncRecoveryStore`）。
 
 ## 3. 数据流
 
@@ -72,6 +72,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - UI 只通过 `StateFlow<UiState>` 读取状态，用户动作调用 ViewModel 方法；没有事件总线或双向绑定。
 - Room 是书架、阅读进度、历史、搜索历史和下载状态的**唯一事实源**。5 张表：`library`（`sourceId+mangaId` 复合主键）、`history`（`sourceId+mangaId`）、`chapter_progress`（`sourceId+chapterId`）、`downloads`（`sourceId+chapterId`）、`search_history`（query 主键）。数据库 version 1、`exportSchema=true`，只配置了 `fallbackToDestructiveMigrationOnDowngrade()`；没有 migration 测试（`data/local/BaimiaoDatabase.kt`）。
 - 阅读进度写入使用 `database.withTransaction`，同时更新 `chapter_progress` 和 `history`；`completed` 是粘性的，回看旧页不清除完成状态（`data/repository/ReadingRepository.kt:36-92`）。
+- **可选跨端同步（WebDAV，`baimiao-sync` v1）**：`SyncManager.synchronize` 先 `GET`（404 视为空）→ 严格解码校验 → `SyncRepository.mergePackage` 单事务 LWW 合并三表 → 导出全量 → 递归 `MKCOL` → `PUT`；合并提交后上传失败不回滚。上传直接导出并 `PUT`；下载合并不 `PUT`；覆盖导入先原子写 `filesDir/recovery/latest.json`（旧 `latest` 轮转为 `previous.json`，失败带回滚）再单事务清空三表并导入。WebDAV 配置存 `baimiao_webdav_config` SharedPreferences，密码使用 Android Keystore AES-GCM；SAF 导入导出走 `SyncDocumentStore`。UI 在 `settings/sync`，密码不进入 `SyncUiState`。
 - DataStore 使用 14 个显式 key：主题、阅读方式/方向/背景/图片适配/页距/常亮/省流/页码、Wi-Fi、并发章节数、Onboarding、当前内容源、上次更新检查时间（`data/preferences/SettingsRepository.kt:115-158`）。主题/阅读设置变化通过 Flow 即时反映到 Compose。
 - 阅读器的首次读取是**本地优先**：先查 `downloads` 中 COMPLETED 且 `pageFiles` 完整的章节；命中则立即用本地文件，再在后台合并远程目录（`ReaderViewModel.kt:284-434`）。未命中才请求远程章节与页面。
 
@@ -83,6 +84,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - **详情**：并发请求作品与章节第一页，章节每页 100 条，按 `ChapterOrdering` 在内存排序；“加载更多章节”按当前原始 offset 再取 100 条，客户端没有固定总上限（`DetailsViewModel.kt:124-238`）。
 - **历史页**：最多 60 条；删除某条历史只删 `history` 行，不清除 `chapter_progress`（`HistoryViewModel.kt` / `ReadingRepository.removeHistoryForManga`）。
 - **源站测速**：从内容源详情进入，`speedTestEndpoints()` 给出公开 API / 备用 API / 域名分发 / 图片 CDN 端点；`SourceSpeedTestViewModel` 通过 `SourceSpeedProber` 以最多 3 个并发直接请求（不读缓存）并逐行更新耗时、HTTP 状态与失败原因，支持完成后重新测速；当前内容源标记跟随 `SettingsRepository`。
+- **跨端同步页**：`SyncViewModel` 只依赖 `SyncCoordinator`；初始加载已保存配置但不把密码放进 UI 状态，输入框留空复用已保存密码；配置卡、测试连接、同步 / 上传 / 下载合并、SAF 导入导出 / 覆盖导入 / 清空三表，上传 / 覆盖 / 清空均二次确认；`isBusy/isTesting` 互斥禁用，错误只显示脱敏后的可读 `SyncException` 消息。
 
 ## 4. 内容源策略
 
@@ -153,13 +155,13 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - 图片缓存：Coil 3 单例，磁盘缓存 `cacheDir/baimiao_images`，上限 256MB；`crossfade(150)`；没有自定义内存缓存比例/RGB_565。设置里“清除图片缓存”会清内存和磁盘缓存。
 - 没有 Retrofit/OkHttp HTTP cache；MangaDex tags、咚漫榜单与近期作品只在进程内缓存；章节页面每次阅读/刷新都会重新取 URL。
 - 清单：`usesCleartextTraffic=false`，network security config 只信任 system CA；`allowBackup=false`，`data_extraction_rules` 排除 database/sharedpref/file。`INTERNET` 与 `ACCESS_NETWORK_STATE` 之外没有存储、位置、相机、通知权限（`AndroidManifest.xml`、`res/xml/network_security_config.xml`、`res/xml/data_extraction_rules.xml`）。
-- 下载路径有 canonical 校验；本地数据库/偏好/下载不上传；无广告、分析、崩溃 SDK。
+- 下载路径有 canonical 校验；本地数据库/偏好/下载默认不上传，仅用户主动触发的 WebDAV 同步会把三张同步表上传到用户自备的仅 HTTPS 服务器；WebDAV 密码以 Android Keystore AES-GCM 加密存应用私有 SharedPreferences，不进入同步包/导出/日志/错误。无广告、分析、崩溃 SDK。
 - `NetworkMonitor` 用 `registerDefaultNetworkCallback` 同时检查 `NET_CAPABILITY_INTERNET` 和 `VALIDATED`。`LocalIsOnline` 在 Explore / Library / Details 中实际渲染 `OfflineBanner`；Home 也读取该状态但当前没有全局离线条。
 
 ## 8. 已知边界
 
 - 正式可发布物目前是 **固定非生产预览签名的技术预览**：`release` 构建 `isMinifyEnabled=false`、`isShrinkResources=false`；CI 发布的是 `app-debug.apk`，不是 AAB/生产签名包。详见 [RELEASE.md](RELEASE.md)。
-- 没有跨设备同步、推送通知、CBZ/EPUB 导入、WebDAV、账号、评论或广告；没有自定义源导入、来源/标签屏蔽或 deep link。
+- 没有账号、推送通知、CBZ/EPUB 导入、评论或广告；没有自定义源导入、来源/标签屏蔽或 deep link。跨端同步只有用户自备 WebDAV 的三表 `baimiao-sync` v1：不包含搜索历史、设置、下载、缓存或凭据；v1 无墓碑（删除不传播）、无 ETag / If-Match、无并发锁与自动后台同步；桌面端独有字段在 Android 胜出后回退默认值 / `null`。
 - 阅读器与详情最多加载 50 页章节（MangaDex 每页 100 条原始记录；咚漫一次解析完整目录后在进程内切分）；搜索每页 20 条；首页热门/最新展示 9/12 条；历史页最多 60 条；搜索历史存 20 条，浮层可滚动显示全部 20 条。
 - 单次 MangaDex 请求 `limit` 上限 100（`MAX_LIMIT/MAX_CHAPTER_LIMIT`）；超过 100 话只能靠分页，429 归一化为可重试错误。MangaDex 章节 feed 使用 `zh / zh-hk`，按话号去重时优先简体中文；详情和阅读器最多加载 50 页章节。
 - 平板/折叠屏只有 760dp 内容上限和网格列数变化，没有双栏/支架模式；没有动态色。

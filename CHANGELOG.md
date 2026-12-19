@@ -4,6 +4,9 @@
 
 ### Added
 
+- Android 端新增可选 WebDAV 跨端同步（设置 → 跨端同步）：遵循 `baimiao-sync` v1，只同步书架 / 历史 / 阅读进度三张表；严格 JSON 校验（32 MiB、枚举、时间戳、页码、主键去重与排序）、整包拒绝、LWW 合并在单事务中完成
+- 同步操作覆盖测试连接（OPTIONS / PROPFIND 回退、不建目录）、双向同步（404 视为空并新建；合并后上传失败保留本地并提示重试）、上传云端（二次确认）、下载合并、SAF 导出 / 导入合并 / 覆盖导入（恢复快照 `latest.json` / `previous.json` 原子轮换与失败回滚）、仅清空本地三张同步表
+- WebDAV 仅接受 HTTPS，拒绝 query / fragment / userinfo / 控制字符 / 反斜杠 / 路径穿越，不跟随 3xx，不发送 ETag / If-Match；Basic Auth 凭据仅存本机私有存储，密码以 Android Keystore AES-GCM 加密，留空可复用已保存密码
 - 首页编辑式继续阅读、书架 rail、最新与热门内容
 - 发现搜索、题材 / 状态 / 排序筛选、搜索历史、分页
 - 咚漫官方免费章节源：热门、更新、搜索与完整章节目录
@@ -85,6 +88,7 @@
 - 无账号、无遥测、无广告；关闭备份与明文流量
 - 正式构建注册咚漫（默认源）与 MangaDex 公共 API；Debug 演示源不注册于 release
 - 图片缓存与搜索查询在网络说明中披露
+- 可选 WebDAV 跨端同步仅上传三张同步表，不包含搜索历史、设置、下载、缓存或凭据；WebDAV 密码以 Android Keystore AES-GCM 加密保存在应用私有存储，不进入同步包、导出文件、日志或错误提示
 
 ### Known limitations
 
@@ -94,4 +98,5 @@
 - 离线下载不保存汉化组等完整在线元数据
 - `maxConcurrentChapters` 设置已持久化但尚未接入固定并发上限（2）
 - 无迁移测试（schema v1 已提交）
+- WebDAV 同步 v1 无墓碑、无 ETag / 并发锁、无自动后台同步；删除不会传播，桌面端独有字段在 Android 胜出后按协议回退默认值
 - GitHub Actions artifact 配额可能滞后于删除操作；QA 与预览发布改为各自构建 APK，不依赖 artifact 下载

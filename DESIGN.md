@@ -146,6 +146,7 @@ Gap：token 与屏幕字面值并存，`pageLarge/sectionGap/rowGap/tight/touch`
 - 根页面页头：共享 `TopLevelHeaderRow` 结构（20dp 水平内边距、10dp 顶部、最小 48dp 高、左对齐基线一致）。首页保留「白描」词标 + 朱砂印 + 搜索；发现/书架/我的分别显示 22sp 衬线标题「发现」「书架」「我的」，不重复品牌词标（`ui/components/Brand.kt`）。
 - 首页结构：Header（词标 + 搜索）→ ContinueReading / TodayPick → 书架 rail → 最近更新/热门分区。`latest` 最多 6 本、`popular` 最多 9 本（`HomeViewModel.kt:95-115`）；继续阅读只取最近 1 条历史。
 - 详情页：380dp 固定头图，112×168dp 封面，主按钮 52dp，收藏是独立的 52dp 方形 toggle；章节行式列表默认倒序，首次 100 话，“加载更多章节”每次再取 100（`DetailsViewModel.kt:124-238`）。
+- 跨端同步页：沿用 720dp `BaimiaoPageFrame` + `SubpageHeader`（「跨端同步」）+ 纸色与 `SettingsSection` 分组；WebDAV 配置是描边输入框（密码掩码 + 显示/隐藏图标）与靛蓝主按钮，操作按「同步 / 文件 / 维护」分组。上传覆盖、覆盖导入、清空三表使用确认弹窗；进行中在页头下固定显示进度行并禁用输入，结果通过底部 snackbar 呈现。
 - 阅读器：上下两条半透明渐变 chrome 覆盖在页面上，3.2 秒后自动隐藏（`ReaderScreen.kt:126-131`）；顶栏返回、目录、设置，底栏页码 + Slider + 上一页/下一页。左右分页模式点击页面左/右 32% 翻页、中间切换 chrome，并按阅读方向镜像；纵向模式点击任意位置切换 chrome（`ReaderScreen.kt:455-470`、`:592-593`）。
 - 触控目标：主按钮 52dp、搜索/筛选 50dp、图标按钮走 Material 最小触控区；`touch=48dp` 目前仍只是 token。没有自动化触控目标检查。
 

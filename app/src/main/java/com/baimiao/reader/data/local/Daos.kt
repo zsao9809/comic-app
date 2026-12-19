@@ -26,6 +26,9 @@ interface LibraryDao {
     @Query("DELETE FROM library WHERE sourceId = :sourceId AND mangaId = :mangaId")
     suspend fun delete(sourceId: String, mangaId: String)
 
+    @Query("DELETE FROM library")
+    suspend fun clear()
+
     @Query("SELECT COUNT(*) FROM library")
     fun observeCount(): Flow<Int>
 }
@@ -40,6 +43,9 @@ interface HistoryDao {
 
     @Query("SELECT * FROM history WHERE sourceId = :sourceId AND mangaId = :mangaId LIMIT 1")
     fun observeOne(sourceId: String, mangaId: String): Flow<HistoryEntity?>
+
+    @Query("SELECT * FROM history ORDER BY updatedAt DESC")
+    suspend fun all(): List<HistoryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: HistoryEntity)
@@ -61,6 +67,9 @@ interface ChapterProgressDao {
 
     @Query("SELECT * FROM chapter_progress ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<ChapterProgressEntity>>
+
+    @Query("SELECT * FROM chapter_progress ORDER BY updatedAt DESC")
+    suspend fun all(): List<ChapterProgressEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ChapterProgressEntity)
