@@ -1,9 +1,7 @@
 package com.baimiao.reader.ui.screens.settings
 
-import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.baimiao.reader.data.sync.SyncCompletion
-import com.baimiao.reader.data.sync.SyncCoordinator
 import com.baimiao.reader.data.sync.SyncCounts
 import com.baimiao.reader.data.sync.SyncException
 import com.baimiao.reader.data.sync.WebDavConfig
@@ -15,7 +13,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -50,47 +47,86 @@ class SyncViewModelTest {
     ): SyncViewModel = createViewModel(coordinator)
 
     @Test
-    fun `loads saved config into fields without exposing saved password`() {
+    fun `init loads configured summary host and path without exposing password`() {
         val fake = FakeSyncCoordinator(storedConfig = savedConfig)
 
-        val viewModel = createViewModel(fake)
-        val state = viewModel.state.value
+        val state = createViewModel(fake).state.value
 
         assertEquals(1, fake.loadCalls)
-        assertEquals(savedConfig.serverUrl, state.serverUrl)
-        assertEquals(savedConfig.username, state.username)
-        assertEquals(savedConfig.remoteDir, state.remoteDir)
-        assertEquals(savedConfig.fileName, state.fileName)
-        assertEquals("", state.passwordInput)
-        assertTrue(state.hasSavedConfig)
-        assertTrue(state.hasSavedPassword)
+        assertFalse(state.isLoadingConfig)
+        assertTrue(state.isConfigured)
+        assertEquals("dav.example.com", state.serverHost)
+        assertEquals("Baimiao/baimiao-sync.json", state.syncFilePath)
+        assertNull(state.activeOperation)
         assertFalse(state.isBusy)
-        assertFalse(state.isTesting)
-        assertFalse(state.isError)
         assertNull(state.message)
+        assertFalse(state.isError)
         assertFalse(state.toString().contains("saved-secret"))
     }
 
     @Test
-    fun `no saved config keeps defaults and reports nothing saved`() {
+    fun `init summary includes non default port and omits explicit 443 port`() {
+        val portConfig = savedConfig.copy(
+            serverUrl = "https://dav.example.com:8443/remote.php/dav/",
+            password = "port-secret",
+            remoteDir = "Sync/Books",
+            fileName = "sync.json",
+        )
+        val portState = createViewModel(
+            FakeSyncCoordinator(storedConfig = portConfig),
+        ).state.value
+
+        assertTrue(portState.isConfigured)
+        assertFalse(portState.isLoadingConfig)
+        assertEquals("dav.example.com:8443", portState.serverHost)
+        assertEquals("Sync/Books/sync.json", portState.syncFilePath)
+        assertFalse(portState.toString().contains("port-secret"))
+
+        val defaultPortConfig = savedConfig.copy(
+            serverUrl = "https://dav.example.com:443/dav/",
+            password = "default-port-secret",
+        )
+        val defaultPortState = createViewModel(
+            FakeSyncCoordinator(storedConfig = defaultPortConfig),
+        ).state.value
+
+        assertTrue(defaultPortState.isConfigured)
+        assertEquals("dav.example.com", defaultPortState.serverHost)
+        assertFalse(defaultPortState.toString().contains("default-port-secret"))
+    }
+
+    @Test
+    fun `init summary uses just file name when remote dir is blank`() {
+        val rootConfig = savedConfig.copy(remoteDir = "", fileName = "root-sync.json")
+
+        val state = createViewModel(
+            FakeSyncCoordinator(storedConfig = rootConfig),
+        ).state.value
+
+        assertTrue(state.isConfigured)
+        assertEquals("dav.example.com", state.serverHost)
+        assertEquals("root-sync.json", state.syncFilePath)
+    }
+
+    @Test
+    fun `unconfigured summary reports not configured`() {
         val fake = FakeSyncCoordinator()
 
         val state = createViewModel(fake).state.value
 
-        assertEquals("", state.serverUrl)
-        assertEquals("", state.username)
-        assertEquals("", state.passwordInput)
-        assertEquals("Baimiao", state.remoteDir)
-        assertEquals("baimiao-sync.json", state.fileName)
-        assertFalse(state.hasSavedConfig)
-        assertFalse(state.hasSavedPassword)
+        assertEquals(1, fake.loadCalls)
+        assertFalse(state.isLoadingConfig)
+        assertFalse(state.isConfigured)
+        assertEquals("", state.serverHost)
+        assertEquals("", state.syncFilePath)
+        assertNull(state.activeOperation)
         assertFalse(state.isBusy)
-        assertFalse(state.isTesting)
         assertNull(state.message)
+        assertFalse(state.isError)
     }
 
     @Test
-    fun `corrupt saved config reports readable load error`() {
+    fun `load failure reports readable error and clears configured summary`() {
         val fake = FakeSyncCoordinator().apply {
             loadFailure = SyncException("本机 WebDAV 配置已损坏，请重新填写并保存")
         }
@@ -99,26 +135,15 @@ class SyncViewModelTest {
 
         assertEquals("本机 WebDAV 配置已损坏，请重新填写并保存", state.message)
         assertTrue(state.isError)
-        assertFalse(state.hasSavedConfig)
-        assertFalse(state.hasSavedPassword)
-        assertEquals("", state.passwordInput)
+        assertFalse(state.isLoadingConfig)
+        assertFalse(state.isConfigured)
+        assertEquals("", state.serverHost)
+        assertEquals("", state.syncFilePath)
         assertFalse(state.isBusy)
     }
 
     @Test
-    fun `load failure with blank message falls back to readable text`() {
-        val fake = FakeSyncCoordinator().apply {
-            loadFailure = IllegalStateException("")
-        }
-
-        val state = createViewModel(fake).state.value
-
-        assertEquals("读取 WebDAV 配置失败，请稍后重试", state.message)
-        assertTrue(state.isError)
-    }
-
-    @Test
-    fun `load failure with technical exception falls back instead of exposing its message`() {
+    fun `load failure with non SyncException falls back instead of exposing technical message`() {
         val fake = FakeSyncCoordinator().apply {
             loadFailure = IllegalStateException("SQLiteConstraintException: failed to read config")
         }
@@ -127,296 +152,138 @@ class SyncViewModelTest {
 
         assertEquals("读取 WebDAV 配置失败，请稍后重试", state.message)
         assertTrue(state.isError)
+        assertFalse(state.isLoadingConfig)
+        assertFalse(state.isConfigured)
         assertFalse(state.message!!.contains("SQLite"))
     }
 
     @Test
-    fun `slow saved config load preserves fields edited by user before completion`() {
-        val gate = CompletableDeferred<Unit>()
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
-            loadGate = gate
+    fun `load failure with blank SyncException message falls back to readable text`() {
+        val fake = FakeSyncCoordinator().apply {
+            loadFailure = SyncException("   ")
         }
-        val viewModel = createViewModel(fake)
-        assertFalse(viewModel.state.value.hasSavedConfig)
 
-        viewModel.updateServerUrl("https://edited.example.com/")
-        viewModel.updatePasswordInput("typed-before-load")
-        gate.complete(Unit)
+        val state = createViewModel(fake).state.value
 
-        val state = viewModel.state.value
-        assertEquals("https://edited.example.com/", state.serverUrl)
-        assertEquals("typed-before-load", state.passwordInput)
-        assertEquals(savedConfig.username, state.username)
-        assertEquals(savedConfig.remoteDir, state.remoteDir)
-        assertEquals(savedConfig.fileName, state.fileName)
-        assertTrue(state.hasSavedConfig)
-        assertTrue(state.hasSavedPassword)
-        assertFalse(state.isError)
+        assertEquals("读取 WebDAV 配置失败，请稍后重试", state.message)
+        assertTrue(state.isError)
+        assertFalse(state.isLoadingConfig)
     }
 
     @Test
-    fun `save resolves blank password from saved config and applies normalized config`() {
-        val normalized = WebDavConfig(
-            serverUrl = "https://dav.example.com/remote.php/dav/",
-            username = "Alice",
-            password = "saved-secret",
-            remoteDir = "Sync/Books",
-            fileName = "baimiao-sync.json",
-        )
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
-            saveNormalizer = { normalized }
-        }
-        val viewModel = configuredViewModel(fake)
-        viewModel.updateServerUrl("  https://dav.example.com/remote.php/dav  ")
-        viewModel.updateUsername("  alice  ")
-        viewModel.updatePasswordInput("")
-        viewModel.updateRemoteDir("  /Sync/Books/  ")
-        viewModel.updateFileName("  baimiao-sync.json  ")
-
-        viewModel.saveConfig()
-
-        val sent = fake.savedConfigs.single()
-        assertEquals("https://dav.example.com/remote.php/dav", sent.serverUrl)
-        assertEquals("alice", sent.username)
-        assertEquals("saved-secret", sent.password)
-        assertEquals("/Sync/Books/", sent.remoteDir)
-        assertEquals("baimiao-sync.json", sent.fileName)
-        assertEquals(normalized, fake.storedConfig)
-
-        val state = viewModel.state.value
-        assertEquals(normalized.serverUrl, state.serverUrl)
-        assertEquals(normalized.username, state.username)
-        assertEquals(normalized.remoteDir, state.remoteDir)
-        assertEquals(normalized.fileName, state.fileName)
-        assertEquals("", state.passwordInput)
-        assertTrue(state.hasSavedConfig)
-        assertTrue(state.hasSavedPassword)
-        assertFalse(state.isBusy)
-        assertFalse(state.isTesting)
-        assertFalse(state.isError)
-        assertEquals("WebDAV 配置已保存", state.message)
-    }
-
-    @Test
-    fun `save preserves leading and trailing spaces in typed password and clears input`() {
+    fun `refresh failure redacts previously saved password before clearing config`() {
         val fake = FakeSyncCoordinator(storedConfig = savedConfig)
         val viewModel = configuredViewModel(fake)
-        viewModel.updatePasswordInput("  new-secret  ")
+        assertTrue(viewModel.state.value.isConfigured)
 
-        viewModel.saveConfig()
+        fake.loadFailure = SyncException("读取配置失败：saved-secret")
+        viewModel.refreshConfig()
 
-        assertEquals("  new-secret  ", fake.savedConfigs.single().password)
-        assertEquals("  new-secret  ", fake.storedConfig?.password)
         val state = viewModel.state.value
-        assertEquals("", state.passwordInput)
-        assertTrue(state.hasSavedPassword)
-        assertFalse(state.toString().contains("new-secret"))
-        assertFalse(state.isError)
-        assertEquals("WebDAV 配置已保存", state.message)
-    }
+        assertEquals("读取 WebDAV 配置失败，请稍后重试", state.message)
+        assertTrue(state.isError)
+        assertFalse(state.isLoadingConfig)
+        assertFalse(state.isConfigured)
+        assertEquals("", state.serverHost)
+        assertEquals("", state.syncFilePath)
+        assertFalse(state.toString().contains("saved-secret"))
 
-    @Test
-    fun `save preserves spaces only password instead of rejecting or reusing saved password`() {
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig)
-        val viewModel = configuredViewModel(fake)
-        viewModel.updatePasswordInput("   ")
-
-        viewModel.saveConfig()
-
-        assertEquals("   ", fake.savedConfigs.single().password)
-        assertEquals("   ", fake.storedConfig?.password)
-        val state = viewModel.state.value
-        assertEquals("", state.passwordInput)
-        assertTrue(state.hasSavedPassword)
-        assertTrue(state.hasSavedConfig)
-        assertFalse(state.isError)
-        assertEquals("WebDAV 配置已保存", state.message)
-    }
-
-    @Test
-    fun `operations preserve typed password spaces and blank input reuses saved password`() {
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig)
-        val viewModel = configuredViewModel(fake)
-        viewModel.updatePasswordInput("  typed-secret  ")
-
-        viewModel.testConnection()
-        viewModel.synchronize()
-
-        assertEquals("  typed-secret  ", fake.testedConfigs.single().password)
-        assertEquals("  typed-secret  ", fake.synchronizedConfigs.single().password)
-        assertEquals("  typed-secret  ", viewModel.state.value.passwordInput)
-
-        viewModel.updatePasswordInput("")
         viewModel.upload()
+        assertEquals("请先配置 WebDAV", viewModel.state.value.message)
+        assertTrue(viewModel.state.value.isError)
+        assertTrue(fake.uploadedConfigs.isEmpty())
+    }
 
-        assertEquals("saved-secret", fake.uploadedConfigs.single().password)
-        assertEquals("", viewModel.state.value.passwordInput)
-        assertTrue(viewModel.state.value.hasSavedPassword)
+    @Test
+    fun `refreshConfig loads updated summary and saved message after config save`() {
+        val fake = FakeSyncCoordinator(storedConfig = savedConfig)
+        val viewModel = configuredViewModel(fake)
+        fake.uploadFailure = SyncException("上传失败：网络超时")
+        viewModel.upload()
+        assertTrue(viewModel.state.value.isError)
+        assertEquals("上传失败：网络超时", viewModel.state.value.message)
+        assertFalse(viewModel.state.value.isBusy)
+
+        val updated = WebDavConfig(
+            serverUrl = "https://dav.example.com:8443/remote.php/dav/",
+            username = "alice-new",
+            password = "new-secret",
+            remoteDir = "Sync/Books",
+            fileName = "new-sync.json",
+        )
+        fake.storedConfig = updated
+        fake.uploadFailure = null
+        viewModel.refreshConfig(showSavedMessage = true)
+
+        assertEquals(2, fake.loadCalls)
+        val state = viewModel.state.value
+        assertTrue(state.isConfigured)
+        assertFalse(state.isLoadingConfig)
+        assertEquals("dav.example.com:8443", state.serverHost)
+        assertEquals("Sync/Books/new-sync.json", state.syncFilePath)
+        assertEquals("WebDAV 配置已保存", state.message)
+        assertFalse(state.isError)
+        assertNull(state.activeOperation)
+        assertFalse(state.isBusy)
+        assertFalse(state.toString().contains("saved-secret"))
+        assertFalse(state.toString().contains("new-secret"))
+
+        viewModel.synchronize()
+        assertEquals(updated, fake.synchronizedConfigs.single())
+        assertEquals(fake.synchronizeCompletion.message, viewModel.state.value.message)
         assertFalse(viewModel.state.value.isError)
     }
 
     @Test
-    fun `save with empty password and no saved credentials shows validation and skips coordinator`() {
-        val fake = FakeSyncCoordinator()
-        val viewModel = createViewModel(fake)
-        viewModel.updateServerUrl("https://dav.example.com/")
-        viewModel.updateUsername("alice")
-        viewModel.updatePasswordInput("")
-
-        viewModel.saveConfig()
-
-        assertTrue(fake.savedConfigs.isEmpty())
-        val state = viewModel.state.value
-        assertTrue(state.isError)
-        assertNotNull(state.message)
-        assertTrue(state.message!!.contains("密码"))
-        assertFalse(state.isBusy)
-        assertFalse(state.hasSavedConfig)
-        assertFalse(state.hasSavedPassword)
-    }
-
-    @Test
-    fun `validation rejects missing fields and non https addresses before coordinator calls`() {
+    fun `refreshConfig with saved message does not claim saved when no config exists`() {
         val fake = FakeSyncCoordinator()
         val viewModel = createViewModel(fake)
 
-        viewModel.testConnection()
-        assertTrue(viewModel.state.value.message!!.contains("地址"))
+        viewModel.refreshConfig(showSavedMessage = true)
 
-        viewModel.updateServerUrl("http://dav.example.com/")
-        viewModel.updateUsername("alice")
-        viewModel.updatePasswordInput("secret")
-        viewModel.testConnection()
-        assertTrue(viewModel.state.value.message!!.contains("https://"))
-        assertTrue(fake.testedConfigs.isEmpty())
-
-        viewModel.updateServerUrl("https://dav.example.com/")
-        viewModel.updateUsername("  ")
-        viewModel.testConnection()
-        assertTrue(viewModel.state.value.message!!.contains("用户名"))
-        assertTrue(fake.testedConfigs.isEmpty())
-
-        viewModel.updateUsername("alice")
-        viewModel.updateFileName("  ")
-        viewModel.synchronize()
-        assertTrue(viewModel.state.value.message!!.contains("文件名"))
-        assertTrue(fake.testedConfigs.isEmpty())
-        assertTrue(fake.synchronizedConfigs.isEmpty())
-        assertTrue(viewModel.state.value.isError)
-    }
-
-    @Test
-    fun `test connection resolves saved password without saving or clearing it`() {
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig)
-        val viewModel = configuredViewModel(fake)
-        viewModel.updateRemoteDir("  Baimiao  ")
-
-        viewModel.testConnection()
-
-        assertEquals(
-            savedConfig.copy(remoteDir = "Baimiao"),
-            fake.testedConfigs.single(),
-        )
-        assertTrue(fake.savedConfigs.isEmpty())
-        assertEquals(1, fake.loadCalls)
         val state = viewModel.state.value
-        assertEquals("连接成功，WebDAV 地址与认证可用", state.message)
+        assertEquals(2, fake.loadCalls)
+        assertFalse(state.isConfigured)
+        assertFalse(state.isLoadingConfig)
+        assertNull(state.message)
         assertFalse(state.isError)
-        assertFalse(state.isTesting)
         assertFalse(state.isBusy)
-        assertTrue(state.hasSavedPassword)
-        assertEquals("", state.passwordInput)
-        assertEquals(savedConfig.serverUrl, state.serverUrl)
-        assertFalse(state.toString().contains("saved-secret"))
     }
 
     @Test
-    fun `test connection with typed password keeps it masked in state and unsaved`() {
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig)
-        val viewModel = configuredViewModel(fake)
-        viewModel.updatePasswordInput("typed-secret")
-
-        viewModel.testConnection()
-
-        assertEquals("typed-secret", fake.testedConfigs.single().password)
-        assertTrue(fake.savedConfigs.isEmpty())
-        assertEquals("saved-secret", fake.storedConfig?.password)
-        val state = viewModel.state.value
-        assertEquals("typed-secret", state.passwordInput)
-        assertTrue(state.hasSavedPassword)
-        assertEquals("连接成功，WebDAV 地址与认证可用", state.message)
-    }
-
-    @Test
-    fun `empty remote dir is allowed and resolved as webdav root`() {
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig.copy(remoteDir = ""))
-        val viewModel = configuredViewModel(fake)
-        viewModel.updateRemoteDir("   ")
-
-        viewModel.testConnection()
-
-        assertEquals("", fake.testedConfigs.single().remoteDir)
-        assertEquals("连接成功，WebDAV 地址与认证可用", viewModel.state.value.message)
-    }
-
-    @Test
-    fun `test connection error is propagated and resets testing state`() {
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
-            testFailure = SyncException("认证失败（401），请检查用户名或应用专用密码")
+    fun `refreshConfig cancels previous in flight refresh instead of applying stale summary`() {
+        val gate = CompletableDeferred<Unit>()
+        val stale = savedConfig.copy(remoteDir = "Stale")
+        val fake = FakeSyncCoordinator(storedConfig = stale).apply {
+            loadGate = gate
         }
         val viewModel = configuredViewModel(fake)
+        assertTrue(viewModel.state.value.isLoadingConfig)
+        assertFalse(viewModel.state.value.isConfigured)
 
-        viewModel.testConnection()
-
-        assertTrue(fake.savedConfigs.isEmpty())
-        val state = viewModel.state.value
-        assertEquals("认证失败（401），请检查用户名或应用专用密码", state.message)
-        assertTrue(state.isError)
-        assertFalse(state.isTesting)
-        assertFalse(state.isBusy)
-    }
-
-    @Test
-    fun `testing state blocks concurrent cloud and config operations`() {
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig)
-        val gate = CompletableDeferred<Unit>()
-        fake.testGate = gate
-        val viewModel = configuredViewModel(fake)
-
-        viewModel.testConnection()
-        assertEquals(listOf(savedConfig), fake.testedConfigs)
-        assertTrue(viewModel.state.value.isTesting)
-        assertFalse(viewModel.state.value.isBusy)
-
-        viewModel.testConnection()
-        viewModel.synchronize()
-        viewModel.upload()
-        viewModel.downloadMerge()
-        viewModel.saveConfig()
-        viewModel.clearLocalSyncData()
-        viewModel.updateServerUrl("https://other.example.com/")
-        viewModel.updatePasswordInput("other-secret")
-
-        assertEquals(1, fake.testedConfigs.size)
-        assertTrue(fake.synchronizedConfigs.isEmpty())
-        assertTrue(fake.uploadedConfigs.isEmpty())
-        assertTrue(fake.downloadedConfigs.isEmpty())
-        assertTrue(fake.savedConfigs.isEmpty())
-        assertEquals(0, fake.clearCalls)
-        assertEquals(savedConfig.serverUrl, viewModel.state.value.serverUrl)
-        assertEquals("", viewModel.state.value.passwordInput)
-        assertTrue(viewModel.state.value.isTesting)
-
+        val fresh = savedConfig.copy(
+            serverUrl = "https://fresh.example.com/dav/",
+            password = "fresh-secret",
+            remoteDir = "Fresh",
+        )
+        fake.storedConfig = fresh
+        fake.loadGate = null
+        viewModel.refreshConfig(showSavedMessage = true)
         gate.complete(Unit)
 
+        assertEquals(2, fake.loadCalls)
         val state = viewModel.state.value
-        assertFalse(state.isTesting)
+        assertFalse(state.isLoadingConfig)
+        assertTrue(state.isConfigured)
+        assertEquals("fresh.example.com", state.serverHost)
+        assertEquals("Fresh/baimiao-sync.json", state.syncFilePath)
+        assertEquals("WebDAV 配置已保存", state.message)
         assertFalse(state.isError)
-        assertEquals("连接成功，WebDAV 地址与认证可用", state.message)
+        assertFalse(state.toString().contains("fresh-secret"))
     }
 
     @Test
-    fun `synchronize uses resolved config and propagates completion message`() {
+    fun `synchronize uses saved config and propagates completion message`() {
         val fake = FakeSyncCoordinator(storedConfig = savedConfig)
         val viewModel = configuredViewModel(fake)
 
@@ -427,8 +294,40 @@ class SyncViewModelTest {
         assertEquals(fake.synchronizeCompletion.message, state.message)
         assertFalse(state.isError)
         assertFalse(state.isBusy)
-        assertFalse(state.isTesting)
+        assertNull(state.activeOperation)
         assertTrue(fake.uploadedConfigs.isEmpty())
+        assertTrue(state.isConfigured)
+    }
+
+    @Test
+    fun `completion message falls back to counts when blank or sensitive`() {
+        val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
+            uploadCompletion = SyncCompletion(
+                counts = SyncCounts(bookshelf = 4, history = 5, chapterProgress = 6),
+                message = "   ",
+            )
+            downloadCompletion = SyncCompletion(
+                counts = SyncCounts(bookshelf = 7, history = 8, chapterProgress = 9),
+                message = "下载完成：saved-secret",
+            )
+            synchronizeCompletion = SyncCompletion(
+                counts = SyncCounts(bookshelf = 1, history = 2, chapterProgress = 3),
+                message = "同步完成：Authorization: Basic dXNlcjpwYXNz",
+            )
+        }
+        val viewModel = configuredViewModel(fake)
+
+        viewModel.upload()
+        assertEquals("上传完成：书架 4，历史 5，进度 6", viewModel.state.value.message)
+        assertFalse(viewModel.state.value.isError)
+
+        viewModel.downloadMerge()
+        assertEquals("下载合并完成：书架 7，历史 8，进度 9", viewModel.state.value.message)
+        assertFalse(viewModel.state.value.isError)
+
+        viewModel.synchronize()
+        assertEquals("同步完成：书架 1，历史 2，进度 3", viewModel.state.value.message)
+        assertFalse(viewModel.state.value.isError)
     }
 
     @Test
@@ -440,6 +339,7 @@ class SyncViewModelTest {
         assertEquals(savedConfig, fake.uploadedConfigs.single())
         assertEquals(fake.uploadCompletion.message, viewModel.state.value.message)
         assertFalse(viewModel.state.value.isError)
+        assertNull(viewModel.state.value.activeOperation)
 
         viewModel.downloadMerge()
         assertEquals(savedConfig, fake.downloadedConfigs.single())
@@ -449,7 +349,7 @@ class SyncViewModelTest {
     }
 
     @Test
-    fun `synchronize partial failure keeps readable coordinator message and clears busy`() {
+    fun `synchronize partial failure keeps readable coordinator message and clears active operation`() {
         val failureText = "本地已合并，但上传云端失败，可重试“上传云端”或再次同步"
         val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
             synchronizeFailure = SyncException(failureText)
@@ -462,7 +362,7 @@ class SyncViewModelTest {
         assertEquals(failureText, state.message)
         assertTrue(state.isError)
         assertFalse(state.isBusy)
-        assertFalse(state.isTesting)
+        assertNull(state.activeOperation)
 
         fake.synchronizeFailure = null
         viewModel.upload()
@@ -481,16 +381,18 @@ class SyncViewModelTest {
         assertEquals("云端尚无同步文件，未改动本地", viewModel.state.value.message)
         assertTrue(viewModel.state.value.isError)
         assertFalse(viewModel.state.value.isBusy)
+        assertNull(viewModel.state.value.activeOperation)
 
         fake.uploadFailure = IllegalStateException("")
         viewModel.upload()
         assertEquals("上传云端失败，请稍后重试", viewModel.state.value.message)
         assertTrue(viewModel.state.value.isError)
         assertFalse(viewModel.state.value.isBusy)
+        assertNull(viewModel.state.value.activeOperation)
     }
 
     @Test
-    fun `non SyncException operation errors use readable fallback and set error flag`() {
+    fun `non SyncException upload errors use readable fallback and set error flag`() {
         val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
             uploadFailure = IllegalStateException("socket closed: internal transport detail")
         }
@@ -502,13 +404,13 @@ class SyncViewModelTest {
         assertEquals("上传云端失败，请稍后重试", state.message)
         assertTrue(state.isError)
         assertFalse(state.isBusy)
-        assertFalse(state.isTesting)
+        assertNull(state.activeOperation)
         assertFalse(state.message!!.contains("socket"))
         assertFalse(state.message!!.contains("transport"))
     }
 
     @Test
-    fun `blank SyncException message uses readable fallback and sets error flag`() {
+    fun `blank SyncException download message uses readable fallback`() {
         val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
             downloadFailure = SyncException("   ")
         }
@@ -520,100 +422,158 @@ class SyncViewModelTest {
         assertEquals("下载合并失败，请稍后重试", state.message)
         assertTrue(state.isError)
         assertFalse(state.isBusy)
+        assertNull(state.activeOperation)
     }
 
     @Test
-    fun `busy state blocks concurrent operations until synchronize finishes`() {
+    fun `cloud operations without saved config fail with configure first error`() {
+        val fake = FakeSyncCoordinator()
+        val viewModel = createViewModel(fake)
+
+        viewModel.synchronize()
+        assertEquals("请先配置 WebDAV", viewModel.state.value.message)
+        assertTrue(viewModel.state.value.isError)
+        assertFalse(viewModel.state.value.isBusy)
+        assertNull(viewModel.state.value.activeOperation)
+
+        viewModel.dismissMessage()
+        viewModel.upload()
+        assertEquals("请先配置 WebDAV", viewModel.state.value.message)
+        assertTrue(viewModel.state.value.isError)
+
+        viewModel.dismissMessage()
+        viewModel.downloadMerge()
+        assertEquals("请先配置 WebDAV", viewModel.state.value.message)
+        assertTrue(viewModel.state.value.isError)
+
+        assertTrue(fake.synchronizedConfigs.isEmpty())
+        assertTrue(fake.uploadedConfigs.isEmpty())
+        assertTrue(fake.downloadedConfigs.isEmpty())
+        assertFalse(viewModel.state.value.isConfigured)
+        assertFalse(viewModel.state.value.isBusy)
+    }
+
+    @Test
+    fun `activeOperation is set synchronously and exposes progress text`() {
+        val fake = FakeSyncCoordinator(storedConfig = savedConfig)
+        val viewModel = configuredViewModel(fake)
+
+        assertEquals("正在双向同步…", SyncOperation.SYNCHRONIZE.progressText)
+        assertEquals("正在上传云端…", SyncOperation.UPLOAD.progressText)
+        assertEquals("正在下载合并…", SyncOperation.DOWNLOAD_MERGE.progressText)
+        assertEquals("正在导出备份…", SyncOperation.EXPORT_BACKUP.progressText)
+        assertEquals("正在导入合并…", SyncOperation.IMPORT_MERGE.progressText)
+        assertEquals("正在覆盖导入…", SyncOperation.OVERWRITE_IMPORT.progressText)
+        assertEquals("正在清空本地同步数据…", SyncOperation.CLEAR_LOCAL.progressText)
+
+        val synchronizeGate = CompletableDeferred<Unit>()
+        fake.synchronizeGate = synchronizeGate
+        viewModel.synchronize()
+        assertEquals(SyncOperation.SYNCHRONIZE, viewModel.state.value.activeOperation)
+        assertEquals("正在双向同步…", viewModel.state.value.activeOperation?.progressText)
+        assertTrue(viewModel.state.value.isBusy)
+        assertNull(viewModel.state.value.message)
+        assertFalse(viewModel.state.value.isError)
+        synchronizeGate.complete(Unit)
+        assertNull(viewModel.state.value.activeOperation)
+        assertFalse(viewModel.state.value.isBusy)
+        assertEquals(fake.synchronizeCompletion.message, viewModel.state.value.message)
+
+        val uploadGate = CompletableDeferred<Unit>()
+        fake.uploadGate = uploadGate
+        viewModel.upload()
+        assertEquals(SyncOperation.UPLOAD, viewModel.state.value.activeOperation)
+        assertEquals("正在上传云端…", viewModel.state.value.activeOperation?.progressText)
+        uploadGate.complete(Unit)
+        assertNull(viewModel.state.value.activeOperation)
+        assertEquals(fake.uploadCompletion.message, viewModel.state.value.message)
+
+        val downloadGate = CompletableDeferred<Unit>()
+        fake.downloadGate = downloadGate
+        viewModel.downloadMerge()
+        assertEquals(SyncOperation.DOWNLOAD_MERGE, viewModel.state.value.activeOperation)
+        assertEquals("正在下载合并…", viewModel.state.value.activeOperation?.progressText)
+        downloadGate.complete(Unit)
+        assertNull(viewModel.state.value.activeOperation)
+        assertEquals(fake.downloadCompletion.message, viewModel.state.value.message)
+
+        val clearGate = CompletableDeferred<Unit>()
+        fake.clearGate = clearGate
+        viewModel.clearLocalSyncData()
+        assertEquals(SyncOperation.CLEAR_LOCAL, viewModel.state.value.activeOperation)
+        assertEquals("正在清空本地同步数据…", viewModel.state.value.activeOperation?.progressText)
+        clearGate.complete(Unit)
+        assertNull(viewModel.state.value.activeOperation)
+        assertEquals(fake.clearCompletion.message, viewModel.state.value.message)
+    }
+
+    @Test
+    fun `busy state blocks concurrent operations while allowing summary refresh`() {
         val fake = FakeSyncCoordinator(storedConfig = savedConfig)
         val gate = CompletableDeferred<Unit>()
         fake.synchronizeGate = gate
         val viewModel = configuredViewModel(fake)
+        val initialLoadCalls = fake.loadCalls
 
         viewModel.synchronize()
         assertTrue(viewModel.state.value.isBusy)
+        assertEquals(SyncOperation.SYNCHRONIZE, viewModel.state.value.activeOperation)
         assertEquals(1, fake.synchronizedConfigs.size)
 
         viewModel.synchronize()
         viewModel.upload()
         viewModel.downloadMerge()
-        viewModel.saveConfig()
         viewModel.clearLocalSyncData()
-        viewModel.testConnection()
-        viewModel.updateUsername("mallory")
-        viewModel.updatePasswordInput("other-secret")
+        viewModel.dismissMessage()
+        viewModel.refreshConfig()
 
-        assertTrue(viewModel.state.value.isBusy)
+        val busyState = viewModel.state.value
+        assertTrue(busyState.isBusy)
+        assertEquals(SyncOperation.SYNCHRONIZE, busyState.activeOperation)
+        assertEquals("正在双向同步…", busyState.activeOperation?.progressText)
         assertEquals(1, fake.synchronizedConfigs.size)
         assertTrue(fake.uploadedConfigs.isEmpty())
         assertTrue(fake.downloadedConfigs.isEmpty())
-        assertTrue(fake.savedConfigs.isEmpty())
-        assertTrue(fake.testedConfigs.isEmpty())
         assertEquals(0, fake.clearCalls)
-        assertEquals(savedConfig.username, viewModel.state.value.username)
-        assertEquals("", viewModel.state.value.passwordInput)
+        assertFalse(busyState.isLoadingConfig)
+        assertTrue(busyState.isConfigured)
+        assertEquals(initialLoadCalls + 1, fake.loadCalls)
 
         gate.complete(Unit)
 
         val state = viewModel.state.value
         assertFalse(state.isBusy)
+        assertNull(state.activeOperation)
         assertFalse(state.isError)
         assertEquals(fake.synchronizeCompletion.message, state.message)
         assertEquals(1, fake.synchronizedConfigs.size)
     }
 
     @Test
-    fun `save failure preserves typed password for retry and clears busy`() {
+    fun `operation error clears activeOperation`() {
         val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
-            saveFailure = SyncException("保存失败：本机凭据存储不可用")
+            uploadFailure = SyncException("上传失败：网络超时")
         }
+        val gate = CompletableDeferred<Unit>()
+        fake.uploadGate = gate
         val viewModel = configuredViewModel(fake)
-        viewModel.updatePasswordInput("new-secret")
 
-        viewModel.saveConfig()
+        viewModel.upload()
+        assertEquals(SyncOperation.UPLOAD, viewModel.state.value.activeOperation)
+        assertTrue(viewModel.state.value.isBusy)
+        assertNull(viewModel.state.value.message)
+
+        gate.complete(Unit)
 
         val state = viewModel.state.value
-        assertEquals("保存失败：本机凭据存储不可用", state.message)
-        assertTrue(state.isError)
+        assertNull(state.activeOperation)
         assertFalse(state.isBusy)
-        assertTrue(state.hasSavedConfig)
-        assertEquals("new-secret", state.passwordInput)
-        assertEquals("saved-secret", fake.storedConfig?.password)
+        assertTrue(state.isError)
+        assertEquals("上传失败：网络超时", state.message)
     }
 
     @Test
-    fun `errors never expose saved or typed passwords or authorization headers`() {
-        val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
-            uploadFailure = SyncException(
-                "上传失败：Authorization: Basic dXNlcjpwYXNz，password=saved-secret",
-            )
-        }
-        val viewModel = configuredViewModel(fake)
-
-        viewModel.upload()
-
-        val savedSecretFailure = viewModel.state.value
-        assertTrue(savedSecretFailure.isError)
-        assertEquals("上传云端失败，请稍后重试", savedSecretFailure.message)
-        assertFalse(savedSecretFailure.message!!.contains("saved-secret"))
-        assertFalse(savedSecretFailure.message!!.contains("Authorization", ignoreCase = true))
-        assertFalse(savedSecretFailure.message!!.contains("Basic", ignoreCase = true))
-        assertFalse(savedSecretFailure.message!!.contains("dXNlcjpwYXNz"))
-        assertFalse(savedSecretFailure.isBusy)
-
-        fake.uploadFailure = SyncException("上传失败：typed-secret Authorization top-secret-token")
-        viewModel.updatePasswordInput("typed-secret")
-        viewModel.upload()
-
-        val typedFailure = viewModel.state.value
-        assertTrue(typedFailure.isError)
-        assertEquals("上传云端失败，请稍后重试", typedFailure.message)
-        assertFalse(typedFailure.message!!.contains("typed-secret"))
-        assertFalse(typedFailure.message!!.contains("Authorization", ignoreCase = true))
-        assertFalse(typedFailure.isBusy)
-    }
-
-    @Test
-    fun `clear local sync data works without webdav config and propagates completion`() {
+    fun `clear local sync data works without webdav config and propagates completion and failure`() {
         val fake = FakeSyncCoordinator()
         val viewModel = createViewModel(fake)
 
@@ -624,6 +584,7 @@ class SyncViewModelTest {
         assertEquals(fake.clearCompletion.message, state.message)
         assertFalse(state.isError)
         assertFalse(state.isBusy)
+        assertNull(state.activeOperation)
         assertTrue(fake.savedConfigs.isEmpty())
         assertTrue(fake.testedConfigs.isEmpty())
         assertTrue(fake.synchronizedConfigs.isEmpty())
@@ -634,6 +595,30 @@ class SyncViewModelTest {
         assertEquals("清空失败：数据库暂时不可用", viewModel.state.value.message)
         assertTrue(viewModel.state.value.isError)
         assertFalse(viewModel.state.value.isBusy)
+        assertNull(viewModel.state.value.activeOperation)
+    }
+
+    @Test
+    fun `errors never expose saved password or authorization headers`() {
+        val fake = FakeSyncCoordinator(storedConfig = savedConfig).apply {
+            uploadFailure = SyncException(
+                "上传失败：Authorization: Basic dXNlcjpwYXNz，password=saved-secret",
+            )
+        }
+        val viewModel = configuredViewModel(fake)
+
+        viewModel.upload()
+
+        val state = viewModel.state.value
+        assertTrue(state.isError)
+        assertEquals("上传云端失败，请稍后重试", state.message)
+        assertFalse(state.message!!.contains("saved-secret"))
+        assertFalse(state.message!!.contains("Authorization", ignoreCase = true))
+        assertFalse(state.message!!.contains("Basic", ignoreCase = true))
+        assertFalse(state.message!!.contains("dXNlcjpwYXNz"))
+        assertFalse(state.isBusy)
+        assertNull(state.activeOperation)
+        assertFalse(state.toString().contains("saved-secret"))
     }
 
     @Test
@@ -653,152 +638,8 @@ class SyncViewModelTest {
         viewModel.dismissMessage("上传失败：网络超时")
         assertNull(viewModel.state.value.message)
         assertFalse(viewModel.state.value.isError)
-        assertEquals(savedConfig.serverUrl, viewModel.state.value.serverUrl)
-        assertTrue(viewModel.state.value.hasSavedConfig)
+        assertTrue(viewModel.state.value.isConfigured)
+        assertEquals("dav.example.com", viewModel.state.value.serverHost)
+        assertEquals("Baimiao/baimiao-sync.json", viewModel.state.value.syncFilePath)
     }
 }
-
-internal class FakeSyncCoordinator(
-    var storedConfig: WebDavConfig? = null,
-) : SyncCoordinator {
-    var loadCalls = 0
-    var loadFailure: Exception? = null
-    var saveFailure: Exception? = null
-    var testFailure: Exception? = null
-    var synchronizeFailure: Exception? = null
-    var uploadFailure: Exception? = null
-    var downloadFailure: Exception? = null
-    var exportFailure: Exception? = null
-    var importFailure: Exception? = null
-    var overwriteFailure: Exception? = null
-    var clearFailure: Exception? = null
-
-    var saveNormalizer: (WebDavConfig) -> WebDavConfig = { it }
-
-    var synchronizeCompletion = SyncCompletion(
-        counts = SyncCounts(bookshelf = 1, history = 2, chapterProgress = 3),
-        message = "同步完成：书架 1，历史 2，进度 3",
-    )
-    var uploadCompletion = SyncCompletion(
-        counts = SyncCounts(bookshelf = 4, history = 5, chapterProgress = 6),
-        message = "上传完成：书架 4，历史 5，进度 6",
-    )
-    var downloadCompletion = SyncCompletion(
-        counts = SyncCounts(bookshelf = 7, history = 8, chapterProgress = 9),
-        message = "下载合并完成：书架 7，历史 8，进度 9",
-    )
-    var exportCompletion = SyncCompletion(
-        counts = SyncCounts(bookshelf = 1, history = 0, chapterProgress = 2),
-        message = "导出完成：书架 1，历史 0，进度 2",
-    )
-    var importCompletion = SyncCompletion(
-        counts = SyncCounts(bookshelf = 3, history = 0, chapterProgress = 1),
-        message = "导入完成：书架 3，历史 0，进度 1",
-    )
-    var overwriteCompletion = SyncCompletion(
-        counts = SyncCounts(bookshelf = 0, history = 2, chapterProgress = 0),
-        message = "覆盖导入完成：书架 0，历史 2，进度 0",
-    )
-    var clearCompletion = SyncCompletion(
-        counts = SyncCounts(bookshelf = 0, history = 0, chapterProgress = 0),
-        message = "本地同步数据已清空：书架 0，历史 0，进度 0",
-    )
-
-    val savedConfigs = mutableListOf<WebDavConfig>()
-    val testedConfigs = mutableListOf<WebDavConfig>()
-    val synchronizedConfigs = mutableListOf<WebDavConfig>()
-    val uploadedConfigs = mutableListOf<WebDavConfig>()
-    val downloadedConfigs = mutableListOf<WebDavConfig>()
-    val exportedUris = mutableListOf<Uri>()
-    val importedUris = mutableListOf<Uri>()
-    val overwrittenUris = mutableListOf<Uri>()
-    var clearCalls = 0
-
-    var saveGate: CompletableDeferred<Unit>? = null
-    var loadGate: CompletableDeferred<Unit>? = null
-    var testGate: CompletableDeferred<Unit>? = null
-    var synchronizeGate: CompletableDeferred<Unit>? = null
-    var uploadGate: CompletableDeferred<Unit>? = null
-    var downloadGate: CompletableDeferred<Unit>? = null
-    var exportGate: CompletableDeferred<Unit>? = null
-    var importGate: CompletableDeferred<Unit>? = null
-    var overwriteGate: CompletableDeferred<Unit>? = null
-    var clearGate: CompletableDeferred<Unit>? = null
-
-    override suspend fun loadSavedConfig(): WebDavConfig? {
-        loadCalls++
-        loadGate?.await()
-        loadFailure?.let { throw it }
-        return storedConfig
-    }
-
-    override suspend fun saveConfig(config: WebDavConfig): WebDavConfig {
-        savedConfigs += config
-        saveGate?.await()
-        saveFailure?.let { throw it }
-        return saveNormalizer(config).also { storedConfig = it }
-    }
-
-    override suspend fun testConnection(config: WebDavConfig) {
-        testedConfigs += config
-        testGate?.await()
-        testFailure?.let { throw it }
-    }
-
-    override suspend fun synchronize(config: WebDavConfig): SyncCompletion {
-        synchronizedConfigs += config
-        synchronizeGate?.await()
-        synchronizeFailure?.let { throw it }
-        return synchronizeCompletion
-    }
-
-    override suspend fun upload(config: WebDavConfig): SyncCompletion {
-        uploadedConfigs += config
-        uploadGate?.await()
-        uploadFailure?.let { throw it }
-        return uploadCompletion
-    }
-
-    override suspend fun downloadMerge(config: WebDavConfig): SyncCompletion {
-        downloadedConfigs += config
-        downloadGate?.await()
-        downloadFailure?.let { throw it }
-        return downloadCompletion
-    }
-
-    override suspend fun exportBackup(uri: Uri): SyncCompletion {
-        exportedUris += uri
-        exportGate?.await()
-        exportFailure?.let { throw it }
-        return exportCompletion
-    }
-
-    override suspend fun importMerge(uri: Uri): SyncCompletion {
-        importedUris += uri
-        importGate?.await()
-        importFailure?.let { throw it }
-        return importCompletion
-    }
-
-    override suspend fun overwriteImport(uri: Uri): SyncCompletion {
-        overwrittenUris += uri
-        overwriteGate?.await()
-        overwriteFailure?.let { throw it }
-        return overwriteCompletion
-    }
-
-    override suspend fun clearLocalSyncData(): SyncCompletion {
-        clearCalls++
-        clearGate?.await()
-        clearFailure?.let { throw it }
-        return clearCompletion
-    }
-}
-
-private val savedConfig = WebDavConfig(
-    serverUrl = "https://dav.example.com/dav/",
-    username = "alice",
-    password = "saved-secret",
-    remoteDir = "Baimiao",
-    fileName = "baimiao-sync.json",
-)

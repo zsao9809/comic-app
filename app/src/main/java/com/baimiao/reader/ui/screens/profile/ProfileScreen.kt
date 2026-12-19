@@ -1,9 +1,12 @@
 package com.baimiao.reader.ui.screens.profile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
@@ -23,8 +27,15 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,19 +50,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.BuildConfig
 import com.baimiao.reader.R
 import com.baimiao.reader.core.model.ReadingStats
+import com.baimiao.reader.ui.components.BaimiaoSnackbarHost
 import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.SectionSurface
 import com.baimiao.reader.ui.components.TopLevelHeader
+import com.baimiao.reader.ui.screens.settings.SyncOperation
+import com.baimiao.reader.ui.screens.settings.SyncViewModel
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -60,15 +77,19 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @Composable
 fun ProfileScreen(
     viewModel: ProfileViewModel,
+    syncViewModel: SyncViewModel,
     onDownloads: () -> Unit,
     onHistory: () -> Unit,
+    onSync: () -> Unit,
     onSettings: () -> Unit,
     onSource: () -> Unit,
     onAbout: () -> Unit,
     reselectSignal: Int = 0,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val syncState by syncViewModel.state.collectAsStateWithLifecycle()
     val downloadSummary = state.downloadSummaryText()
+    val snackbarHostState = remember { SnackbarHostState() }
     val scrollState = rememberScrollState(initial = viewModel.initialScrollOffset)
     var handledReselectSignal by remember { mutableStateOf(reselectSignal) }
     LaunchedEffect(reselectSignal) {
@@ -84,6 +105,20 @@ fun ProfileScreen(
     }
     DisposableEffect(scrollState, viewModel) {
         onDispose { viewModel.onScrollChanged(scrollState.value) }
+    }
+    LaunchedEffect(syncState.message) {
+        val message = syncState.message ?: return@LaunchedEffect
+        val isError = syncState.isError
+        try {
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = if (isError) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+        } finally {
+            // A message is one-shot: consume it even if the snackbar is cancelled on navigation
+            // so returning to this page never replays a stale result.
+            syncViewModel.dismissMessage(message)
+        }
     }
 
     Box(
@@ -126,6 +161,38 @@ fun ProfileScreen(
                 )
 
                 Spacer(Modifier.height(26.dp))
+                SectionLabel("同步与备份")
+                ProfileRow(
+                    icon = Icons.Outlined.Sync,
+                    label = "WebDAV",
+                    value = when {
+                        syncState.isLoadingConfig -> ""
+                        syncState.isConfigured -> "已配置"
+                        else -> "未配置"
+                    },
+                    tag = "profile_sync",
+                    onClick = onSync,
+                )
+                when {
+                    syncState.isLoadingConfig -> Unit
+                    syncState.isConfigured -> ProfileSyncActions(
+                        isBusy = syncState.isBusy,
+                        activeOperation = syncState.activeOperation,
+                        onSynchronize = syncViewModel::synchronize,
+                        onUpload = syncViewModel::upload,
+                        onDownloadMerge = syncViewModel::downloadMerge,
+                    )
+                    else -> Text(
+                        text = "配置 WebDAV 后可在这里直接同步",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BaimiaoTheme.colors.inkMuted,
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .testTag("profile_sync_hint"),
+                    )
+                }
+
+                Spacer(Modifier.height(26.dp))
                 SectionLabel("偏好与设置")
                 ProfileRow(
                     icon = Icons.Outlined.Settings,
@@ -155,6 +222,13 @@ fun ProfileScreen(
                 Spacer(Modifier.height(32.dp))
             }
         }
+
+        BaimiaoSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = BaimiaoSpacing.page, vertical = 12.dp),
+        )
     }
 }
 
@@ -290,6 +364,127 @@ private fun ProfileRow(
             contentDescription = null,
             tint = BaimiaoTheme.colors.inkMuted,
             modifier = Modifier.size(17.dp),
+        )
+    }
+}
+
+@Composable
+private fun ProfileSyncActions(
+    isBusy: Boolean,
+    activeOperation: SyncOperation?,
+    onSynchronize: () -> Unit,
+    onUpload: () -> Unit,
+    onDownloadMerge: () -> Unit,
+) {
+    val enabled = !isBusy
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = onSynchronize,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("profile_sync_synchronize"),
+                enabled = enabled,
+                shape = RoundedCornerShape(4.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BaimiaoTheme.colors.indigo,
+                    contentColor = BaimiaoTheme.colors.onIndigo,
+                    disabledContainerColor = BaimiaoTheme.colors.rule,
+                    disabledContentColor = BaimiaoTheme.colors.inkFaint,
+                ),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+            ) {
+                Text(
+                    text = "双向同步",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            ProfileSyncOutlinedButton(
+                text = "上传云端",
+                onClick = onUpload,
+                enabled = enabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("profile_sync_upload"),
+            )
+            ProfileSyncOutlinedButton(
+                text = "下载合并",
+                onClick = onDownloadMerge,
+                enabled = enabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("profile_sync_download"),
+            )
+        }
+        if (activeOperation != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_sync_progress")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    color = BaimiaoTheme.colors.indigo,
+                    strokeWidth = 1.6.dp,
+                )
+                Text(
+                    text = activeOperation.progressText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BaimiaoTheme.colors.inkMuted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileSyncOutlinedButton(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = RoundedCornerShape(4.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = BaimiaoTheme.colors.paperRaised,
+            contentColor = BaimiaoTheme.colors.ink,
+            disabledContainerColor = BaimiaoTheme.colors.paper,
+            disabledContentColor = BaimiaoTheme.colors.inkFaint,
+        ),
+        border = BorderStroke(
+            width = 0.8.dp,
+            color = if (enabled) {
+                BaimiaoTheme.colors.ink.copy(alpha = 0.32f)
+            } else {
+                BaimiaoTheme.colors.rule
+            },
+        ),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            fontSize = 14.sp,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
         )
     }
 }

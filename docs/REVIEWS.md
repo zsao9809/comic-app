@@ -69,6 +69,21 @@
 
 **证据边界**：本轮复核为静态阅读 + 实现代理在受限环境下编译并运行纯 JVM / stub 测试；随后云端 run `50483671205` 的 `verify` 与 `Publish technical preview` 通过（570 个 JVM/Robolectric 测试含 `SyncRepositoryTest`、Lint、debug / release / androidTest 编译，发布 `preview.107`）。真实 Android Keystore 设备差异与桌面端 ↔ Android 真机互操作仍需后续真机验收；本次未运行 Emulator Compose QA。v1 已知边界（无墓碑、无 ETag / 并发锁、不自动同步）保留并在 UI 明示。
 
+
+> 注：上述 Round 3 的 UI 行记录的是 preview.107 时的布局（设置页入口、单一 `SyncViewModel`）。2026-12-19 同步 UI 改版已移到「我的 → 同步与备份」，拆分共享操作会话与路由级配置表单，见 Round 4。
+
+### Round 4 — WebDAV 同步 UI 改版独立复核（2026-12-19）
+
+三路 fresh-context、只读复核（无本地 Gradle 构建）：UI / 交互 / 导航、状态层 / 测试、全树接线 / 协议回归。改版需求为用户确认的：我的页新增「同步与备份」分组与 WebDAV 状态行、配置后显示三个快捷按钮（未配置隐藏）、详情页配置 / 文件操作收起、独立配置子页、快捷上传 / 下载不弹确认（详情页上传仍确认）。
+
+| 复核线 | 发现 | 处理 |
+| --- | --- | --- |
+| UI / 交互 / 导航 | **阻塞项**：配置页在保存 / 测试中按返回会弹出路由级 ViewModel，可能导致共享摘要陈旧或退出动画期间重复 `onSaved` 二次 pop；非阻塞：Profile snackbar 双重 `navigationBarsPadding` 偏高、`isLoadingConfig` 未用于禁用表单、快捷按钮大字体可能截断 | 已修：保存 / 测试 / 加载期间 `fieldsEnabled=false` 并显示进度行；保存 / 测试期间用 `BackHandler` 与标题栏返回保护（加载期间允许返回），`handledSaved` 保证 `onSaved` 只触发一次；Profile snackbar 去掉重复 inset；按钮改 `heightIn(min=48dp)` + 两行换行；加载完成后才允许编辑 / 保存 / 测试 |
+| 状态层 / 测试 | 无阻塞：共享 `SyncViewModel` 的摘要刷新、锁、错误脱敏与 `SyncConfigViewModel` 密码规则 / 慢加载保护 / 测试连接不保存、测试 fake 与 URI 测试均通过静态与本地纯 JVM harness | 顺手修：空配置 `refreshConfig` 清理旧错误消息；新增 `SyncConfigViewModelTest`（25）与共享操作测试；测试数 58（UI/ViewModel/文件名/URI，含新增 23） |
+| 全树接线 / 协议回归 | 静态编译与接线通过，后端未变。**阻塞项**：新增分组把 `profile_settings` / `profile_about` 下移，现有 `BaimiaoUiTest` 与截图脚本直接点击可能点不到；文档 / 测试计数仍为 preview.107 数值 | 已修：`BaimiaoUiTest` 点击前 `performScrollTo()`；`capture-screenshots.sh` 增加上下滚动重试 helper 并用于设置 / 关于 / 历史 / 下载行；同步更新测试计数、旧同步文档 UI 章节、PRIVACY / LEGAL 中可选 WebDAV 披露与文案 |
+
+**证据边界**：三路复核均为静态阅读；实现代理在受限环境用本地 jar harness 编译主代码 / 测试并运行纯 JVM 测试（不运行 Gradle / Robolectric 运行时）。云端构建与发布结果在 `README.md` / `TESTING.md` 中记录；当前未新增 Emulator Compose instrumentation 测试覆盖我的页同步区 / 配置页，真实 Android Keystore 与桌面端 ↔ Android 真机互操作仍需真机验收。
+
 ## 结论
 
 Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。

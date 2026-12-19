@@ -2,13 +2,13 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | 已实现并通过云端验证（run `50483671205`，发布 `1.0.0-preview.107`） |
+| 状态 | 同步核心已通过云端验证（run `50483671205`，发布 `1.0.0-preview.107`）；UI 改版（我的页快捷区 / 配置子页）待新一次云端构建验证 |
 | 协议 | 桌面端 `docs/SYNC_PROTOCOL.md`（`baimiao-sync` v1；含 §10 Android 对齐结论与 §11 验收清单） |
 | 范围 | 仅 `library`（`bookshelf`）、`history`、`chapter_progress`（`chapterProgress`）三张表 |
 | 不同步 | 搜索历史、设置 / 主题 / 默认源 / 成人确认、下载、图片缓存、`comic_cache`、WebDAV 配置与凭据 |
 | 数据库 | 无实体 / 版本 / 迁移变更；`Daos.kt` 仅新增 `clear()` 与 `all()` 查询 |
 | 依赖 | 无新增依赖（OkHttp、Room、Compose / SAF、Android Keystore） |
-| 测试 | 新增同步相关 JVM / Robolectric 测试 133 个（后端 98 + UI / ViewModel / 文件名 / URI 35）；全树 570 个单元 / Robolectric + 6 个仪器化测试 |
+| 测试 | 同步相关 JVM / Robolectric 测试 156 个（后端 98 + UI / ViewModel / 文件名 / URI 58）；全树 593 个单元 / Robolectric + 6 个仪器化测试 |
 
 ## 1. 文件与分层
 
@@ -20,7 +20,7 @@
 - WebDAV 网络与配置：`WebDavClient.kt`、`WebDavConfigValidator.kt`、`WebDavConfigStore.kt`。
 - 恢复快照与 SAF 文件：`SyncRecoveryStore.kt`、`SyncDocumentStore.kt`、`SyncDocumentStreams.kt`。
 - 流程编排：`SyncManager.kt`。
-- UI / 导航：`ui/screens/settings/SyncScreen.kt`、`SyncViewModel.kt`；设置页新增「跨端同步（WebDAV）」入口，路由 `settings/sync`（`Destinations.SYNC`），`BaimiaoViewModelFactory` 注入 `container.syncManager`。
+- UI / 导航：`ui/screens/settings/SyncScreen.kt`、`SyncViewModel.kt`（共享摘要 / 操作会话）、`SyncConfigScreen.kt`、`SyncConfigViewModel.kt`（配置表单）、`ui/screens/profile/ProfileScreen.kt`（我的 → 同步与备份快捷区）；路由 `profile/sync` 与 `profile/sync/config`（`Destinations.SYNC` / `SYNC_CONFIG`），`BaimiaoViewModelFactory` 注入 `container.syncManager`；设置页不再保留同步入口。
 
 ## 2. baimiao-sync v1 校验与导出
 
@@ -58,7 +58,7 @@
 - **测试连接**：规范化地址上 `OPTIONS`；`405/501` 时回退 `PROPFIND Depth: 0`；`2xx/207` 成功；不发送 `MKCOL`、不创建目录、不保存配置。
 - **读取**：`GET` 仅接受 `200`；`404` 视为云端尚无文件；其他状态映射为可读中文错误（认证 / 权限 / 地址 / 服务端 / 网络 / 格式）；响应流与 `Content-Length` 均受 32 MiB 上限约束；协程取消会取消 OkHttp `Call` 并关闭响应流。
 - **写入**：`PUT` 成功码 `200/201/204`；`Content-Type: application/json; charset=utf-8`；写前递归 `MKCOL`（`201` 成功、`405` 已存在、`409` 先建父目录再重试，带深度保护）；v1 不发送 `ETag` / `If-Match`，没有 `DELETE`。
-- **凭据**：保存于独立私有 `SharedPreferences`（`baimiao_webdav_config`，不进入设置 DataStore）；密码使用 Android Keystore AES-GCM（`AES/GCM/NoPadding`，随机 IV）加密，密文与 IV 分开存放；`load/save` 有互斥锁，密钥创建串行化。保存时若密码框留空则复用已保存密码（不裁剪输入密码，允许空格）；提供新密码可直接覆盖损坏的旧密码条目；配置校验要求非空用户名与非空密码。密码不写入同步包、导出文件、日志、错误消息或 `SyncUiState`。
+- **凭据**：保存于独立私有 `SharedPreferences`（`baimiao_webdav_config`，不进入设置 DataStore）；密码使用 Android Keystore AES-GCM（`AES/GCM/NoPadding`，随机 IV）加密，密文与 IV 分开存放；`load/save` 有互斥锁，密钥创建串行化。保存时若密码框留空则复用已保存密码（不裁剪输入密码，允许空格）；提供新密码可直接覆盖损坏的旧密码条目；配置校验要求非空用户名与非空密码。已保存密码不写入同步包、导出文件、日志、错误消息或 `SyncUiState` / `SyncConfigUiState`；配置页仅在路由作用域 `SyncConfigUiState.passwordInput` 暂存当前输入，保存成功后清空。
 
 ## 5. 操作语义（协议 §6 / §7）
 
@@ -80,13 +80,13 @@
 - 若 `latest.json` 提交失败而 `previous.json` 已变化：旧 `previous` 存在则从备份恢复原始字节，不存在则删除新建的 `previous`；若回滚本身也失败，返回明确的「旧快照回滚失败，已中止覆盖导入，本地数据库未改动」错误并保留 suppressed cause。首份快照失败时不会创建 `previous.json`；临时文件在成功、失败、取消路径均清理。
 - 恢复快照成功之后才进入数据库覆盖事务；恢复阶段失败不会清空任何本地数据。
 
-## 6. UI / 导航
+## 6. UI / 导航（2026-12-19 改版）
 
-- 入口：设置页「数据与隐私」区域新增「跨端同步（WebDAV）」行 → `settings/sync`，子页标题「跨端同步」+ 返回。
-- 配置卡：WebDAV 地址、用户名、密码（掩码 + 显示/隐藏切换，留空复用已保存凭据）、远程目录（默认 `Baimiao`）、同步文件名（默认 `baimiao-sync.json`）；「保存配置」「测试连接」。已保存密码不进入 `SyncUiState`，只保存在 ViewModel 私有字段；慢速初始加载不会覆盖用户已编辑字段。错误只展示 `SyncException` 的可读中文消息（经过密码 / Authorization 脱敏），其他异常使用操作级兜底文案。
-- 操作区：双向同步、上传云端（二次确认：整文件覆盖、云端独有记录会消失、无并发锁）、下载合并、导出备份、导入合并、覆盖导入（二次确认：清空三表、写恢复快照）、清空本地同步数据（二次确认：仅三表 + v1 删除不传播说明）。
-- 页面底部提示 v1 边界：无墓碑（一端删除不会传播到另一端，旧记录可能重新出现）、无 ETag / 并发锁、不做自动后台同步。进行中显示固定进度行并禁用字段 / 按钮，提示保持网络并停留在本页；`isBusy` / `isTesting` 锁防止重入。
-- 主要 testTag：`settings_sync`、`sync_screen`、`sync_progress`、`sync_server_url`、`sync_username`、`sync_password`、`sync_remote_dir`、`sync_file_name`、`sync_save_config`、`sync_test_connection`、`sync_synchronize`、`sync_download_merge`、`sync_upload`、`sync_export`、`sync_import_merge`、`sync_overwrite_import`、`sync_clear_local`。
+- **我的页入口**：`ProfileScreen` 在「阅读」与「偏好与设置」之间新增「同步与备份」分组。正常列表行标题 `WebDAV`，右侧显示 `已配置` / `未配置`（加载中留空避免闪烁），整行可点进入详情页；配置后在行下显示三等分 48dp 按钮条：`双向同步`（靛蓝主按钮）、`上传云端`、`下载合并`（描边次按钮，8dp 间距、4dp 圆角、窄屏 / 大字体最多两行）。三个快捷按钮与详情页共享同一把操作锁，进行中禁用并在下方显示进度行（`profile_sync_progress`），结果通过我的页底部 snackbar 提示。未配置时隐藏三个按钮，显示「配置 WebDAV 后可在这里直接同步」提示。快捷上传 / 下载按用户确认不弹二次确认；改用共享 `SyncViewModel` + 路由 `profile/sync`。
+- **同步详情页 `profile/sync`**：`SubpageHeader("跨端同步")` + 右上「配置」入口与返回；加载中显示「正在读取配置…」；已配置显示 `已配置`、服务器 host、`同步文件：<remoteDir>/<fileName>` 状态块（可点进入配置），并提供「双向同步」主按钮、`上传云端`（保留覆盖确认）、`下载合并`、`更多操作` 列表行；未配置隐藏云端操作，显示「配置 WebDAV」主按钮与本地「更多操作」。`更多操作` 打开 Material3 底部弹层：导出备份、导入合并、覆盖导入（确认）、清空本地同步数据（确认）；弹层关闭后才启动 SAF / 确认框。页尾保留一行 v1 提示（仅三表、删除不传播、不自动同步）。进行中在页头下固定显示进度行并禁用操作。
+- **配置子页 `profile/sync/config`**：独立「WebDAV 配置」页，`SyncConfigViewModel` 为路由作用域。服务器区包含地址（HTTPS）、用户名、密码（掩码 + 显示/隐藏切换，留空复用已保存凭据）；高级区的远程目录（默认 `Baimiao`）与同步文件名（默认 `baimiao-sync.json`）默认折叠并显示当前摘要，展开后编辑。底部「保存配置」主按钮与「测试连接」次按钮；测试连接只验证当前输入，不保存、不创建目录。保存成功 `configSavedCounter` 触发 `onSaved()` 刷新共享 `SyncViewModel`（`showSavedMessage = true`）并返回详情页，显示「WebDAV 配置已保存」。保存 / 测试期间固定进度行、禁用字段并拦截系统返回与标题栏返回；加载配置期间可返回，字段与按钮在加载完成前禁用。已保存密码不进入任何 UI 状态，仅当前密码输入保存在 `SyncConfigUiState.passwordInput` 并在保存成功后清空；错误只显示脱敏后的可读 `SyncException` 消息。
+- **设置页**：原「跨端同步」分组与 `onSync` 参数已移除，避免双入口。
+- **主要 testTag**：我的页 `profile_sync`、`profile_sync_synchronize`、`profile_sync_upload`、`profile_sync_download`、`profile_sync_progress`、`profile_sync_hint`；详情页 `sync_screen`、`sync_config_entry`、`sync_status`、`sync_status_loading`、`sync_configure_empty`、`sync_progress`、`sync_synchronize`、`sync_upload`、`sync_download_merge`、`sync_more_actions`、`sync_more_sheet`、`sync_export`、`sync_import_merge`、`sync_overwrite_import`、`sync_clear_local`、`sync_v1_note` 及既有确认弹窗 tags；配置页 `sync_config_screen`、`sync_config_progress`、`sync_server_url`、`sync_username`、`sync_password`、`sync_advanced_toggle`、`sync_remote_dir`、`sync_file_name`、`sync_save_config`、`sync_test_connection`。
 
 ## 7. 独立复核与边界
 
@@ -94,7 +94,7 @@
 
 1. **恢复快照轮换非原子**：`latest.json` 提交失败时 `previous.json` 已被覆盖或创建。现已改为预读 / 备份旧 `previous` + 失败回滚 + 临时文件清理，并在 `SyncRecoveryStoreTest`、`SyncManagerTest` 补失败注入测试（包括首次轮换、已有 previous、备份写失败、回滚失败诚实报错）。
 2. **`serverUrl` 控制字符 / 反斜杠绕过**：现在解析前拒绝任意 ISO 控制字符与 `\`；补充公开 `WebDavClient` 入口拒绝测试。
-3. **空白凭据与配置边界**：校验器要求非空用户名 / 非空原始密码（允许空格密码）；配置存储支持留空复用、错误类型旧条目覆盖、互斥访问；`SyncViewModel` 不再裁剪密码，非 `SyncException` 错误使用可读兜底。
+3. **空白凭据与配置边界**：校验器要求非空用户名 / 非空原始密码（允许空格密码）；配置存储支持留空复用、错误类型旧条目覆盖、互斥访问；配置表单 ViewModel 不再裁剪密码，非 `SyncException` 错误使用可读兜底。
 4. **请求取消**：OkHttp 响应与正文读取纳入可取消协程回调，取消会关闭流；补充响应体阻塞取消测试。
 - 终检又修正 `SyncRepositoryTest` 一处合并计数断言（2 条来源记录中 1 条插入、1 条替换），并把 `remoteDir` 控制字符校验提前到 `trim()` 之前。
 
@@ -103,7 +103,8 @@
 - v1 无墓碑、无 ETag / `If-Match`、无并发锁与自动后台同步；删除不会传播，旧记录可能在另一端重新出现；桌面端独有字段在 Android 胜出后按协议回退为默认值 / `null`。
 - 真实 Android Keystore 行为与 Rom / 设备差异依赖 Robolectric 与 CI 构建验证；桌面端 ↔ Android 真机往返仍需在两端构建后按 §11 做一次人工互操作验收。
 - 已保存配置暂无独立「清除配置」按钮；覆盖保存可更新地址 / 凭据，彻底移除需清除应用数据或卸载（隐私说明已注明）。
-- 操作进行中仍可返回上一页；返回会清理本页 ViewModel 并取消正在进行的请求（进度行已提示停留在本页）。
+- 我的页与详情页共享 Activity 作用域 `SyncViewModel`：进行中的同步 / 文件操作切换页面后继续运行并共享锁与进度，进程结束才会丢失；配置页保存 / 测试期间阻止返回，配置加载期间可正常返回；保存成功后返回详情页并提示「WebDAV 配置已保存」。
+- 我的页快捷按钮中的上传云端 / 下载合并按用户确认不弹二次确认直接执行；详情页上传云端仍保留覆盖确认，覆盖导入与清空本地三表仍保留确认弹窗。
 
 ## 8. 测试
 
@@ -117,8 +118,9 @@
 | `WebDavConfigValidatorTest` | 6 | HTTPS / URL 规范化 / 路径规则 / 控制字符 / 反斜杠 / 凭据 |
 | `WebDavConfigStoreTest` | 11 | 加密存取、留空复用、空格密码、损坏 / 错误类型条目、覆盖恢复、并发边界 |
 | `SyncDocumentStoreTest` | 7 | SAF 读取上限、精确边界、错误与写入关闭流 |
-| `SyncViewModelTest` | 28 | 加载 / 保存 / 复用密码 / 空格密码 / 防止慢加载覆盖 / 锁与重入 / 脱敏 / 兜底错误 |
-| `SyncViewModelUriTest` | 5 | Robolectric `Uri` 文件操作路径 |
+| `SyncViewModelTest` | 25 | 共享配置摘要、刷新 / 保存后提示、同步 / 上传 / 下载 / 文件操作、进度 / 锁、取消与脱敏 |
+| `SyncConfigViewModelTest` | 25 | 配置表单加载、慢加载保护、保存 / 复用密码 / 空格密码、测试连接不保存、锁与脱敏 |
+| `SyncViewModelUriTest` | 6 | Robolectric `Uri` 文件操作路径 |
 | `SyncExportFileNameTest` | 2 | 导出文件名格式与补零 |
 
-共 **133** 个同步相关测试；全树 JVM / Robolectric 测试 **570** 个（`app/src/test` 488 + `app/src/testDebug` 82，75 个测试类）与仪器化 **6** 个。CI 见 `.github/workflows/android.yml` 的 `verify`（`testDebugUnitTest` 包含主源集与 `testDebug` 源集、Lint、debug / release APK、androidTest APK）。2026-12-19 云端 run `50483671205` 的 `verify` 与 `Publish technical preview` 均通过，发布 `1.0.0-preview.107`（`versionCode=107`）；本次未运行 Emulator Compose QA。
+共 **156** 个同步相关测试；全树 JVM / Robolectric 测试 **593** 个（`app/src/test` 511 + `app/src/testDebug` 82，76 个测试类）与仪器化 **6** 个。CI 见 `.github/workflows/android.yml` 的 `verify`（`testDebugUnitTest` 包含主源集与 `testDebug` 源集、Lint、debug / release APK、androidTest APK）。2026-12-19 云端 run `50483671205` 的 `verify` 与 `Publish technical preview` 均通过，发布 `1.0.0-preview.107`（`versionCode=107`）；本次未运行 Emulator Compose QA。

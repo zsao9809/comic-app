@@ -71,6 +71,8 @@ import com.baimiao.reader.ui.screens.settings.SourceSpeedTestScreen
 import com.baimiao.reader.ui.screens.settings.SourceSpeedTestViewModel
 import com.baimiao.reader.ui.screens.settings.SourceViewModel
 import com.baimiao.reader.ui.screens.settings.SourceInfoScreen
+import com.baimiao.reader.ui.screens.settings.SyncConfigScreen
+import com.baimiao.reader.ui.screens.settings.SyncConfigViewModel
 import com.baimiao.reader.ui.screens.settings.SyncScreen
 import com.baimiao.reader.ui.screens.settings.SyncViewModel
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
@@ -266,11 +268,18 @@ fun MainNavigation(
                         key = "profile_session",
                         factory = viewModelFactory,
                     )
+                    val syncVm: SyncViewModel = viewModel(
+                        viewModelStoreOwner = sessionOwner,
+                        key = "sync_session",
+                        factory = viewModelFactory,
+                    )
                     ResponsiveTopLevel {
                         ProfileScreen(
                             viewModel = vm,
+                            syncViewModel = syncVm,
                             onDownloads = { navController.navigate(Destinations.DOWNLOADS) },
                             onHistory = { navController.navigate(Destinations.HISTORY) },
+                            onSync = { navController.navigate(Destinations.SYNC) },
                             onSettings = { navController.navigate(Destinations.SETTINGS) },
                             onSource = { navController.navigate(Destinations.SOURCE_INFO) },
                             onAbout = { navController.navigate(Destinations.ABOUT) },
@@ -387,16 +396,38 @@ fun MainNavigation(
                             viewModel = vm,
                             onBack = { navController.popBackStack() },
                             onReaderSettings = { navController.navigate(Destinations.READER_SETTINGS) },
-                            onSync = { navController.navigate(Destinations.SYNC) },
                         )
                     }
                 }
                 composable(Destinations.SYNC) {
-                    val vm: SyncViewModel = viewModel(factory = viewModelFactory)
+                    val syncVm: SyncViewModel = viewModel(
+                        viewModelStoreOwner = sessionOwner,
+                        key = "sync_session",
+                        factory = viewModelFactory,
+                    )
                     ResponsivePage {
                         SyncScreen(
-                            viewModel = vm,
+                            viewModel = syncVm,
                             onBack = { navController.popBackStack() },
+                            onOpenConfig = { navController.navigate(Destinations.SYNC_CONFIG) },
+                        )
+                    }
+                }
+                composable(Destinations.SYNC_CONFIG) {
+                    val syncVm: SyncViewModel = viewModel(
+                        viewModelStoreOwner = sessionOwner,
+                        key = "sync_session",
+                        factory = viewModelFactory,
+                    )
+                    val configVm: SyncConfigViewModel = viewModel(factory = viewModelFactory)
+                    ResponsivePage {
+                        SyncConfigScreen(
+                            viewModel = configVm,
+                            onBack = { navController.popBackStack() },
+                            onSaved = {
+                                syncVm.refreshConfig(showSavedMessage = true)
+                                navController.popBackStack()
+                            },
                         )
                     }
                 }
@@ -498,6 +529,7 @@ private val savedStateRoutes = listOf(
     Destinations.HISTORY,
     Destinations.SETTINGS,
     Destinations.SYNC,
+    Destinations.SYNC_CONFIG,
     Destinations.READER_SETTINGS,
     Destinations.SOURCE_INFO,
     Destinations.SOURCE_SPEED_TEST,

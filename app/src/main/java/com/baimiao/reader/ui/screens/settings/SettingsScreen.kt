@@ -58,7 +58,6 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onReaderSettings: () -> Unit,
-    onSync: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
@@ -116,21 +115,6 @@ fun SettingsScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = "省流图片仅在使用 MangaDex 内容源时生效；其他内容源会忽略该选项。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BaimiaoTheme.colors.inkMuted,
-                        )
-                    }
-
-                    SettingsSection(title = "跨端同步") {
-                        SettingsRow(
-                            title = "跨端同步（WebDAV）",
-                            value = "在本机与桌面版之间同步书架、历史与进度",
-                            onClick = onSync,
-                            modifier = Modifier.testTag("settings_sync"),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "支持 WebDAV 手动双向同步、上传/下载合并，以及同步文件导入导出；不包含搜索记录、设置、离线下载与图片缓存。",
                             style = MaterialTheme.typography.bodySmall,
                             color = BaimiaoTheme.colors.inkMuted,
                         )

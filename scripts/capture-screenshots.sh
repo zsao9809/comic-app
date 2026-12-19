@@ -65,6 +65,46 @@ tap_sel() {
 }
 
 tap_id() { tap_sel "resource-id=\"$1\""; }
+
+# Tap a row that may be below the fold: try once, then reveal lower rows with swipe-up.
+scroll_tap_id_down() {
+  local id="$1" xml bounds
+  for _ in 1 2 3 4 5 6; do
+    xml=$(dump_ui)
+    bounds=$(printf '%s' "$xml" | tr '>' '\n' | grep -F "resource-id=\"$id\"" \
+      | sed -n 's/.*bounds="\(\[[0-9-]*\),\([0-9-]*\)\]\(\[[0-9-]*\),\([0-9-]*\)\]\".*/\1 \2 \3 \4/p' \
+      | head -1)
+    if [ -n "$bounds" ]; then
+      set -- $bounds
+      "${ADB[@]}" shell input tap $(( (${1#\[} + ${3#\[}) / 2 )) $(( ($2 + $4) / 2 ))
+      return 0
+    fi
+    "${ADB[@]}" shell input swipe 540 1700 540 900 280
+    sleep 1
+  done
+  echo "UI node not found after scrolling down: $id" >&2
+  return 1
+}
+
+# Tap a row that may be above the fold: try once, then scroll back toward the top.
+scroll_tap_id_up() {
+  local id="$1" xml bounds
+  for _ in 1 2 3 4 5 6; do
+    xml=$(dump_ui)
+    bounds=$(printf '%s' "$xml" | tr '>' '\n' | grep -F "resource-id=\"$id\"" \
+      | sed -n 's/.*bounds="\(\[[0-9-]*\),\([0-9-]*\)\]\(\[[0-9-]*\),\([0-9-]*\)\]\".*/\1 \2 \3 \4/p' \
+      | head -1)
+    if [ -n "$bounds" ]; then
+      set -- $bounds
+      "${ADB[@]}" shell input tap $(( (${1#\[} + ${3#\[}) / 2 )) $(( ($2 + $4) / 2 ))
+      return 0
+    fi
+    "${ADB[@]}" shell input swipe 540 900 540 1700 280
+    sleep 1
+  done
+  echo "UI node not found after scrolling up: $id" >&2
+  return 1
+}
 tap_id_contains() { tap_sel "resource-id=\"$1\""; }
 tap_text() { tap_sel "text=\"$1\""; }
 tap_desc() { tap_sel "content-desc=\"$1\""; }
@@ -161,13 +201,13 @@ wait_for_id "library_screen" || true
 tap_id "tab_profile" || true
 wait_for_id "profile_screen" || true
 capture "11-profile-light.png" || true
-tap_id "profile_settings" || true
+scroll_tap_id_down "profile_settings" || true
 wait_for_id "settings_screen" || true
 capture "12-settings-light.png" || true
 # Profile is the hub for content/about/privacy; open About and its privacy entry.
 "${ADB[@]}" shell input keyevent 4
 wait_for_id "profile_screen" || true
-tap_id "profile_about" || true
+scroll_tap_id_down "profile_about" || true
 wait_for_id "about_screen" || true
 sleep 1
 tap_id "about_privacy" || true
@@ -179,12 +219,12 @@ capture "12b-privacy.png"
 wait_for_id "about_screen" || true
 "${ADB[@]}" shell input keyevent 4
 wait_for_id "profile_screen" || true
-tap_id "profile_history" || true
+scroll_tap_id_up "profile_history" || true
 wait_for_id "history_screen" || true
 capture "13-history-light.png" || true
 "${ADB[@]}" shell input keyevent 4
 wait_for_id "profile_screen" || true
-tap_id "profile_downloads" || true
+scroll_tap_id_up "profile_downloads" || true
 wait_for_id "downloads_screen" || true
 capture "14-downloads-light.png" || true
 "${ADB[@]}" shell input keyevent 4

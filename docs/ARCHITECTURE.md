@@ -48,9 +48,9 @@ ui/
 
 - 单 Activity：`MainActivity` + Compose；`enableEdgeToEdge()`，系统栏透明（`MainActivity.kt:20-47`）。
 - `BaimiaoApp` 收集 `SettingsRepository.settings` 和 `NetworkMonitor.isOnline`，用 `Crossfade(360ms)` 在 Onboarding 与主界面之间切换（`ui/BaimiaoApp.kt:36-84`）。
-- 主界面是 Navigation Compose 单 NavHost：`home / explore / library / profile / manga/{sourceId}/{mangaId} / search/{query}/{sourceId} / reader/{sourceId}/{mangaId}/{chapterId} / downloads / history / settings / settings/reader / settings/source / settings/source/speed/{sourceId} / settings/about / settings/privacy / settings/sync`（`ui/navigation/Destinations.kt`）。底部导航只在四个 top-level route 显示；四个 tab 的 ViewModel 各自以 Activity 作用域持有并在 tab 切换间复用。
+- 主界面是 Navigation Compose 单 NavHost：`home / explore / library / profile / profile/sync / profile/sync/config / manga/{sourceId}/{mangaId} / search/{query}/{sourceId} / reader/{sourceId}/{mangaId}/{chapterId} / downloads / history / settings / settings/reader / settings/source / settings/source/speed/{sourceId} / settings/about / settings/privacy`（`ui/navigation/Destinations.kt`）。底部导航只在四个 top-level route 显示；四个 tab 的 ViewModel 各自以 Activity 作用域持有并在 tab 切换间复用。
 - **没有 deep link。** Manifest 只有 `MAIN/LAUNCHER` intent-filter，NavHost 没有 `navDeepLink`；所有作品/阅读跳转都是应用内 route 字符串，内容源网站用系统浏览器打开。
-- **手工 DI。** `BaimiaoApplication.onCreate()` 创建 `AppContainer`（`BaimiaoApplication.kt:10-14`、`AppContainer.kt`）；`BaimiaoViewModelFactory` 用 `SavedStateHandle` + 显式构造器创建 13 个 ViewModel：Home、Explore、Library、Profile、Details、SearchResults、Reader、Settings、Source、SourceSpeedTest、History、Downloads、Sync（`ui/navigation/BaimiaoViewModelFactory.kt`）。没有 Hilt、Koin 或运行时反射图；KSP 只用于 Room 编译器。
+- **手工 DI。** `BaimiaoApplication.onCreate()` 创建 `AppContainer`（`BaimiaoApplication.kt:10-14`、`AppContainer.kt`）；`BaimiaoViewModelFactory` 用 `SavedStateHandle` + 显式构造器创建 14 个 ViewModel：Home、Explore、Library、Profile、Details、SearchResults、Reader、Settings、Source、SourceSpeedTest、History、Downloads、Sync、SyncConfig（`ui/navigation/BaimiaoViewModelFactory.kt`）。没有 Hilt、Koin 或运行时反射图；KSP 只用于 Room 编译器。
 - `AppContainer` 同时提供：OkHttp client、`SourceSpeedProber`（独立 5s/8s 超时的测速 client）、Room、NetworkMonitor、咚漫 + MangaDex +（Debug）Demo source、SourceRegistry、各 repository、`DownloadStore`、`Semaphore(2)` 和 Coil `ImageLoader`；`DownloadRepository` 内部使用默认 `WorkManager`。ViewModel 不直接碰 Retrofit 或 DAO。`AppContainer.syncManager: SyncCoordinator` 注入同步页面（`SyncManager` 组合 `SyncRepository`、专用 `syncOkHttpClient` 的 `WebDavClient`、`WebDavConfigStore`、`SyncDocumentStore`、`filesDir/recovery` 的 `SyncRecoveryStore`）。
 
 ## 3. 数据流
@@ -72,7 +72,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - UI 只通过 `StateFlow<UiState>` 读取状态，用户动作调用 ViewModel 方法；没有事件总线或双向绑定。
 - Room 是书架、阅读进度、历史、搜索历史和下载状态的**唯一事实源**。5 张表：`library`（`sourceId+mangaId` 复合主键）、`history`（`sourceId+mangaId`）、`chapter_progress`（`sourceId+chapterId`）、`downloads`（`sourceId+chapterId`）、`search_history`（query 主键）。数据库 version 1、`exportSchema=true`，只配置了 `fallbackToDestructiveMigrationOnDowngrade()`；没有 migration 测试（`data/local/BaimiaoDatabase.kt`）。
 - 阅读进度写入使用 `database.withTransaction`，同时更新 `chapter_progress` 和 `history`；`completed` 是粘性的，回看旧页不清除完成状态（`data/repository/ReadingRepository.kt:36-92`）。
-- **可选跨端同步（WebDAV，`baimiao-sync` v1）**：`SyncManager.synchronize` 先 `GET`（404 视为空）→ 严格解码校验 → `SyncRepository.mergePackage` 单事务 LWW 合并三表 → 导出全量 → 递归 `MKCOL` → `PUT`；合并提交后上传失败不回滚。上传直接导出并 `PUT`；下载合并不 `PUT`；覆盖导入先原子写 `filesDir/recovery/latest.json`（旧 `latest` 轮转为 `previous.json`，失败带回滚）再单事务清空三表并导入。WebDAV 配置存 `baimiao_webdav_config` SharedPreferences，密码使用 Android Keystore AES-GCM；SAF 导入导出走 `SyncDocumentStore`。UI 在 `settings/sync`，密码不进入 `SyncUiState`。
+- **可选跨端同步（WebDAV，`baimiao-sync` v1）**：`SyncManager.synchronize` 先 `GET`（404 视为空）→ 严格解码校验 → `SyncRepository.mergePackage` 单事务 LWW 合并三表 → 导出全量 → 递归 `MKCOL` → `PUT`；合并提交后上传失败不回滚。上传直接导出并 `PUT`；下载合并不 `PUT`；覆盖导入先原子写 `filesDir/recovery/latest.json`（旧 `latest` 轮转为 `previous.json`，失败带回滚）再单事务清空三表并导入。WebDAV 配置存 `baimiao_webdav_config` SharedPreferences，密码使用 Android Keystore AES-GCM；SAF 导入导出走 `SyncDocumentStore`。UI 入口在「我的 → 同步与备份」：共享 Activity 作用域 `SyncViewModel` 只暴露配置摘要 / 进度 / 消息，配置表单在独立的 `SyncConfigViewModel` 与 `profile/sync/config`；已保存密码不进入任何 UI 状态，配置页仅在路由作用域 `SyncConfigUiState.passwordInput` 暂存当前输入。
 - DataStore 使用 14 个显式 key：主题、阅读方式/方向/背景/图片适配/页距/常亮/省流/页码、Wi-Fi、并发章节数、Onboarding、当前内容源、上次更新检查时间（`data/preferences/SettingsRepository.kt:115-158`）。主题/阅读设置变化通过 Flow 即时反映到 Compose。
 - 阅读器的首次读取是**本地优先**：先查 `downloads` 中 COMPLETED 且 `pageFiles` 完整的章节；命中则立即用本地文件，再在后台合并远程目录（`ReaderViewModel.kt:284-434`）。未命中才请求远程章节与页面。
 
@@ -84,7 +84,7 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - **详情**：并发请求作品与章节第一页，章节每页 100 条，按 `ChapterOrdering` 在内存排序；“加载更多章节”按当前原始 offset 再取 100 条，客户端没有固定总上限（`DetailsViewModel.kt:124-238`）。
 - **历史页**：最多 60 条；删除某条历史只删 `history` 行，不清除 `chapter_progress`（`HistoryViewModel.kt` / `ReadingRepository.removeHistoryForManga`）。
 - **源站测速**：从内容源详情进入，`speedTestEndpoints()` 给出公开 API / 备用 API / 域名分发 / 图片 CDN 端点；`SourceSpeedTestViewModel` 通过 `SourceSpeedProber` 以最多 3 个并发直接请求（不读缓存）并逐行更新耗时、HTTP 状态与失败原因，支持完成后重新测速；当前内容源标记跟随 `SettingsRepository`。
-- **跨端同步页**：`SyncViewModel` 只依赖 `SyncCoordinator`；初始加载已保存配置但不把密码放进 UI 状态，输入框留空复用已保存密码；配置卡、测试连接、同步 / 上传 / 下载合并、SAF 导入导出 / 覆盖导入 / 清空三表，上传 / 覆盖 / 清空均二次确认；`isBusy/isTesting` 互斥禁用，错误只显示脱敏后的可读 `SyncException` 消息。
+- **跨端同步页（我的 → 同步与备份）**：`ProfileScreen` 的 WebDAV 行显示已配置 / 未配置，配置后显示三个快捷按钮（双向同步、上传云端、下载合并；快捷上传 / 下载不弹确认）与进度行，未配置显示配置提示；快捷操作与详情页共享同一个 Activity 作用域 `SyncViewModel`（`sync_session`），只依赖 `SyncCoordinator`，不把已保存密码放进 UI 状态。详情页 `profile/sync` 只显示状态、常用操作与「更多操作」底部弹层（导出备份、导入合并、覆盖导入、清空本地同步数据）；WebDAV 表单与「高级」折叠在 `profile/sync/config`，保存后返回并提示「WebDAV 配置已保存」；详情页上传云端、覆盖导入、清空三表保留确认弹窗；配置页测试连接不保存；错误只显示脱敏后的可读 `SyncException` 消息。
 
 ## 4. 内容源策略
 

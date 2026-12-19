@@ -9,25 +9,35 @@ import com.baimiao.reader.data.sync.SyncCounts
 import com.baimiao.reader.data.sync.SyncException
 import com.baimiao.reader.data.sync.WebDavConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+enum class SyncOperation(val progressText: String) {
+    SYNCHRONIZE("正在双向同步…"),
+    UPLOAD("正在上传云端…"),
+    DOWNLOAD_MERGE("正在下载合并…"),
+    EXPORT_BACKUP("正在导出备份…"),
+    IMPORT_MERGE("正在导入合并…"),
+    OVERWRITE_IMPORT("正在覆盖导入…"),
+    CLEAR_LOCAL("正在清空本地同步数据…"),
+}
 
 data class SyncUiState(
-    val serverUrl: String = "",
-    val username: String = "",
-    val passwordInput: String = "",
-    val remoteDir: String = "Baimiao",
-    val fileName: String = "baimiao-sync.json",
-    val hasSavedPassword: Boolean = false,
-    val hasSavedConfig: Boolean = false,
-    val isBusy: Boolean = false,
-    val isTesting: Boolean = false,
+    val isLoadingConfig: Boolean = true,
+    val isConfigured: Boolean = false,
+    val serverHost: String = "",
+    val syncFilePath: String = "",
+    val activeOperation: SyncOperation? = null,
     val message: String? = null,
     val isError: Boolean = false,
-)
+) {
+    val isBusy: Boolean get() = activeOperation != null
+}
 
 class SyncViewModel(
     private val syncCoordinator: SyncCoordinator,
@@ -38,38 +48,62 @@ class SyncViewModel(
     /** Full saved configuration, including the password, never copied into [SyncUiState]. */
     private var savedConfig: WebDavConfig? = null
 
-    // Per-field edit markers let a slow initial load fill untouched fields without discarding
-    // anything the user already typed while the load was in flight.
-    private var serverUrlEdited = false
-    private var usernameEdited = false
-    private var passwordEdited = false
-    private var remoteDirEdited = false
-    private var fileNameEdited = false
+    private var refreshJob: Job? = null
 
     init {
-        viewModelScope.launch {
+        refreshConfig(showSavedMessage = false)
+    }
+
+    fun refreshConfig(showSavedMessage: Boolean = false) {
+        refreshJob?.cancel()
+        _state.update { it.copy(isLoadingConfig = true) }
+        refreshJob = viewModelScope.launch {
             try {
                 val saved = syncCoordinator.loadSavedConfig()
-                if (saved != null && savedConfig == null) {
-                    savedConfig = saved
+                if (saved == null) {
+                    savedConfig = null
                     _state.update { current ->
                         current.copy(
-                            serverUrl = if (serverUrlEdited) current.serverUrl else saved.serverUrl,
-                            username = if (usernameEdited) current.username else saved.username,
-                            passwordInput = if (passwordEdited) current.passwordInput else "",
-                            remoteDir = if (remoteDirEdited) current.remoteDir else saved.remoteDir,
-                            fileName = if (fileNameEdited) current.fileName else saved.fileName,
-                            hasSavedPassword = true,
-                            hasSavedConfig = true,
+                            isLoadingConfig = false,
+                            isConfigured = false,
+                            serverHost = "",
+                            syncFilePath = "",
+                            message = null,
+                            isError = false,
                         )
+                    }
+                } else {
+                    savedConfig = saved
+                    val host = hostSummary(saved.serverUrl)
+                    val path = syncFilePath(saved)
+                    _state.update { current ->
+                        current.copy(
+                            isLoadingConfig = false,
+                            isConfigured = true,
+                            serverHost = host,
+                            syncFilePath = path,
+                        ).let { updated ->
+                            if (showSavedMessage) {
+                                updated.copy(message = SAVED_MESSAGE, isError = false)
+                            } else {
+                                updated
+                            }
+                        }
                     }
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                // Compute before clearing savedConfig so redaction still covers the old password.
+                val failureMessage = errorMessage(error, LOAD_CONFIG_ERROR)
+                savedConfig = null
                 _state.update { current ->
                     current.copy(
-                        message = errorMessage(error, "读取 WebDAV 配置失败，请稍后重试"),
+                        isLoadingConfig = false,
+                        isConfigured = false,
+                        serverHost = "",
+                        syncFilePath = "",
+                        message = failureMessage,
                         isError = true,
                     )
                 }
@@ -77,127 +111,47 @@ class SyncViewModel(
         }
     }
 
-    fun updateServerUrl(value: String) = updateIfIdle {
-        serverUrlEdited = true
-        it.copy(serverUrl = value)
-    }
-
-    fun updateUsername(value: String) = updateIfIdle {
-        usernameEdited = true
-        it.copy(username = value)
-    }
-
-    fun updatePasswordInput(value: String) = updateIfIdle {
-        passwordEdited = true
-        it.copy(passwordInput = value)
-    }
-
-    fun updateRemoteDir(value: String) = updateIfIdle {
-        remoteDirEdited = true
-        it.copy(remoteDir = value)
-    }
-
-    fun updateFileName(value: String) = updateIfIdle {
-        fileNameEdited = true
-        it.copy(fileName = value)
-    }
-
-    fun saveConfig() {
-        if (isLocked()) return
-        val config = resolveConfig() ?: return
-        runBusy("保存 WebDAV 配置失败，请稍后重试") {
-            val normalized = syncCoordinator.saveConfig(config)
-            savedConfig = normalized
-            _state.update { current ->
-                current.copy(
-                    serverUrl = normalized.serverUrl,
-                    username = normalized.username,
-                    passwordInput = "",
-                    remoteDir = normalized.remoteDir,
-                    fileName = normalized.fileName,
-                    hasSavedPassword = true,
-                    hasSavedConfig = true,
-                )
-            }
-            "WebDAV 配置已保存"
-        }
-    }
-
-    fun testConnection() {
-        if (isLocked()) return
-        val config = resolveConfig() ?: return
-        _state.update { it.copy(isTesting = true, message = null, isError = false) }
-        viewModelScope.launch {
-            var resultMessage: String? = null
-            var isError = false
-            try {
-                syncCoordinator.testConnection(config)
-                resultMessage = "连接成功，WebDAV 地址与认证可用"
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                resultMessage = errorMessage(error, "测试连接失败，请稍后重试")
-                isError = true
-            } finally {
-                _state.update { current ->
-                    current.copy(
-                        isTesting = false,
-                        message = resultMessage,
-                        isError = isError,
-                    )
-                }
-            }
-        }
-    }
-
     fun synchronize() {
-        if (isLocked()) return
-        val config = resolveConfig() ?: return
-        runBusy("同步失败，请稍后重试") {
+        runOperation(SyncOperation.SYNCHRONIZE, "同步失败，请稍后重试") {
+            val config = savedConfig ?: throw SyncException(CONFIGURE_FIRST)
             completionMessage(syncCoordinator.synchronize(config), "同步完成")
         }
     }
 
     fun upload() {
-        if (isLocked()) return
-        val config = resolveConfig() ?: return
-        runBusy("上传云端失败，请稍后重试") {
+        runOperation(SyncOperation.UPLOAD, "上传云端失败，请稍后重试") {
+            val config = savedConfig ?: throw SyncException(CONFIGURE_FIRST)
             completionMessage(syncCoordinator.upload(config), "上传完成")
         }
     }
 
     fun downloadMerge() {
-        if (isLocked()) return
-        val config = resolveConfig() ?: return
-        runBusy("下载合并失败，请稍后重试") {
+        runOperation(SyncOperation.DOWNLOAD_MERGE, "下载合并失败，请稍后重试") {
+            val config = savedConfig ?: throw SyncException(CONFIGURE_FIRST)
             completionMessage(syncCoordinator.downloadMerge(config), "下载合并完成")
         }
     }
 
     fun exportBackup(uri: Uri) {
-        if (isLocked()) return
-        runBusy("导出失败，请稍后重试") {
+        runOperation(SyncOperation.EXPORT_BACKUP, "导出失败，请稍后重试") {
             completionMessage(syncCoordinator.exportBackup(uri), "导出完成")
         }
     }
 
     fun importMerge(uri: Uri) {
-        if (isLocked()) return
-        runBusy("导入失败，请稍后重试") {
+        runOperation(SyncOperation.IMPORT_MERGE, "导入失败，请稍后重试") {
             completionMessage(syncCoordinator.importMerge(uri), "导入完成")
         }
     }
 
     fun overwriteImport(uri: Uri) {
-        if (isLocked()) return
-        runBusy("覆盖导入失败，请稍后重试") {
+        runOperation(SyncOperation.OVERWRITE_IMPORT, "覆盖导入失败，请稍后重试") {
             completionMessage(syncCoordinator.overwriteImport(uri), "覆盖导入完成")
         }
     }
 
     fun clearLocalSyncData() {
-        if (isLocked()) return
-        runBusy("清空本地同步数据失败，请稍后重试") {
+        runOperation(SyncOperation.CLEAR_LOCAL, "清空本地同步数据失败，请稍后重试") {
             completionMessage(syncCoordinator.clearLocalSyncData(), "本地同步数据已清空")
         }
     }
@@ -216,48 +170,13 @@ class SyncViewModel(
         }
     }
 
-    private fun isLocked(): Boolean = _state.value.let { it.isBusy || it.isTesting }
-
-    private inline fun updateIfIdle(transform: (SyncUiState) -> SyncUiState) {
-        _state.update { current ->
-            if (current.isBusy || current.isTesting) current else transform(current)
-        }
-    }
-
-    private fun resolveConfig(): WebDavConfig? {
-        val current = _state.value
-        val serverUrl = current.serverUrl.trim()
-        val username = current.username.trim()
-        val remoteDir = current.remoteDir.trim()
-        val fileName = current.fileName.trim()
-        val password = current.passwordInput.ifEmpty {
-            savedConfig?.password.orEmpty()
-        }
-        val validation = when {
-            serverUrl.isEmpty() -> "请填写 WebDAV 地址（以 https:// 开头）"
-            !serverUrl.startsWith("https://", ignoreCase = true) ->
-                "WebDAV 地址必须以 https:// 开头，不支持明文 HTTP"
-            username.isEmpty() -> "请填写 WebDAV 用户名"
-            password.isEmpty() -> "请填写 WebDAV 密码；已保存凭据时可留空保持不变"
-            fileName.isEmpty() -> "请填写同步文件名"
-            else -> null
-        }
-        if (validation != null) {
-            _state.update { it.copy(message = validation, isError = true) }
-            return null
-        }
-        return WebDavConfig(
-            serverUrl = serverUrl,
-            username = username,
-            password = password,
-            remoteDir = remoteDir,
-            fileName = fileName,
-        )
-    }
-
-    private fun runBusy(fallbackError: String, block: suspend () -> String) {
-        if (isLocked()) return
-        _state.update { it.copy(isBusy = true, message = null, isError = false) }
+    private fun runOperation(
+        operation: SyncOperation,
+        fallbackError: String,
+        block: suspend () -> String,
+    ) {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(activeOperation = operation, message = null, isError = false) }
         viewModelScope.launch {
             var completion: String? = null
             var failure: String? = null
@@ -270,7 +189,7 @@ class SyncViewModel(
             } finally {
                 _state.update { current ->
                     current.copy(
-                        isBusy = false,
+                        activeOperation = null,
                         message = failure ?: completion,
                         isError = failure != null,
                     )
@@ -297,20 +216,27 @@ class SyncViewModel(
     private fun containsSensitiveData(text: String): Boolean {
         if (text.contains("authorization", ignoreCase = true)) return true
         if (basicAuthTokenRegex.containsMatchIn(text)) return true
-        val secrets = buildList {
-            val savedPassword = savedConfig?.password.orEmpty()
-            if (savedPassword.isNotEmpty()) add(savedPassword)
-            val trimmedSaved = savedPassword.trim()
-            if (trimmedSaved.isNotEmpty() && trimmedSaved != savedPassword) add(trimmedSaved)
-            val typed = _state.value.passwordInput
-            if (typed.isNotEmpty()) add(typed)
-            val trimmed = typed.trim()
-            if (trimmed.isNotEmpty() && trimmed != typed) add(trimmed)
-        }
-        return secrets.any(text::contains)
+        val savedPassword = savedConfig?.password.orEmpty()
+        if (savedPassword.isNotEmpty() && text.contains(savedPassword)) return true
+        val trimmedSaved = savedPassword.trim()
+        return trimmedSaved.isNotEmpty() && text.contains(trimmedSaved)
     }
 
+    private fun hostSummary(serverUrl: String): String {
+        val url = serverUrl.trim().toHttpUrlOrNull() ?: return ""
+        val host = if (':' in url.host) "[${url.host}]" else url.host
+        return if (url.port == 443) host else "$host:${url.port}"
+    }
+
+    private fun syncFilePath(config: WebDavConfig): String =
+        listOf(config.remoteDir, config.fileName)
+            .filter { it.isNotEmpty() }
+            .joinToString("/")
+
     private companion object {
+        const val SAVED_MESSAGE = "WebDAV 配置已保存"
+        const val LOAD_CONFIG_ERROR = "读取 WebDAV 配置失败，请稍后重试"
+        const val CONFIGURE_FIRST = "请先配置 WebDAV"
         val basicAuthTokenRegex = Regex("(?i)\\bbasic\\s+[a-z0-9+/=]{4,}")
     }
 }

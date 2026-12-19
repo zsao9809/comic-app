@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -60,6 +61,9 @@ class SyncViewModelUriTest {
         assertEquals(fake.exportCompletion.message, state.message)
         assertFalse(state.isError)
         assertFalse(state.isBusy)
+        assertNull(state.activeOperation)
+        assertFalse(state.isConfigured)
+        assertFalse(state.isLoadingConfig)
     }
 
     @Test
@@ -79,7 +83,7 @@ class SyncViewModelUriTest {
         assertEquals("同步文件来自更新版本的应用，请先升级", state.message)
         assertTrue(state.isError)
         assertFalse(state.isBusy)
-        assertFalse(state.isTesting)
+        assertNull(state.activeOperation)
     }
 
     @Test
@@ -99,6 +103,40 @@ class SyncViewModelUriTest {
         assertEquals(fake.overwriteCompletion.message, state.message)
         assertFalse(state.isError)
         assertFalse(state.isBusy)
+        assertNull(state.activeOperation)
+        assertFalse(state.isConfigured)
+    }
+
+    @Test
+    fun `import and overwrite operations expose active operation labels synchronously`() {
+        val fake = FakeSyncCoordinator()
+        val viewModel = createViewModel(fake)
+
+        val importUri = Uri.parse("content://com.baimiao.reader.documents/document/import.json")
+        val importGate = CompletableDeferred<Unit>()
+        fake.importGate = importGate
+        viewModel.importMerge(importUri)
+        assertEquals(SyncOperation.IMPORT_MERGE, viewModel.state.value.activeOperation)
+        assertEquals("正在导入合并…", viewModel.state.value.activeOperation?.progressText)
+        assertTrue(viewModel.state.value.isBusy)
+        importGate.complete(Unit)
+        assertNull(viewModel.state.value.activeOperation)
+        assertFalse(viewModel.state.value.isBusy)
+        assertEquals(fake.importCompletion.message, viewModel.state.value.message)
+        assertFalse(viewModel.state.value.isError)
+
+        val overwriteUri = Uri.parse("content://com.baimiao.reader.documents/document/overwrite.json")
+        val overwriteGate = CompletableDeferred<Unit>()
+        fake.overwriteGate = overwriteGate
+        viewModel.overwriteImport(overwriteUri)
+        assertEquals(SyncOperation.OVERWRITE_IMPORT, viewModel.state.value.activeOperation)
+        assertEquals("正在覆盖导入…", viewModel.state.value.activeOperation?.progressText)
+        assertTrue(viewModel.state.value.isBusy)
+        overwriteGate.complete(Unit)
+        assertNull(viewModel.state.value.activeOperation)
+        assertFalse(viewModel.state.value.isBusy)
+        assertEquals(fake.overwriteCompletion.message, viewModel.state.value.message)
+        assertFalse(viewModel.state.value.isError)
     }
 
     @Test
@@ -114,6 +152,7 @@ class SyncViewModelUriTest {
         assertEquals("导出失败：所选位置无法写入", state.message)
         assertTrue(state.isError)
         assertFalse(state.isBusy)
+        assertNull(state.activeOperation)
     }
 
     @Test
@@ -127,6 +166,8 @@ class SyncViewModelUriTest {
 
         viewModel.exportBackup(exportUri)
         assertTrue(viewModel.state.value.isBusy)
+        assertEquals(SyncOperation.EXPORT_BACKUP, viewModel.state.value.activeOperation)
+        assertEquals("正在导出备份…", viewModel.state.value.activeOperation?.progressText)
 
         viewModel.exportBackup(otherUri)
         viewModel.importMerge(otherUri)
@@ -135,6 +176,7 @@ class SyncViewModelUriTest {
         viewModel.upload()
         viewModel.downloadMerge()
         viewModel.clearLocalSyncData()
+        viewModel.dismissMessage()
 
         assertEquals(listOf(exportUri), fake.exportedUris)
         assertTrue(fake.importedUris.isEmpty())
@@ -144,11 +186,13 @@ class SyncViewModelUriTest {
         assertTrue(fake.downloadedConfigs.isEmpty())
         assertEquals(0, fake.clearCalls)
         assertTrue(viewModel.state.value.isBusy)
+        assertEquals(SyncOperation.EXPORT_BACKUP, viewModel.state.value.activeOperation)
 
         gate.complete(Unit)
 
         val state = viewModel.state.value
         assertFalse(state.isBusy)
+        assertNull(state.activeOperation)
         assertFalse(state.isError)
         assertEquals(fake.exportCompletion.message, state.message)
     }

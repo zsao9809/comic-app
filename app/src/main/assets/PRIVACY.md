@@ -33,7 +33,7 @@ MangaDex requests use its `safe` content rating only; Dongman only exposes free 
 ## Your choices
 
 - Clear image cache, search history, and reading history/progress in Settings (clearing search or reading history asks for confirmation).
-- WebDAV sync is opt-in: only actions you confirm contact your server. Credentials remain on this device; saving a new configuration replaces the saved one, and clearing app data or uninstalling removes saved credentials and recovery snapshots. Removing the remote sync file is done in your WebDAV service.
+- WebDAV sync is opt-in: only actions you explicitly start (testing the connection, starting sync / upload / download) contact your server; quick sync buttons on the Profile page run the selected operation directly without an extra confirmation dialog. Overwrite import and clearing local sync data stay on-device. Credentials remain on this device; saving a new configuration replaces the saved one, and clearing app data or uninstalling removes saved credentials and recovery snapshots. Removing the remote sync file is done in your WebDAV service.
 - Delete individual downloads or download groups in Download management.
 - Uninstall the app to remove all local data.
 

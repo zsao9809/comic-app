@@ -58,7 +58,7 @@ fun PrivacyScreen(
                     PolicyParagraph("请求会携带设备 IP、User-Agent 与所请求的作品/章节标识；搜索时还会发送搜索词。各内容源按自身条款与隐私政策处理这些请求。白描没有自建代理服务器，也不接收这些请求的副本；应用不接入广告、分析、崩溃收集或账号 SDK。")
                 }
                 SettingsSection(title = "可选跨端同步（WebDAV）") {
-                    PolicyParagraph("跨端同步默认关闭，保存配置只写入本机；只有你主动点击测试连接或执行同步 / 上传 / 下载时，才会通过 HTTPS 向你在设置中填写的 WebDAV 服务器发送请求，并使用 Basic Auth 携带你保存的凭据。")
+                    PolicyParagraph("跨端同步默认关闭，保存配置只写入本机；只有你主动点击测试连接或执行同步 / 上传 / 下载时，才会通过 HTTPS 向你在「我的 → 同步与备份」中填写的 WebDAV 服务器发送请求，并使用 Basic Auth 携带你保存的凭据。")
                     PolicyParagraph("同步文件只包含书架、阅读历史和阅读进度三张表与格式元数据；不包含搜索历史、设置、默认内容源、成人确认、离线下载、图片缓存或 WebDAV 凭据。白描不提供同步代理或托管云端，你的 WebDAV 服务按自身条款处理这些数据；请在你信任的自建或托管 WebDAV 上使用。")
                 }
                 if (isDebugBuild) {

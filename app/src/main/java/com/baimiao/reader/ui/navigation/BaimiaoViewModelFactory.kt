@@ -19,6 +19,7 @@ import com.baimiao.reader.ui.screens.search.SearchResultsViewModel
 import com.baimiao.reader.ui.screens.settings.SettingsViewModel
 import com.baimiao.reader.ui.screens.settings.SourceSpeedTestViewModel
 import com.baimiao.reader.ui.screens.settings.SourceViewModel
+import com.baimiao.reader.ui.screens.settings.SyncConfigViewModel
 import com.baimiao.reader.ui.screens.settings.SyncViewModel
 
 class BaimiaoViewModelFactory(
@@ -120,6 +121,9 @@ class BaimiaoViewModelFactory(
                 settingsRepository = container.settingsRepository,
             )
             modelClass.isAssignableFrom(SyncViewModel::class.java) -> SyncViewModel(
+                syncCoordinator = container.syncManager,
+            )
+            modelClass.isAssignableFrom(SyncConfigViewModel::class.java) -> SyncConfigViewModel(
                 syncCoordinator = container.syncManager,
             )
             else -> error("Unknown ViewModel class: ${modelClass.name}")
