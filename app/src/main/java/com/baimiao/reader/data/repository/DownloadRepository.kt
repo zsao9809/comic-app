@@ -42,15 +42,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 
-class DownloadRepository private constructor(
+class DownloadRepository internal constructor(
     private val dao: DownloadDao,
     private val store: DownloadStore,
     private val settingsRepository: SettingsRepository,
     private val scheduler: DownloadWorkScheduler,
-    private val time: TimeProvider,
-    private val availableBytesProvider: () -> Long,
-    private val backgroundScope: CoroutineScope,
-    private val concurrencyLimiter: DownloadConcurrencyLimiter,
+    private val time: TimeProvider = TimeProvider.System,
+    private val availableBytesProvider: () -> Long = { Long.MAX_VALUE },
+    private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val concurrencyLimiter: DownloadConcurrencyLimiter = DownloadConcurrencyLimiter(),
 ) : DownloadReader {
     constructor(
         context: Context,
@@ -67,26 +67,6 @@ class DownloadRepository private constructor(
         store = store,
         settingsRepository = settingsRepository,
         scheduler = WorkManagerDownloadScheduler(workManager),
-        time = time,
-        availableBytesProvider = availableBytesProvider,
-        backgroundScope = backgroundScope,
-        concurrencyLimiter = concurrencyLimiter,
-    )
-
-    internal constructor(
-        dao: DownloadDao,
-        store: DownloadStore,
-        settingsRepository: SettingsRepository,
-        scheduler: DownloadWorkScheduler,
-        time: TimeProvider = TimeProvider.System,
-        availableBytesProvider: () -> Long = { Long.MAX_VALUE },
-        backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-        concurrencyLimiter: DownloadConcurrencyLimiter = DownloadConcurrencyLimiter(),
-    ) : this(
-        dao = dao,
-        store = store,
-        settingsRepository = settingsRepository,
-        scheduler = scheduler,
         time = time,
         availableBytesProvider = availableBytesProvider,
         backgroundScope = backgroundScope,
