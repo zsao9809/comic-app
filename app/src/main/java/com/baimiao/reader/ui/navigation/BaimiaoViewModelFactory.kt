@@ -91,6 +91,7 @@ class BaimiaoViewModelFactory(
                 downloadRepository = container.downloadRepository,
                 settingsRepository = container.settingsRepository,
                 imagePrefetcher = container.readerImagePrefetcher,
+                progressWriter = container.readerProgressWriter,
             )
             modelClass.isAssignableFrom(SettingsViewModel::class.java) -> SettingsViewModel(
                 settingsRepository = container.settingsRepository,

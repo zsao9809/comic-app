@@ -1,5 +1,7 @@
 package com.baimiao.reader.ui.screens.reader
 
+import com.baimiao.reader.core.model.Chapter
+import com.baimiao.reader.core.model.ComicPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -525,6 +527,53 @@ class ReaderSeekBarTest {
         val second = generation.begin()
         assertFalse(generation.isCurrent(first))
         assertTrue(generation.isCurrent(second))
+    }
+
+    @Test
+    fun `seek destination resolves by chapter and page identity across entry shifts`() {
+        val chapterOne = Chapter(
+            sourceId = "fake",
+            id = "c1",
+            mangaId = "m1",
+            title = "第一话",
+            number = "1",
+            pageCount = 3,
+        )
+        val chapterTwo = Chapter(
+            sourceId = "fake",
+            id = "c2",
+            mangaId = "m1",
+            title = "第二话",
+            number = "2",
+            pageCount = 3,
+        )
+        val pages = listOf(
+            ComicPage(0, "https://example.invalid/1.jpg"),
+            ComicPage(1, "https://example.invalid/2.jpg"),
+            ComicPage(2, "https://example.invalid/3.jpg"),
+        )
+        val destination = ReaderSeekDestination(chapterId = "c2", pageIndex = 1)
+
+        val onlyCurrent = pages.mapIndexed { index, page ->
+            ReaderEntry.Page(chapterTwo, page, index)
+        }
+        assertEquals(1, readerSeekDestinationIndex(onlyCurrent, destination))
+
+        // Preloading the previous chapter prepends entries and shifts the raw index.
+        val prepended = buildList {
+            pages.forEachIndexed { index, page -> add(ReaderEntry.Page(chapterOne, page, index)) }
+            add(ReaderEntry.Divider(chapterTwo))
+            pages.forEachIndexed { index, page -> add(ReaderEntry.Page(chapterTwo, page, index)) }
+        }
+        val shiftedIndex = readerSeekDestinationIndex(prepended, destination)
+        assertEquals(5, shiftedIndex)
+        val resolved = prepended[shiftedIndex] as ReaderEntry.Page
+        assertEquals("c2", resolved.chapter.id)
+        assertEquals(1, resolved.pageIndex)
+
+        // Trimming the target chapter invalidates the destination instead of redirecting it.
+        val trimmed = prepended.filterNot { it.chapter.id == "c2" }
+        assertEquals(-1, readerSeekDestinationIndex(trimmed, destination))
     }
 
     @Test

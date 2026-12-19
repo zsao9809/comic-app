@@ -132,7 +132,6 @@ fun SearchResultsScreen(
                             state = state,
                             error = error,
                             onOpenManga = onOpenManga,
-                            onRetry = viewModel::retry,
                             onLoadMore = viewModel::loadMore,
                         )
                     }
@@ -301,7 +300,6 @@ private fun SearchResultsGrid(
     state: SearchResultsUiState,
     error: SourceException?,
     onOpenManga: (sourceId: String, mangaId: String) -> Unit,
-    onRetry: () -> Unit,
     onLoadMore: () -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -338,7 +336,9 @@ private fun SearchResultsGrid(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        BaimiaoTextButton(text = "重试", onClick = onRetry)
+                        // Retry the failed page in place instead of calling retry(), which resets
+                        // the result list and reloads from offset 0.
+                        BaimiaoTextButton(text = "重试", onClick = onLoadMore)
                     }
                 }
             } else if (state.hasMore && !state.isRefreshing && state.refreshError == null) {

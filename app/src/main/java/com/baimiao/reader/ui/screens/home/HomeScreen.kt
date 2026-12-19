@@ -127,10 +127,7 @@ fun HomeScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             HomeTopBar(
                 onSearch = onOpenSearch,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = BaimiaoSpacing.page)
-                    .padding(top = 10.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,

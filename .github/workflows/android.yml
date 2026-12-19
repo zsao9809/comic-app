@@ -55,6 +55,7 @@ jobs:
             :app:testDebugUnitTest \
             :app:lintDebug \
             :app:assembleDebug \
+            :app:assembleRelease \
             :app:assembleDebugAndroidTest
 
       - name: APK checksum

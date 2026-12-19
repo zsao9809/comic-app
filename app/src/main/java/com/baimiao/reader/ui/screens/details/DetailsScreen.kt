@@ -1208,7 +1208,11 @@ private fun DownloadAction(download: DownloadItem?, onClick: () -> Unit) {
             IconButton(onClick = onClick) {
                 Icon(
                     imageVector = Icons.Outlined.Download,
-                    contentDescription = "重新下载",
+                    contentDescription = if (download?.state == DownloadStatus.PAUSED) {
+                        "继续下载"
+                    } else {
+                        "重试下载"
+                    },
                     tint = BaimiaoTheme.colors.seal,
                     modifier = Modifier.size(19.dp),
                 )

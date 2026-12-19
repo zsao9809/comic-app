@@ -121,6 +121,82 @@ interface DownloadDao {
         updatedAt: Long,
     )
 
+    /** Compare-and-set claim: only a queued chapter can start downloading. */
+    @Query(
+        "UPDATE downloads SET state = 'DOWNLOADING', error = NULL, updatedAt = :updatedAt " +
+            "WHERE sourceId = :sourceId AND chapterId = :chapterId AND state = 'QUEUED'",
+    )
+    suspend fun claimQueued(sourceId: String, chapterId: String, updatedAt: Long): Int
+
+    /**
+     * Compare-and-set adoption of a DOWNLOADING row left behind by a dead process or a stopped
+     * worker. In-process duplicate workers are already excluded by DownloadCoordinator ownership.
+     */
+    @Query(
+        "UPDATE downloads SET state = 'DOWNLOADING', error = NULL, updatedAt = :updatedAt " +
+            "WHERE sourceId = :sourceId AND chapterId = :chapterId AND state = 'DOWNLOADING'",
+    )
+    suspend fun reclaimDownloading(sourceId: String, chapterId: String, updatedAt: Long): Int
+
+    /** Pauses only active rows; completed/failed/paused rows are never rewritten. */
+    @Query(
+        "UPDATE downloads SET state = :state, error = :error, updatedAt = :updatedAt " +
+            "WHERE sourceId = :sourceId AND chapterId = :chapterId " +
+            "AND state IN ('QUEUED', 'DOWNLOADING')",
+    )
+    suspend fun updateStateIfActive(
+        sourceId: String,
+        chapterId: String,
+        state: String,
+        error: String?,
+        updatedAt: Long,
+    ): Int
+
+    @Query(
+        "UPDATE downloads SET pageCount = :pageCount, updatedAt = :updatedAt " +
+            "WHERE sourceId = :sourceId AND chapterId = :chapterId AND state = 'DOWNLOADING'",
+    )
+    suspend fun updatePageCountIfDownloading(
+        sourceId: String,
+        chapterId: String,
+        pageCount: Int,
+        updatedAt: Long,
+    ): Int
+
+    @Query(
+        "UPDATE downloads SET downloadedPages = :downloadedPages, bytes = :bytes, pageFiles = :pageFiles, " +
+            "state = :state, error = :error, updatedAt = :updatedAt " +
+            "WHERE sourceId = :sourceId AND chapterId = :chapterId AND state = 'DOWNLOADING'",
+    )
+    suspend fun updateProgressIfDownloading(
+        sourceId: String,
+        chapterId: String,
+        downloadedPages: Int,
+        bytes: Long,
+        pageFiles: List<String>,
+        state: String,
+        error: String?,
+        updatedAt: Long,
+    ): Int
+
+    /** Compare-and-set progress/state transition guarded by one expected current state. */
+    @Query(
+        "UPDATE downloads SET downloadedPages = :downloadedPages, bytes = :bytes, pageFiles = :pageFiles, " +
+            "state = :state, error = :error, updatedAt = :updatedAt " +
+            "WHERE sourceId = :sourceId AND chapterId = :chapterId AND state = :expectedState",
+    )
+    suspend fun updateProgressIfState(
+        sourceId: String,
+        chapterId: String,
+        expectedState: String,
+        downloadedPages: Int,
+        bytes: Long,
+        pageFiles: List<String>,
+        state: String,
+        error: String?,
+        updatedAt: Long,
+    ): Int
+
     @Query(
         "UPDATE downloads SET downloadedPages = :downloadedPages, bytes = :bytes, pageFiles = :pageFiles, " +
             "state = :state, error = :error, updatedAt = :updatedAt " +

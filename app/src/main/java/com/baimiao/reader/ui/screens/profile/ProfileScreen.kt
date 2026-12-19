@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -46,10 +47,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.baimiao.reader.BuildConfig
+import com.baimiao.reader.R
 import com.baimiao.reader.core.model.ReadingStats
-import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.Hairline
 import com.baimiao.reader.ui.components.SectionSurface
+import com.baimiao.reader.ui.components.TopLevelHeader
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -92,11 +94,9 @@ fun ProfileScreen(
             .testTag("profile_screen"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            BrandHeader(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = BaimiaoSpacing.page)
-                    .padding(top = 10.dp),
+            TopLevelHeader(
+                title = stringResource(R.string.nav_profile),
+                modifier = Modifier.fillMaxWidth(),
             )
             Column(
                 modifier = Modifier

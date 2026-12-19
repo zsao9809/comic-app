@@ -328,7 +328,7 @@ class SearchResultsViewModelTest {
         }
 
     @Test
-    fun `load more error preserves results and retry restarts from offset zero`() = runBlocking {
+    fun `retry after load more error restarts from offset zero and replaces results`() = runBlocking {
         val target = RecordingSource(id = "target", name = "目标内容源")
         var call = 0
         target.handler = { _, offset ->
@@ -391,6 +391,114 @@ class SearchResultsViewModelTest {
         assertEquals(1, historyDao.upsertCount)
         assertEquals(listOf("山月"), historyDao.upsertedQueries)
     }
+
+    @Test
+    fun `load more error preserves results and load more retry fetches next offset without resetting`() =
+        runBlocking {
+            val target = RecordingSource(id = "target", name = "目标内容源")
+            val retryGate = CompletableDeferred<Unit>()
+            var call = 0
+            target.handler = { _, offset ->
+                call++
+                when (call) {
+                    1 -> MangaListPage(
+                        items = listOf(
+                            manga(target.id, "m1", "一"),
+                            manga(target.id, "m2", "二"),
+                        ),
+                        hasMore = true,
+                        total = 4,
+                    )
+                    2 -> {
+                        assertEquals(2, offset)
+                        throw SourceException.Timeout()
+                    }
+                    3 -> {
+                        assertEquals(2, offset)
+                        retryGate.await()
+                        MangaListPage(
+                            items = listOf(
+                                manga(target.id, "m2", "二"),
+                                manga(target.id, "m3", "三"),
+                            ),
+                            hasMore = true,
+                            total = 4,
+                        )
+                    }
+                    else -> {
+                        assertEquals(3, offset)
+                        MangaListPage(
+                            items = listOf(manga(target.id, "m4", "四")),
+                            hasMore = false,
+                            total = 4,
+                        )
+                    }
+                }
+            }
+            val (historyDao, historyRepository) = countingHistoryRepository()
+            val viewModel = createViewModel(
+                query = "山月",
+                sourceId = target.id,
+                source = target,
+                searchHistoryRepository = historyRepository,
+            )
+            withTimeout(5_000) {
+                viewModel.state.first { !it.isLoading && it.results.size == 2 }
+            }
+
+            viewModel.loadMore()
+
+            val failedMore = withTimeout(5_000) {
+                viewModel.state.first { !it.isLoadingMore && it.error != null }
+            }
+            assertEquals(listOf("m1", "m2"), failedMore.results.map { it.id })
+            assertTrue(failedMore.error is SourceException.Timeout)
+            assertTrue(failedMore.hasMore)
+            assertEquals(4, failedMore.total)
+            assertEquals(listOf(0, 2), target.searchOffsets)
+
+            viewModel.loadMore()
+
+            val retrying = viewModel.state.value
+            assertTrue(retrying.isLoadingMore)
+            assertNull(retrying.error)
+            assertFalse(retrying.isLoading)
+            assertFalse(retrying.isRefreshing)
+            assertEquals(listOf("m1", "m2"), retrying.results.map { it.id })
+            assertTrue(retrying.hasMore)
+            assertEquals(4, retrying.total)
+            assertEquals(listOf(0, 2, 2), target.searchOffsets)
+
+            retryGate.complete(Unit)
+            val appended = withTimeout(5_000) {
+                viewModel.state.first {
+                    !it.isLoadingMore &&
+                        it.error == null &&
+                        it.results.map { manga -> manga.id } == listOf("m1", "m2", "m3")
+                }
+            }
+            assertTrue(appended.hasMore)
+            assertEquals(4, appended.total)
+            assertEquals(listOf(0, 2, 2), target.searchOffsets)
+
+            viewModel.loadMore()
+            val completed = withTimeout(5_000) {
+                viewModel.state.first {
+                    !it.isLoadingMore &&
+                        it.error == null &&
+                        !it.hasMore &&
+                        it.results.map { manga -> manga.id } == listOf("m1", "m2", "m3", "m4")
+                }
+            }
+            assertEquals(4, completed.total)
+            assertEquals(listOf(0, 2, 2, 3), target.searchOffsets)
+            val history = withTimeout(5_000) {
+                historyRepository.observeRecent(8).first { it.isNotEmpty() }
+            }
+            assertEquals(listOf("山月"), history)
+            assertEquals(1, historyDao.upsertCount)
+            assertEquals(listOf("山月"), historyDao.upsertedQueries)
+        }
 
     @Test
     fun `retry while loading more cancels stale page and keeps fresh results`() = runBlocking {

@@ -30,6 +30,30 @@ internal class ReaderSeekGeneration {
 }
 
 /**
+ * Stable seek destination that survives preload prepends and section trims. The raw entry list
+ * index is resolved from this identity whenever entries change during an in-flight seek.
+ */
+internal data class ReaderSeekDestination(
+    val chapterId: String,
+    val pageIndex: Int,
+)
+
+internal data class ReaderSeekRequest(
+    val token: Int,
+    val destination: ReaderSeekDestination,
+    val windowVersion: Int,
+)
+
+internal fun readerSeekDestinationIndex(
+    entries: List<ReaderEntry>,
+    destination: ReaderSeekDestination,
+): Int = entries.indexOfFirst { entry ->
+    entry is ReaderEntry.Page &&
+        entry.chapter.id == destination.chapterId &&
+        entry.pageIndex == destination.pageIndex
+}
+
+/**
  * Local seek preview that stays independent from [ReaderControls.currentPage] until release.
  * Page indexes are zero-based inside the current chapter.
  */

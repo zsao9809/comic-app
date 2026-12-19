@@ -13,7 +13,7 @@ core/
 data/
   source/           ComicSource、SourceRegistry
   source/mangadex/  Retrofit API、DTO、mapper、限流器、错误归一化
-  source/jmcomic/   Debug 专用：移动端签名 API、AES 解密、域名 / 图床容灾
+  source/jmcomic/   Debug 专用源码集（`app/src/debug/java`）：移动端签名 API、AES 解密、域名 / 图床容灾；释放包通过 `JmComicProvider` 空实现隔离
   local/            Room（5 张表）、DAO、TypeConverter
   preferences/      DataStore 设置仓库
   repository/       Catalog / Library / Reading / Download / SearchHistory
@@ -138,10 +138,10 @@ Room / DataStore ◄── Repository / SettingsRepository ◄── ViewModel
 - 下载状态以 Room 为准，状态为 `QUEUED / DOWNLOADING / PAUSED / FAILED / COMPLETED`（`data/local/Entities.kt:82-88`）。WorkManager 只是执行器，UI 从 DAO Flow 读状态。
 - 每个章节一个唯一任务：`baimiao-download-{sourceId}-{chapterId}`，`enqueueUniqueWork(..., REPLACE, ...)`；enqueue/resume 都会替换旧任务（`DownloadRepository.kt:154-185`）。
 - 约束：默认 `wifiOnly=true` 时 `NetworkType.UNMETERED`，否则 `CONNECTED`；指数退避，初始 30s。Wi-Fi 开关只影响**之后新加入**的任务，已排队任务的约束在入队时已经固定（设置页也这样说明）。
-- 并发：进程内 `Semaphore(2)`，最多 2 个 worker 同时逐页下载（`AppContainer.kt:95`、`DownloadWorker.kt:38`）。`DownloadPreferences.maxConcurrentChapters` 有持久化与单测，但**没有接到 semaphore，也没有 UI**；当前固定为 2。这是已知实现差距。
+- 并发：`DownloadConcurrencyLimiter` 按 `downloads.maxConcurrentChapters` 动态控制（默认 2，范围由设置钳制），临时调高/调低会唤醒或限制等待 Worker；同一章节由 `DownloadCoordinator` 的 attempt token + 条件 DAO 更新保证不被暂停/删除/新 Worker 的旧任务覆盖，HTTP 使用可取消 OkHttp 回调。暂停/继续会校验并复用已落盘的完整页前缀，不再从头重下；本地 Demo 页面使用 `NOT_REQUIRED` 网络约束。`detail`/下载列表的并发设置 UI 若尚未暴露仍为后续项。
 - 文件路径：`files/downloads/{safe(source)}/{safe(manga)}/{safe(chapter)}/page_0001.ext`。每段只保留 `[A-Za-z0-9_-]`、最长 64 字符，并追加 8 位 SHA-256 前缀；`chapterDirectory`/`pageFile` 都做 canonical path 校验，拒绝越出下载根目录（`DownloadStore.kt:12-48`、`:82-89`）。
 - Worker 流程：获取信号量 → 复查 DB 状态（等待期间可能被暂停/删除）→ 设 DOWNLOADING → 取页面 URL → 清空旧章节目录 → 逐页下载 → 校验图片 magic（jpg/png/gif/webp/avif）→ 写 `.part` 后 rename → 更新 `pageFiles/bytes/downloadedPages` 与 WorkManager progress → COMPLETED。单页上限 40MB（`DownloadWorker.kt:29-127`、`:172-251`）。
-- 暂停：更新 DB 为 PAUSED 并 `cancelUniqueWork`；Worker 捕获 `CancellationException` 后在 `NonCancellable` 中写 PAUSED。继续/重试会从零重新下载该章（UI 文案也写“重新开始会从头下载”）。
+- 暂停/删除/重新入队：通过章节级协调器失效当前 attempt token、条件更新数据库并在不可取消区间内完成状态/清理，再取消 WorkManager；Worker 的 token 清理与并发许可释放均在 `NonCancellable`/外层 finally 中完成。继续/重试会校验已有页文件并复用已完成前缀，缺失或损坏的页重新下载。
 - 失败：可重试错误（`SourceException.Network/Timeout/RateLimited`、HTTP 408/429/5xx、IO、空 body）→ `Result.retry()`，退避 30s 指数；`runAttemptCount < MAX_ATTEMPTS(3)`，即初次执行外最多再重试 3 次。图片非法、页面过大、HTTP 4xx、无页面、目录不可创建等 fatal 错误直接 FAILED。
 - 本地阅读只信任 COMPLETED：`localPages` 要求 `pageFiles.size == pageCount` 且文件真实存在、非空；否则回源（`DownloadRepository.kt:134-143`）。
 - 删除：取消 unique work、递归删章节目录、删 DAO 行；“删除一组”逐章删除。

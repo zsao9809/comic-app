@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -94,18 +95,19 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baimiao.reader.R
 import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.MangaSort
 import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.core.model.SearchFilters
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.core.model.toUserMessage
-import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.ErrorState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.MangaCover
 import com.baimiao.reader.ui.components.SectionHeader
+import com.baimiao.reader.ui.components.TopLevelHeader
 import com.baimiao.reader.ui.screens.home.AccessibleMangaTile
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
@@ -218,10 +220,7 @@ fun ExploreScreen(
                 },
         ) {
             ExploreHeader(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = BaimiaoSpacing.page)
-                    .padding(top = 10.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
@@ -668,7 +667,10 @@ internal fun shouldShowSearchHistoryOverlay(
 private fun ExploreHeader(
     modifier: Modifier = Modifier,
 ) {
-    BrandHeader(modifier = modifier)
+    TopLevelHeader(
+        title = stringResource(R.string.nav_explore),
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -1387,7 +1389,12 @@ internal fun FilterSheet(
                 }
             }
             LazyColumn(
-                modifier = Modifier.heightIn(max = 460.dp),
+                // Escape hatch for short windows/large fonts: the unweighted header and footer
+                // are measured first, and this list takes only the remaining height (wrapping
+                // short content because fill = false) while still capping at 460dp on tall screens.
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .heightIn(max = 460.dp),
                 contentPadding = PaddingValues(horizontal = BaimiaoSpacing.page, vertical = 8.dp),
             ) {
                 if (!hasAnyOption) {

@@ -537,7 +537,7 @@ private fun DownloadChapterRow(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.PlayArrow,
-                            contentDescription = "重新开始下载",
+                            contentDescription = "继续下载",
                             tint = BaimiaoTheme.colors.indigo,
                         )
                     }
@@ -589,6 +589,6 @@ internal fun downloadStatusLine(
         wifiOnly -> "排队中，等待 Wi-Fi 网络（不会使用移动流量）"
         else -> "排队中，等待网络连接"
     }
-    DownloadStatus.PAUSED -> "已暂停 · 重新开始会从头下载"
+    DownloadStatus.PAUSED -> "已暂停 · 继续会从已完成页接着下载"
     DownloadStatus.FAILED -> item.error?.takeIf { it.isNotBlank() } ?: "下载失败，请点右侧重试"
 }

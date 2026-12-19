@@ -6,10 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,14 +20,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baimiao.reader.R
+import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
-import androidx.compose.ui.res.stringResource
 
 @Composable
 fun SealMark(
@@ -55,9 +59,18 @@ fun SealMark(
 fun Wordmark(
     modifier: Modifier = Modifier,
     showSeal: Boolean = true,
+    contentLabel: String? = null,
 ) {
+    val semanticsModifier = if (contentLabel != null) {
+        Modifier.clearAndSetSemantics {
+            this.contentDescription = contentLabel
+            heading()
+        }
+    } else {
+        Modifier
+    }
     Row(
-        modifier = modifier,
+        modifier = modifier.then(semanticsModifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
@@ -100,20 +113,58 @@ fun FoldLine(
     }
 }
 
+/**
+ * Shared top-level header anatomy: 20dp horizontal page inset, 10dp top inset and a 48dp
+ * minimum band so all root tab titles/wordmarks share the same left edge and baseline.
+ */
+@Composable
+private fun TopLevelHeaderRow(
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+    leading: @Composable () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = BaimiaoSpacing.page)
+            .padding(top = 10.dp)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leading()
+        Spacer(Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+/**
+ * Root-tab page title header (发现/书架/我的). Uses the same 22sp serif headline style,
+ * inset and 48dp band as the Home wordmark, without repeating the brand mark.
+ */
+@Composable
+fun TopLevelHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    TopLevelHeaderRow(modifier = modifier, trailing = trailing) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            color = BaimiaoTheme.colors.ink,
+            fontWeight = FontWeight.Normal,
+            modifier = Modifier.semantics { heading() },
+        )
+    }
+}
+
 @Composable
 fun BrandHeader(
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = modifier.heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Wordmark()
-        Spacer(Modifier.weight(1f))
-        trailing?.invoke()
-        if (trailing == null) {
-            Spacer(Modifier.width(4.dp))
-        }
+    val homeLabel = "${stringResource(R.string.app_name)}，${stringResource(R.string.nav_home)}"
+    TopLevelHeaderRow(modifier = modifier, trailing = trailing) {
+        Wordmark(contentLabel = homeLabel)
     }
 }

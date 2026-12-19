@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -55,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -90,16 +92,101 @@ import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.ui.theme.BaimiaoSerif
 import com.baimiao.reader.ui.theme.BaimiaoTheme
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 // Reader position is reported by entry identity so preloading cannot shift the page.
 private enum class ReaderSheet {
     CHAPTERS,
     SETTINGS,
+}
+
+internal const val READER_WINDOW_VERSION_UNSYNCED = -1
+
+internal enum class ReaderPagedTapAction {
+    FORWARD,
+    BACKWARD,
+    TOGGLE_CHROME,
+}
+
+internal fun readerPagedTapAction(
+    tapX: Float,
+    pageWidth: Float,
+    nextOnLeft: Boolean,
+): ReaderPagedTapAction = when {
+    tapX < pageWidth * 0.32f ->
+        if (nextOnLeft) ReaderPagedTapAction.FORWARD else ReaderPagedTapAction.BACKWARD
+    tapX > pageWidth * 0.68f ->
+        if (nextOnLeft) ReaderPagedTapAction.BACKWARD else ReaderPagedTapAction.FORWARD
+    else -> ReaderPagedTapAction.TOGGLE_CHROME
+}
+
+internal fun readerWindowIsSynced(
+    syncedWindowVersion: Int,
+    windowVersion: Int,
+): Boolean = syncedWindowVersion == windowVersion
+
+internal fun readerWindowSyncTargetIndex(
+    currentItemIndex: Int,
+    totalItems: Int,
+): Int? = if (totalItems <= 0) {
+    null
+} else {
+    currentItemIndex.coerceIn(0, totalItems - 1)
+}
+
+internal enum class ReaderSeekAnimationOutcome {
+    COMPLETED,
+    INTERRUPTED,
+}
+
+/**
+ * Runs one programmatic seek animation. Compose's scroll mutator reports a competing user
+ * gesture or scroll as CancellationException without cancelling the calling effect, so treat that
+ * as an interruption while still propagating real effect cancellation (key changes/disposal).
+ */
+internal suspend fun runReaderSeekAnimation(
+    animate: suspend () -> Unit,
+): ReaderSeekAnimationOutcome = try {
+    animate()
+    ReaderSeekAnimationOutcome.COMPLETED
+} catch (cancelled: CancellationException) {
+    if (!currentCoroutineContext().isActive) throw cancelled
+    ReaderSeekAnimationOutcome.INTERRUPTED
+}
+
+/**
+ * Retries a programmatic sync scroll when a higher-priority mutator (such as a user gesture)
+ * interrupts it. Real cancellation of the calling effect is always rethrown.
+ */
+internal suspend fun retryReaderScrollSync(
+    awaitIdle: suspend () -> Unit,
+    scroll: suspend () -> Unit,
+) {
+    while (true) {
+        try {
+            scroll()
+            return
+        } catch (cancelled: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw cancelled
+            awaitIdle()
+        }
+    }
+}
+
+private suspend fun awaitReaderScrollIdle(scrollableState: ScrollableState) {
+    // Yield once so a mutator that just interrupted us can publish its scrolling state before we
+    // inspect it, avoiding a tight retry spin on a transiently idle snapshot.
+    yield()
+    snapshotFlow { scrollableState.isScrollInProgress }
+        .first { inProgress -> !inProgress }
 }
 
 private data class ZoomResetKey(
@@ -519,13 +606,17 @@ private fun PagedReader(
         pageCount = { totalItems + 1 },
     )
     val scope = rememberCoroutineScope()
-    var seekJob by remember { mutableStateOf<Job?>(null) }
     val seekGeneration = remember { ReaderSeekGeneration() }
+    var seekRequest by remember { mutableStateOf<ReaderSeekRequest?>(null) }
+    var syncedWindowVersion by remember {
+        mutableIntStateOf(READER_WINDOW_VERSION_UNSYNCED)
+    }
+    val currentOnEntryChanged by rememberUpdatedState(onEntryChanged)
+    val currentOnPreloadNextChapter by rememberUpdatedState(onPreloadNextChapter)
+    val currentOnPreloadPreviousChapter by rememberUpdatedState(onPreloadPreviousChapter)
     DisposableEffect(Unit) {
         onDispose {
             seekGeneration.begin()
-            seekJob?.cancel()
-            seekJob = null
             controls.activeSeekTarget = null
         }
     }
@@ -650,11 +741,20 @@ private fun PagedReader(
         }
     }
 
-    LaunchedEffect(pagerState, state.entries) {
+    LaunchedEffect(
+        pagerState,
+        state.entries,
+        syncedWindowVersion,
+        state.windowVersion,
+    ) {
+        if (!readerWindowIsSynced(syncedWindowVersion, state.windowVersion)) {
+            return@LaunchedEffect
+        }
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
-                (state.entries.getOrNull(page) as? ReaderEntry.Page)?.let { onEntryChanged(it.key) }
+                (state.entries.getOrNull(page) as? ReaderEntry.Page)
+                    ?.let { currentOnEntryChanged(it.key) }
             }
     }
 
@@ -664,13 +764,18 @@ private fun PagedReader(
         state.chapters,
         state.hasNextChapter,
         state.readerSettings.preloadPages,
+        syncedWindowVersion,
+        state.windowVersion,
     ) {
+        if (!readerWindowIsSynced(syncedWindowVersion, state.windowVersion)) {
+            return@LaunchedEffect
+        }
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
                 val trigger = (totalItems - state.readerSettings.preloadPages - 1)
                     .coerceAtLeast(0)
-                if (page >= trigger) onPreloadNextChapter()
+                if (page >= trigger) currentOnPreloadNextChapter()
             }
     }
 
@@ -680,11 +785,18 @@ private fun PagedReader(
         state.sections.firstOrNull()?.chapter?.id,
         state.chapters,
         state.hasPreviousChapter,
+        syncedWindowVersion,
+        state.windowVersion,
     ) {
+        if (!readerWindowIsSynced(syncedWindowVersion, state.windowVersion)) {
+            return@LaunchedEffect
+        }
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
-                if (page <= state.readerSettings.preloadPages) onPreloadPreviousChapter()
+                if (page <= state.readerSettings.preloadPages) {
+                    currentOnPreloadPreviousChapter()
+                }
             }
     }
 
@@ -706,48 +818,90 @@ private fun PagedReader(
         controls.onPrevious = { goBackward() }
         controls.onNext = { goForward() }
         controls.onSeek = { page ->
-            val target = state.entries.indexOfFirst { entry ->
-                entry is ReaderEntry.Page &&
-                    entry.chapter.id == chapterId &&
-                    entry.pageIndex == page
+            val destination = chapterId?.let {
+                ReaderSeekDestination(chapterId = it, pageIndex = page)
             }
-            if (target >= 0) {
+            if (
+                destination != null &&
+                readerSeekDestinationIndex(state.entries, destination) >= 0
+            ) {
                 onResetZoom()
                 val token = seekGeneration.begin()
-                seekJob?.cancel()
                 controls.activeSeekTarget = page
-                seekJob = scope.launch {
-                    var completed = false
-                    try {
-                        pagerState.animateScrollToPage(target)
-                        completed = true
-                    } finally {
-                        if (seekGeneration.isCurrent(token)) {
-                            seekJob = null
-                            if (!completed) {
-                                controls.activeSeekTarget = null
-                            }
-                        }
-                    }
-                }
+                seekRequest = ReaderSeekRequest(
+                    token = token,
+                    destination = destination,
+                    windowVersion = state.windowVersion,
+                )
             } else {
+                seekGeneration.begin()
                 controls.activeSeekTarget = null
+                seekRequest = null
+            }
+        }
+    }
+
+    LaunchedEffect(seekRequest, state.entries, state.windowVersion) {
+        val request = seekRequest ?: return@LaunchedEffect
+        if (!seekGeneration.isCurrent(request.token)) {
+            if (seekRequest == request) seekRequest = null
+            return@LaunchedEffect
+        }
+        if (request.windowVersion != state.windowVersion) {
+            controls.activeSeekTarget = null
+            if (seekRequest == request) seekRequest = null
+            return@LaunchedEffect
+        }
+        val targetIndex = readerSeekDestinationIndex(state.entries, request.destination)
+        if (targetIndex < 0) {
+            controls.activeSeekTarget = null
+            if (seekRequest == request) seekRequest = null
+            return@LaunchedEffect
+        }
+        var outcome: ReaderSeekAnimationOutcome? = null
+        try {
+            outcome = runReaderSeekAnimation {
+                pagerState.animateScrollToPage(targetIndex)
+            }
+        } finally {
+            if (
+                outcome != null &&
+                seekRequest == request &&
+                seekGeneration.isCurrent(request.token)
+            ) {
+                seekRequest = null
+                if (outcome == ReaderSeekAnimationOutcome.INTERRUPTED) {
+                    controls.activeSeekTarget = null
+                }
             }
         }
     }
 
     LaunchedEffect(state.windowVersion) {
-        controls.activeSeekTarget = null
-        if (totalItems > 0) {
-            pagerState.scrollToPage(state.currentItemIndex.coerceIn(0, totalItems - 1))
+        if (seekRequest != null) {
+            seekGeneration.begin()
+            seekRequest = null
         }
+        controls.activeSeekTarget = null
+        syncedWindowVersion = READER_WINDOW_VERSION_UNSYNCED
+        val targetIndex = readerWindowSyncTargetIndex(
+            currentItemIndex = state.currentItemIndex,
+            totalItems = totalItems,
+        )
+        if (targetIndex != null) {
+            retryReaderScrollSync(
+                awaitIdle = { awaitReaderScrollIdle(pagerState) },
+                scroll = { pagerState.scrollToPage(targetIndex) },
+            )
+        }
+        syncedWindowVersion = state.windowVersion
     }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.isScrollInProgress }
             .distinctUntilChanged()
             .collect { inProgress ->
-                if (inProgress && seekJob == null) {
+                if (inProgress && seekRequest == null) {
                     controls.activeSeekTarget = null
                 }
             }
@@ -791,15 +945,17 @@ private fun PagedReader(
                 if (zoomed) {
                     onToggleChrome()
                 } else {
-                    val nextOnLeft = state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT
-                    when {
-                        tap.x < pageWidth * 0.32f -> {
-                            if (nextOnLeft) goForward() else goBackward()
-                        }
-                        tap.x > pageWidth * 0.68f -> {
-                            if (nextOnLeft) goBackward() else goForward()
-                        }
-                        else -> onToggleChrome()
+                    when (
+                        readerPagedTapAction(
+                            tapX = tap.x,
+                            pageWidth = pageWidth,
+                            nextOnLeft =
+                                state.readerSettings.direction == ReadingDirection.RIGHT_TO_LEFT,
+                        )
+                    ) {
+                        ReaderPagedTapAction.FORWARD -> goForward()
+                        ReaderPagedTapAction.BACKWARD -> goBackward()
+                        ReaderPagedTapAction.TOGGLE_CHROME -> onToggleChrome()
                     }
                 }
             },
@@ -897,18 +1053,24 @@ private fun VerticalReader(
         initialFirstVisibleItemIndex = initialPage.coerceIn(0, totalItems),
     )
     val scope = rememberCoroutineScope()
-    var seekJob by remember { mutableStateOf<Job?>(null) }
     val seekGeneration = remember { ReaderSeekGeneration() }
+    var seekRequest by remember { mutableStateOf<ReaderSeekRequest?>(null) }
+    val currentOnEntryChanged by rememberUpdatedState(onEntryChanged)
+    val currentOnVerticalScrollPositionChanged by rememberUpdatedState(
+        onVerticalScrollPositionChanged,
+    )
+    val currentOnPreloadNextChapter by rememberUpdatedState(onPreloadNextChapter)
+    val currentOnPreloadPreviousChapter by rememberUpdatedState(onPreloadPreviousChapter)
     DisposableEffect(Unit) {
         onDispose {
             seekGeneration.begin()
-            seekJob?.cancel()
-            seekJob = null
             controls.activeSeekTarget = null
         }
     }
     var zoomed by remember { mutableStateOf(false) }
-    var restoredWindowVersion by remember { mutableIntStateOf(-1) }
+    var restoredWindowVersion by remember {
+        mutableIntStateOf(READER_WINDOW_VERSION_UNSYNCED)
+    }
     var handledWindowVersion by remember { mutableIntStateOf(-1) }
     val hasNext = state.hasNextChapter || state.isPreloadingNext
 
@@ -934,12 +1096,20 @@ private fun VerticalReader(
         }
     }
 
-    LaunchedEffect(listState, state.entries, restoredWindowVersion) {
-        if (restoredWindowVersion != state.windowVersion) return@LaunchedEffect
+    LaunchedEffect(
+        listState,
+        state.entries,
+        restoredWindowVersion,
+        state.windowVersion,
+    ) {
+        if (!readerWindowIsSynced(restoredWindowVersion, state.windowVersion)) {
+            return@LaunchedEffect
+        }
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { index ->
-                (state.entries.getOrNull(index) as? ReaderEntry.Page)?.let { onEntryChanged(it.key) }
+                (state.entries.getOrNull(index) as? ReaderEntry.Page)
+                    ?.let { currentOnEntryChanged(it.key) }
             }
     }
 
@@ -953,7 +1123,7 @@ private fun VerticalReader(
             .distinctUntilChanged()
             .collect { last ->
                 val trigger = (totalItems - 2).coerceAtLeast(0)
-                if (last >= trigger) onPreloadNextChapter()
+                if (last >= trigger) currentOnPreloadNextChapter()
             }
     }
 
@@ -966,7 +1136,7 @@ private fun VerticalReader(
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { index ->
-                if (index <= 1) onPreloadPreviousChapter()
+                if (index <= 1) currentOnPreloadPreviousChapter()
             }
     }
 
@@ -988,34 +1158,71 @@ private fun VerticalReader(
         controls.onPrevious = { goBackward() }
         controls.onNext = { goForward() }
         controls.onSeek = { page ->
-            val target = state.entries.indexOfFirst { entry ->
-                entry is ReaderEntry.Page &&
-                    entry.chapter.id == chapterId &&
-                    entry.pageIndex == page
+            val destination = chapterId?.let {
+                ReaderSeekDestination(chapterId = it, pageIndex = page)
             }
-            if (target >= 0) {
+            if (
+                destination != null &&
+                readerSeekDestinationIndex(state.entries, destination) >= 0
+            ) {
                 onResetZoom()
                 val token = seekGeneration.begin()
-                seekJob?.cancel()
                 controls.activeSeekTarget = page
-                seekJob = scope.launch {
-                    var completed = false
-                    try {
-                        listState.animateScrollToItem(target)
-                        completed = true
-                    } finally {
-                        if (seekGeneration.isCurrent(token)) {
-                            seekJob = null
-                            if (!completed) {
-                                controls.activeSeekTarget = null
-                            }
-                        }
-                    }
-                }
+                seekRequest = ReaderSeekRequest(
+                    token = token,
+                    destination = destination,
+                    windowVersion = state.windowVersion,
+                )
             } else {
+                seekGeneration.begin()
                 controls.activeSeekTarget = null
+                seekRequest = null
             }
         }
+    }
+
+    LaunchedEffect(seekRequest, state.entries, state.windowVersion) {
+        val request = seekRequest ?: return@LaunchedEffect
+        if (!seekGeneration.isCurrent(request.token)) {
+            if (seekRequest == request) seekRequest = null
+            return@LaunchedEffect
+        }
+        if (request.windowVersion != state.windowVersion) {
+            controls.activeSeekTarget = null
+            if (seekRequest == request) seekRequest = null
+            return@LaunchedEffect
+        }
+        val targetIndex = readerSeekDestinationIndex(state.entries, request.destination)
+        if (targetIndex < 0) {
+            controls.activeSeekTarget = null
+            if (seekRequest == request) seekRequest = null
+            return@LaunchedEffect
+        }
+        var outcome: ReaderSeekAnimationOutcome? = null
+        try {
+            outcome = runReaderSeekAnimation {
+                listState.animateScrollToItem(targetIndex)
+            }
+        } finally {
+            if (
+                outcome != null &&
+                seekRequest == request &&
+                seekGeneration.isCurrent(request.token)
+            ) {
+                seekRequest = null
+                if (outcome == ReaderSeekAnimationOutcome.INTERRUPTED) {
+                    controls.activeSeekTarget = null
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(state.windowVersion) {
+        if (seekRequest != null) {
+            seekGeneration.begin()
+            seekRequest = null
+        }
+        controls.activeSeekTarget = null
     }
 
     LaunchedEffect(
@@ -1034,16 +1241,28 @@ private fun VerticalReader(
             handledWindowVersion != state.windowVersion ||
             restoredWindowVersion != state.windowVersion
         if (needsScroll && totalItems > 0) {
-            controls.activeSeekTarget = null
-            restoredWindowVersion = -1
-            if (restoreIndex != null) {
-                listState.scrollToItem(
-                    index = restoreIndex,
-                    scrollOffset = state.restoreScrollOffset.coerceAtLeast(0),
-                )
-            } else {
-                listState.scrollToItem(state.currentItemIndex.coerceIn(0, totalItems - 1))
+            if (seekRequest != null) {
+                seekGeneration.begin()
+                seekRequest = null
             }
+            controls.activeSeekTarget = null
+            restoredWindowVersion = READER_WINDOW_VERSION_UNSYNCED
+            val targetIndex = restoreIndex
+                ?: state.currentItemIndex.coerceIn(0, totalItems - 1)
+            val targetOffset = if (restoreIndex != null) {
+                state.restoreScrollOffset.coerceAtLeast(0)
+            } else {
+                0
+            }
+            retryReaderScrollSync(
+                awaitIdle = { awaitReaderScrollIdle(listState) },
+                scroll = {
+                    listState.scrollToItem(
+                        index = targetIndex,
+                        scrollOffset = targetOffset,
+                    )
+                },
+            )
             handledWindowVersion = state.windowVersion
         }
         restoredWindowVersion = state.windowVersion
@@ -1051,7 +1270,7 @@ private fun VerticalReader(
             .distinctUntilChanged()
             .drop(1)
             .collect { (index, offset) ->
-                onVerticalScrollPositionChanged(index, offset)
+                currentOnVerticalScrollPositionChanged(index, offset)
             }
     }
 
@@ -1059,7 +1278,7 @@ private fun VerticalReader(
         snapshotFlow { listState.isScrollInProgress }
             .distinctUntilChanged()
             .collect { inProgress ->
-                if (inProgress && seekJob == null) {
+                if (inProgress && seekRequest == null) {
                     controls.activeSeekTarget = null
                 }
             }
@@ -1181,6 +1400,9 @@ private fun ZoomableReader(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     val zoomed by remember { derivedStateOf { scale > READER_ZOOM_THRESHOLD } }
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnZoomChanged by rememberUpdatedState(onZoomChanged)
+    val currentVerticalPanEnabled by rememberUpdatedState(verticalPanEnabled)
     val scope = rememberCoroutineScope()
     val zoomAnimation = remember(scope) {
         ReaderZoomAnimator(scope) { transform ->
@@ -1199,7 +1421,7 @@ private fun ZoomableReader(
         onDispose { zoomAnimation.cancel() }
     }
 
-    LaunchedEffect(zoomed) { onZoomChanged(zoomed) }
+    LaunchedEffect(zoomed) { currentOnZoomChanged(zoomed) }
 
     Box(
         modifier = Modifier
@@ -1229,7 +1451,7 @@ private fun ZoomableReader(
                         } else if (scale > READER_ZOOM_THRESHOLD) {
                             val pan = event.calculatePan()
                             if (pan != Offset.Zero) {
-                                if (verticalPanEnabled) {
+                                if (currentVerticalPanEnabled) {
                                     // Paged mode: one finger pans the zoomed page in both
                                     // directions and never turns the page.
                                     offset = clampReaderZoomOffset(offset + pan, scale, containerSize)
@@ -1252,7 +1474,7 @@ private fun ZoomableReader(
             }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { onTap(it) },
+                    onTap = { currentOnTap(it) },
                     onDoubleTap = { position ->
                         val target = readerDoubleTapTarget(
                             currentScale = scale,

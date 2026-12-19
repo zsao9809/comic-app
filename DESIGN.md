@@ -14,7 +14,7 @@
 - **封面提供颜色。** 封面是 2:3 的印刷比例，默认 3dp 圆角、0.5dp 墨色描边、无投影；图片未到时显示按标题生成的色块、几何线和首字，而不是全屏 spinner。
 - **编辑标题用衬线，界面控件用系统 Sans。** 首页词标、Hero、SectionHeader 和页面大标题使用衬线；SubpageHeader、设置行和列表控件使用 Sans。Baimiao Serif 只有 Normal 一个字重；不要假设可以排粗体衬线。
 
-**记忆点（当前实现）：** 首页词标是 22sp 衬线“白描”加一枚 13dp 朱砂方印（`ui/components/Brand.kt:54-74`）；继续阅读卡是 `#263A57` 靛蓝面板，带半调圆点/大圆纹理和 2dp 进度线，不是玻璃渐变卡（`ui/components/Hero.kt:91-128`）。
+**记忆点（当前实现）：** 首页词标是 22sp 衬线“白描”加一枚 13dp 朱砂方印，只在首页作为品牌锚点；发现/书架/我的使用同字号同基线的页面标题（`ui/components/Brand.kt:145-169`）。继续阅读卡是 `#263A57` 靛蓝面板，带半调圆点/大圆纹理和 2dp 进度线，不是玻璃渐变卡（`ui/components/Hero.kt:91-128`）。
 
 **克制条款：** 不用玻璃拟态、彩色渐变标题、霓虹、铺满屏幕的阴影、SaaS 同质卡片、圆角胶囊导航。详情头图有一层垂直暗梯度，用途是保证压在图上的白字可读，不是装饰。
 
@@ -84,9 +84,9 @@ Source：`ui/theme/Type.kt:11-111`。数字格式为 size / line-height / weight
 | --- | --- | --- | --- | --- |
 | `displayLarge` | Serif | 42 / 52 | 400 | 基本未用；大数字/封面首字可扩展 |
 | `displayMedium` | Serif | 34 / 43 | 400 | 启动页“白描”、Onboarding 大标题 |
-| `displaySmall` | Serif | 28 / 37 | 400 | 个人页/发现/书架/详情/Onboarding 大标题；阅读器加载页另有显式 28sp |
+| `displaySmall` | Serif | 28 / 37 | 400 | 详情页/Onboarding 等大标题；阅读器加载页另有显式 28sp |
 | `headlineLarge` | Serif | 25 / 34 | 400 | 少用 |
-| `headlineMedium` | Serif | 22 / 30 | 400 | Wordmark、首页问候“今天，读点什么” |
+| `headlineMedium` | Serif | 22 / 30 | 400 | 首页「白描」词标、发现/书架/我的根页面标题（共用同一字号与基线） |
 | `headlineSmall` | Serif | 20 / 28 | 400 | SectionHeader、Hero 标题、空态标题 |
 | `titleLarge` | Sans | 18 / 25 | 600 | 来源名、列表主标题 |
 | `titleMedium` | Sans | 16 / 23 | 500 | 页面内小标题 |
@@ -143,14 +143,15 @@ Gap：token 与屏幕字面值并存，`pageLarge/sectionGap/rowGap/tight/touch`
 - 顶层页面内容最大宽度 760dp 并居中（`ui/navigation/MainNavigation.kt:264-280`）；详情、阅读器、设置等子页不套这个宽度，阅读器全屏。
 - 底部导航只出现在 首页/发现/书架/我的 四个 route；进入详情、阅读器、设置等自动隐藏（`MainNavigation.kt:62-87`）。高度 64dp + navigation bar inset，纸色背景，顶部 0.6dp 细线；选中项是 3dp 朱砂短线 + 墨色图标，不做胶囊底（`BottomBar.kt:61-135`）。
 - 封面固定 2:3。首页书架 rail 宽 92dp，普通横向 rail 宽 126dp，网格 3 列；发现页网格 3 列，≥600dp 变 5 列（`ExploreScreen.kt:108-112`）；书架 3 列，≥600dp 变 4 列，≥840dp 变 6 列（`LibraryScreen.kt:82-88`）。
-- 首页结构：Header（词标 + 搜索 + 日期 + 问候）→ ContinueReading / TodayPick → 书架 rail → 最近更新/热门分区。`latest` 最多 6 本、`popular` 最多 9 本（`HomeViewModel.kt:95-115`）；继续阅读只取最近 1 条历史。
+- 根页面页头：共享 `TopLevelHeaderRow` 结构（20dp 水平内边距、10dp 顶部、最小 48dp 高、左对齐基线一致）。首页保留「白描」词标 + 朱砂印 + 搜索；发现/书架/我的分别显示 22sp 衬线标题「发现」「书架」「我的」，不重复品牌词标（`ui/components/Brand.kt`）。
+- 首页结构：Header（词标 + 搜索）→ ContinueReading / TodayPick → 书架 rail → 最近更新/热门分区。`latest` 最多 6 本、`popular` 最多 9 本（`HomeViewModel.kt:95-115`）；继续阅读只取最近 1 条历史。
 - 详情页：380dp 固定头图，112×168dp 封面，主按钮 52dp，收藏是独立的 52dp 方形 toggle；章节行式列表默认倒序，首次 100 话，“加载更多章节”每次再取 100（`DetailsViewModel.kt:124-238`）。
 - 阅读器：上下两条半透明渐变 chrome 覆盖在页面上，3.2 秒后自动隐藏（`ReaderScreen.kt:126-131`）；顶栏返回、目录、设置，底栏页码 + Slider + 上一页/下一页。左右分页模式点击页面左/右 32% 翻页、中间切换 chrome，并按阅读方向镜像；纵向模式点击任意位置切换 chrome（`ReaderScreen.kt:455-470`、`:592-593`）。
 - 触控目标：主按钮 52dp、搜索/筛选 50dp、图标按钮走 Material 最小触控区；`touch=48dp` 目前仍只是 token。没有自动化触控目标检查。
 
 ## 5. Components（当前实现）
 
-- **Wordmark / SealMark**：`白描` 用 `headlineMedium` 22sp 衬线，右侧 13dp 朱砂方印，印内用 `paperRaised` 写“白”（`ui/components/Brand.kt:30-74`）。没有英文图形标。
+- **Wordmark / SealMark / TopLevelHeader**：`白描` 用 `headlineMedium` 22sp 衬线，右侧 13dp 朱砂方印，印内用 `paperRaised` 写“白”；仅首页显示。发现/书架/我的用共享 `TopLevelHeader` 显示同名页面标题，保持与词标相同的 22sp 衬线、边距和 48dp 行高（`ui/components/Brand.kt:54-169`）。没有英文图形标。
 - **ContinueReadingCard / TodayPickCard**：靛蓝 `#263A57`、5dp 圆角、94dp 2:3 封面、2dp 进度线、38dp 圆形前进按钮；整卡可点，圆钮用 content description 表达动作（`ui/components/Hero.kt:41-225`）。Hero 没有竖向折线；折线用于空态、个人页和关于页。
 - **MangaCover / MangaTile**：封面 2:3、默认 3dp、0.5dp 墨色描边、无阴影；占位为按标题生成的色块 + 大首字。Tile 标题 14sp/600，副标题 11sp（`ui/components/Cover.kt:40-104`、`MangaTile.kt:21-63`）。
 - **SectionHeader**：20sp 衬线标题 + 可选 13sp 副标题 + 右侧 14sp 靛蓝文字动作；没有胶囊“全部”（`ui/components/Common.kt:91-126`）。
@@ -192,7 +193,7 @@ Gap：token 与屏幕字面值并存，`pageLarge/sectionGap/rowGap/tight/touch`
 
 ## 8. Accessibility & performance（当前证据）
 
-- 已实现：封面 content description“《标题》封面”；阅读页“第 x 页，共 y 页”；主要交互图标有中文描述；目录/设置/翻页有 `CustomAccessibilityAction`；选择控件用 `selectable`/`toggleable` + role；页面容器可获焦。
+- 已实现：封面 content description“《标题》封面”；阅读页“第 x 页，共 y 页”；主要交互图标有中文描述；目录/设置/翻页有 `CustomAccessibilityAction`；选择控件用 `selectable`/`toggleable` + role；页面容器可获焦；根页面标题使用 `heading()`，首页词标合并为单一无障碍标题「白描，首页」，各根页只有一条 H1。
 - 未验证：没有提交 TalkBack 手动走查记录；没有 200% 字体缩放的截图或测试；截图脚本把 `font_scale` 固定为 1.0；没有系统高对比度专项。
 - 图片性能：Coil 3 单例，磁盘缓存 256MB（`cacheDir/baimiao_images`），crossfade 150ms（`AppContainer.kt:107-119`）；设置里可清内存 + 磁盘图片缓存。没有配置 RGB_565、内存缓存百分比或按屏宽采样。
 - 深色截图目前只有首页、详情、阅读器三张；设置、发现、书架、下载、Onboarding 的深色状态没有截图证据。

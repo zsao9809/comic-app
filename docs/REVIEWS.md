@@ -28,8 +28,8 @@
 
 ### 下载与离线
 
-- 没有前台服务；长章节在后台/Doze 可能被 WorkManager 推迟。暂停后继续会**从头下载**。
-- 并发实际固定 `Semaphore(2)`；`maxConcurrentChapters` 持久化且通过单测，但未接入 Worker/UI。
+- 没有前台服务；长章节在后台/Doze 可能被 WorkManager 推迟。暂停后继续会校验并复用已完成的页文件前缀，损坏/缺失页才重下。
+- 并发由 `DownloadConcurrencyLimiter` 按 `maxConcurrentChapters` 设置动态限制；UI 入口如未暴露仍为后续项。
 - 没有 `DownloadWorker`/`DownloadRepository` 的直接自动化测试；长下载、锁屏续传、进程被杀未验证。
 
 ### 阅读器与分页

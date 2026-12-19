@@ -8,6 +8,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.baimiao.reader.core.TimeProvider
 import com.baimiao.reader.core.model.SourceSpeedProber
+import com.baimiao.reader.data.download.DownloadConcurrencyLimiter
 import com.baimiao.reader.data.download.DownloadStore
 import com.baimiao.reader.data.local.BaimiaoDatabase
 import com.baimiao.reader.data.network.NetworkMonitor
@@ -17,6 +18,8 @@ import com.baimiao.reader.data.repository.DownloadRepository
 import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
+import com.baimiao.reader.data.source.JmComicProvider
+import com.baimiao.reader.data.source.JmComicProviderFactory
 import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.data.source.SourceSpeedTester
 import com.baimiao.reader.data.source.mangadex.ApiRateLimiter
@@ -24,27 +27,19 @@ import com.baimiao.reader.data.source.mangadex.MangaDexApiFactory
 import com.baimiao.reader.data.source.mangadex.MangaDexSource
 import com.baimiao.reader.data.source.copymanga.CopyMangaSource
 import com.baimiao.reader.data.source.dongman.DongmanSource
-import com.baimiao.reader.data.source.jmcomic.JmApi
-import com.baimiao.reader.data.source.jmcomic.JmConstants
-import com.baimiao.reader.data.source.jmcomic.JmCookieJar
-import com.baimiao.reader.data.source.jmcomic.JmDomainManager
-import com.baimiao.reader.data.source.jmcomic.JmImageDownloader
-import com.baimiao.reader.data.source.jmcomic.JmImageFetcher
-import com.baimiao.reader.data.source.jmcomic.JmcomicSource
 import com.baimiao.reader.data.source.manhuashe.ManhuasheSource
 import com.baimiao.reader.data.source.zaimanhua.ZaimanhuaSource
 import com.baimiao.reader.demo.DemoSeeder
 import com.baimiao.reader.demo.DemoSource
 import com.baimiao.reader.ui.screens.reader.CoilReaderImagePrefetcher
 import com.baimiao.reader.ui.screens.reader.ReaderImagePrefetcher
+import com.baimiao.reader.ui.screens.reader.ReaderProgressWriter
 import com.baimiao.reader.ui.screens.settings.AdultContentGate
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 
@@ -101,68 +96,15 @@ class AppContainer(context: Context) {
         .addInterceptor(ApiRateLimiter())
         .build()
 
-    private val jmCookieJar = JmCookieJar()
-
-    private val jmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Kept for app-level background work (for example the active-source age gate below). */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * JMComic uses separate API and image HTTP clients so API cookies never leak into image CDN
-     * requests, and each channel has its own timeouts; rate limiting is suspending and per-channel
-     * inside [JmApi] / [JmImageDownloader].
+     * Debug builds supply the live JMComic source, API clients and `jmimg://` fetcher from
+     * `src/debug`; release builds compile a no-op provider with no JM implementation or secrets.
      */
-    private val jmHeadersInterceptor = Interceptor { chain ->
-        val original = chain.request()
-        val request = original.newBuilder()
-            .header("user-agent", JmConstants.USER_AGENT)
-            .apply {
-                if (original.url.encodedPath.startsWith("/media/")) {
-                    header("x-requested-with", JmConstants.X_REQUESTED_WITH)
-                    header("referer", JmConstants.DEFAULT_REFERER)
-                }
-            }
-            .build()
-        chain.proceed(request)
-    }
-
-    private val jmApiClient: OkHttpClient = baseOkHttpClient.newBuilder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .cookieJar(jmCookieJar)
-        .connectTimeout(JmConstants.API_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .readTimeout(JmConstants.API_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .writeTimeout(JmConstants.API_WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .callTimeout(JmConstants.API_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .addInterceptor(jmHeadersInterceptor)
-        .build()
-
-    private val jmImageClient: OkHttpClient = baseOkHttpClient.newBuilder()
-        .connectTimeout(JmConstants.IMAGE_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .readTimeout(JmConstants.IMAGE_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .writeTimeout(JmConstants.IMAGE_WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .callTimeout(JmConstants.IMAGE_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        .addInterceptor(jmHeadersInterceptor)
-        .build()
-
-    private val jmDomains: JmDomainManager by lazy {
-        JmDomainManager(
-            client = jmApiClient,
-            prefs = appContext.getSharedPreferences(JmConstants.PREF_NAME, Context.MODE_PRIVATE),
-        )
-    }
-
-    private val jmApi: JmApi by lazy {
-        JmApi(client = jmApiClient, domains = jmDomains, backgroundScope = jmScope)
-    }
-
-    private val jmImageDownloader: JmImageDownloader by lazy {
-        JmImageDownloader(client = jmImageClient, domains = jmDomains)
-    }
-
-    private val jmcomicSource: JmcomicSource? = if (BuildConfig.DEBUG) {
-        JmcomicSource(api = jmApi, domains = jmDomains)
-    } else {
-        null
-    }
+    private val jmComicProvider: JmComicProvider =
+        JmComicProviderFactory.create(appContext, baseOkHttpClient)
 
     val database: BaimiaoDatabase = BaimiaoDatabase.build(appContext)
     val networkMonitor: NetworkMonitor = NetworkMonitor(appContext)
@@ -203,7 +145,7 @@ class AppContainer(context: Context) {
             manhuasheSource?.let(::add)
             zaimanhuaSource?.let(::add)
             copyMangaSource?.let(::add)
-            jmcomicSource?.let(::add)
+            jmComicProvider.source?.let(::add)
             demoSource?.let(::add)
         },
     )
@@ -214,10 +156,13 @@ class AppContainer(context: Context) {
     val settingsRepository: SettingsRepository = SettingsRepository.create(appContext)
 
     init {
-        jmScope.launch {
+        appScope.launch {
             val activeId = settingsRepository.current().activeSourceId
             val active = runCatching { sourceRegistry.get(activeId) }.getOrNull()
-            if (active?.isAdultContent == true && !AdultContentGate.isConfirmed(activeId)) {
+            if (active == null) {
+                // Persisted debug-only/removed source id: fall back to the default official source.
+                settingsRepository.setActiveSource(SourceRegistry.DEFAULT_SOURCE_ID)
+            } else if (active.isAdultContent && !AdultContentGate.isConfirmed(activeId)) {
                 settingsRepository.setActiveSource(SourceRegistry.DEFAULT_SOURCE_ID)
             }
         }
@@ -231,12 +176,16 @@ class AppContainer(context: Context) {
         database = database,
         time = time,
     )
+    val readerProgressWriter: ReaderProgressWriter = ReaderProgressWriter(
+        scope = appScope,
+        readingRepository = readingRepository,
+    )
     val searchHistoryRepository: SearchHistoryRepository = SearchHistoryRepository(
         dao = database.searchHistoryDao(),
         time = time,
     )
     val downloadStore: DownloadStore = DownloadStore(appContext)
-    val downloadSemaphore = Semaphore(permits = 2)
+    val downloadLimiter = DownloadConcurrencyLimiter()
     val downloadRepository: DownloadRepository by lazy {
         DownloadRepository(
             context = appContext,
@@ -245,13 +194,14 @@ class AppContainer(context: Context) {
             settingsRepository = settingsRepository,
             workManager = WorkManager.getInstance(appContext),
             time = time,
+            concurrencyLimiter = downloadLimiter,
         )
     }
 
     val imageLoader: ImageLoader by lazy {
         ImageLoader.Builder(appContext)
             .components {
-                add(JmImageFetcher(downloader = jmImageDownloader))
+                jmComicProvider.imageFetcherFactory?.let { factory -> add(factory) }
                 add(OkHttpNetworkFetcherFactory(callFactory = { okHttpClient }))
             }
             .diskCache {

@@ -84,7 +84,7 @@ class ProfileViewModelTest {
 
         assertEquals("咚漫", sourceDisplayName(registry, "dongman"))
         assertEquals("MangaDex", sourceDisplayName(registry, "mangadex"))
-        assertEquals("咚漫", sourceDisplayName(registry, "missing"))
+        assertEquals("内容源", sourceDisplayName(registry, "missing"))
     }
 
     private class TestSource(

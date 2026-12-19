@@ -1,5 +1,6 @@
 package com.baimiao.reader.ui.screens.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,17 +63,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.baimiao.reader.R
 import com.baimiao.reader.core.model.LibraryItem
+import com.baimiao.reader.core.model.toUserMessage
 import com.baimiao.reader.ui.components.BaimiaoSnackbarHost
-import com.baimiao.reader.ui.components.BrandHeader
 import com.baimiao.reader.ui.components.EmptyState
 import com.baimiao.reader.ui.components.InlineLoading
 import com.baimiao.reader.ui.components.MangaCover
-import com.baimiao.reader.core.model.toUserMessage
+import com.baimiao.reader.ui.components.TopLevelHeader
 import com.baimiao.reader.ui.theme.BaimiaoSpacing
 import com.baimiao.reader.ui.theme.BaimiaoTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -121,6 +124,26 @@ fun LibraryScreen(
         val next = if (key in selectedSet) selectedKeys - key else selectedKeys + key
         selectedKeys = next
         selectionMode = next.isNotEmpty()
+    }
+
+    val backAction = libraryBackAction(
+        hasPendingRemoval = pendingRemovalKeys.isNotEmpty(),
+        itemMenuOpen = menuKey != null,
+        sortMenuOpen = sortMenuOpen,
+        selectionActive = selectionMode || selectedKeys.isNotEmpty(),
+    )
+    BackHandler(enabled = backAction != LibraryBackAction.None) {
+        when (backAction) {
+            LibraryBackAction.DismissRemovalDialog -> pendingRemovalKeys = emptyList()
+            LibraryBackAction.DismissItemMenu -> menuKey = null
+            LibraryBackAction.DismissSortMenu -> sortMenuOpen = false
+            LibraryBackAction.ExitSelection -> {
+                selectionMode = false
+                selectedKeys = emptyList()
+                pendingRemovalKeys = emptyList()
+            }
+            LibraryBackAction.None -> Unit
+        }
     }
 
     LaunchedEffect(state.isLoading, state.allItems, selectedKeys, pendingRemovalKeys) {
@@ -183,10 +206,7 @@ fun LibraryScreen(
                     refreshCompleted = state.refreshCompleted,
                     refreshTotal = state.refreshTotal,
                     onCancel = viewModel::cancelCheckForUpdates,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = BaimiaoSpacing.page)
-                        .padding(top = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             BoxWithConstraints(
@@ -488,7 +508,8 @@ private fun LibraryHeader(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        BrandHeader(
+        TopLevelHeader(
+            title = stringResource(R.string.nav_library),
             modifier = Modifier.fillMaxWidth(),
         )
         if (isRefreshing) {
@@ -496,6 +517,7 @@ private fun LibraryHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = BaimiaoSpacing.page)
                     .testTag("library_update_progress"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -524,6 +546,32 @@ private fun LibraryHeader(
             }
         }
     }
+}
+
+internal enum class LibraryBackAction {
+    DismissRemovalDialog,
+    DismissItemMenu,
+    DismissSortMenu,
+    ExitSelection,
+    None,
+}
+
+/**
+ * Decides what system back should dismiss in the library screen. Overlays (the removal
+ * confirmation dialog, then open item/sort menus) take priority over selection mode; when
+ * nothing is active back is left to the system/default navigation.
+ */
+internal fun libraryBackAction(
+    hasPendingRemoval: Boolean,
+    itemMenuOpen: Boolean,
+    sortMenuOpen: Boolean,
+    selectionActive: Boolean,
+): LibraryBackAction = when {
+    hasPendingRemoval -> LibraryBackAction.DismissRemovalDialog
+    itemMenuOpen -> LibraryBackAction.DismissItemMenu
+    sortMenuOpen -> LibraryBackAction.DismissSortMenu
+    selectionActive -> LibraryBackAction.ExitSelection
+    else -> LibraryBackAction.None
 }
 
 @Composable

@@ -22,8 +22,12 @@ import com.baimiao.reader.testutil.FakeComicSource
 import com.baimiao.reader.testutil.MainDispatcherRule
 import com.baimiao.reader.testutil.FakePreferencesStore
 import com.baimiao.reader.ui.navigation.Destinations
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -33,6 +37,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -91,6 +96,7 @@ class ReaderViewModelTest {
     private fun createViewModel(
         chapterId: String = "m1-c2",
         imagePrefetcher: ReaderImagePrefetcher = ReaderImagePrefetcher { },
+        progressWriter: ReaderProgressWriter? = null,
     ): ReaderViewModel =
         createViewModel(
             handle = SavedStateHandle(
@@ -101,11 +107,13 @@ class ReaderViewModelTest {
                 ),
             ),
             imagePrefetcher = imagePrefetcher,
+            progressWriter = progressWriter,
         )
 
     private fun createViewModel(
         handle: SavedStateHandle,
         imagePrefetcher: ReaderImagePrefetcher = ReaderImagePrefetcher { },
+        progressWriter: ReaderProgressWriter? = null,
     ): ReaderViewModel =
         ReaderViewModel(
             savedStateHandle = handle,
@@ -114,6 +122,7 @@ class ReaderViewModelTest {
             downloadRepository = downloadReader,
             settingsRepository = settingsRepository,
             imagePrefetcher = imagePrefetcher,
+            progressWriter = progressWriter,
         ).also { viewModels += it }
 
     private fun createViewModelWithSource(
@@ -804,6 +813,180 @@ class ReaderViewModelTest {
         assertEquals(16, persisted.pageGap)
         assertFalse(persisted.showPageNumber)
         assertTrue(persisted.dataSaver)
+    }
+
+    @Test
+    fun `progress persists after viewModelScope cancellation through injected writer scope`() = runBlocking {
+        val dispatcher = QueuedDispatcher()
+        val writerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val viewModel = createViewModel(
+                progressWriter = ReaderProgressWriter(
+                    scope = writerScope,
+                    readingRepository = readingRepository,
+                ),
+            )
+            withTimeout(10_000) {
+                viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading }
+            }
+
+            viewModel.onPageChanged(2)
+
+            val scope = viewModel.viewModelScope
+            val scopeJob = scope.coroutineContext[Job]
+            scope.cancel()
+            scopeJob?.join()
+
+            // The queued write only runs after the ViewModel scope has been canceled.
+            dispatcher.release()
+
+            withTimeout(10_000) {
+                while (true) {
+                    val current = database.chapterProgressDao().find("fake", "m1-c2")
+                    if (current?.completed == true && current.pageIndex == 2) break
+                    delay(20)
+                }
+            }
+            val progress = database.chapterProgressDao().find("fake", "m1-c2")!!
+            assertTrue(progress.completed)
+            assertEquals(2, progress.pageIndex)
+
+            // Calls after viewModelScope cancellation still submit through the external writer.
+            viewModel.onPageChanged(1)
+            withTimeout(10_000) {
+                var savedPage = database.chapterProgressDao().find("fake", "m1-c2")?.pageIndex
+                while (savedPage != 1) {
+                    delay(20)
+                    savedPage = database.chapterProgressDao().find("fake", "m1-c2")?.pageIndex
+                }
+            }
+            val reread = database.chapterProgressDao().find("fake", "m1-c2")!!
+            assertTrue(reread.completed)
+            assertEquals(1, reread.pageIndex)
+        } finally {
+            writerScope.cancel()
+        }
+    }
+
+    @Test
+    fun `rapid page changes persist the latest page despite reordered writer dispatch`() = runBlocking {
+        val dispatcher = QueuedDispatcher()
+        val writerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val viewModel = createViewModel(
+                progressWriter = ReaderProgressWriter(
+                    scope = writerScope,
+                    readingRepository = readingRepository,
+                ),
+            )
+            withTimeout(10_000) {
+                viewModel.state.first { it.pages.isNotEmpty() && !it.isLoading }
+            }
+
+            viewModel.onPageChanged(0)
+            viewModel.onPageChanged(1)
+            viewModel.onPageChanged(2)
+
+            // Running the queued coroutine starts in reverse order still persists FIFO and skips
+            // snapshots whose page was superseded before their turn.
+            dispatcher.release(reverse = true)
+
+            withTimeout(10_000) {
+                while (true) {
+                    val current = database.chapterProgressDao().find("fake", "m1-c2")
+                    if (current?.completed == true && current.pageIndex == 2) break
+                    delay(20)
+                }
+            }
+            val progress = database.chapterProgressDao().find("fake", "m1-c2")!!
+            assertTrue(progress.completed)
+            assertEquals(2, progress.pageIndex)
+        } finally {
+            writerScope.cancel()
+        }
+    }
+
+    @Test
+    fun `progress writer skips stale snapshots and persists snapshots in FIFO order`() = runBlocking {
+        val dispatcher = QueuedDispatcher()
+        val writerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val writer = ReaderProgressWriter(
+                scope = writerScope,
+                readingRepository = readingRepository,
+            )
+            val manga = source.mangaList.first()
+            val chapterOne = source.chapterList.first { it.id == "m1-c1" }
+            val chapterTwo = source.chapterList.first { it.id == "m1-c2" }
+            writer.submit(
+                snapshot = ReaderProgressSnapshot(
+                    manga = manga,
+                    chapter = chapterOne,
+                    pageIndex = 2,
+                    pageCount = 3,
+                ),
+                isStillCurrent = { false },
+            )
+            writer.submit(
+                snapshot = ReaderProgressSnapshot(
+                    manga = manga,
+                    chapter = chapterTwo,
+                    pageIndex = 0,
+                    pageCount = 3,
+                ),
+            )
+            writer.submit(
+                snapshot = ReaderProgressSnapshot(
+                    manga = manga,
+                    chapter = chapterTwo,
+                    pageIndex = 2,
+                    pageCount = 3,
+                ),
+            )
+
+            dispatcher.release(reverse = true)
+
+            withTimeout(10_000) {
+                while (true) {
+                    val current = database.chapterProgressDao().find("fake", "m1-c2")
+                    if (current?.completed == true && current.pageIndex == 2) break
+                    delay(20)
+                }
+            }
+            assertNull(database.chapterProgressDao().find("fake", "m1-c1"))
+            val saved = database.chapterProgressDao().find("fake", "m1-c2")!!
+            assertEquals(2, saved.pageIndex)
+            assertTrue(saved.completed)
+        } finally {
+            writerScope.cancel()
+        }
+    }
+
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val tasks = ArrayDeque<Runnable>()
+        private var released = false
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            val runNow = synchronized(this) {
+                if (released) {
+                    true
+                } else {
+                    tasks.addLast(block)
+                    false
+                }
+            }
+            if (runNow) block.run()
+        }
+
+        fun release(reverse: Boolean = false) {
+            val pending = synchronized(this) {
+                released = true
+                val queued = if (reverse) tasks.toList().asReversed() else tasks.toList()
+                tasks.clear()
+                queued
+            }
+            pending.forEach { it.run() }
+        }
     }
 
     private class ControllableSource(

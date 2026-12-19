@@ -23,7 +23,10 @@ import com.baimiao.reader.data.repository.DownloadReader
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.ui.navigation.Destinations
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,7 +102,16 @@ class ReaderViewModel(
     private val downloadRepository: DownloadReader,
     private val settingsRepository: SettingsRepository,
     private val imagePrefetcher: ReaderImagePrefetcher = ReaderImagePrefetcher { },
+    /**
+     * Application-lifetime progress writer. Production wiring should pass a writer backed by an
+     * app-scoped CoroutineScope so pending saves survive ViewModel cancellation.
+     */
+    progressWriter: ReaderProgressWriter? = null,
 ) : ViewModel() {
+    private val progressSink: ReaderProgressWriter = progressWriter ?: ReaderProgressWriter(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        readingRepository = readingRepository,
+    )
     private val sourceId: String = savedStateHandle[Destinations.ARG_SOURCE_ID]
         ?: error("Missing sourceId")
     private val mangaId: String = savedStateHandle[Destinations.ARG_MANGA_ID]
@@ -112,7 +124,6 @@ class ReaderViewModel(
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
 
-    private val saveMutex = Mutex()
     private var lastReportedKey: String? = null
     private var pendingChapterId: String? = null
     private var pendingRefreshChapterId: String? = null
@@ -1113,22 +1124,18 @@ class ReaderViewModel(
         val section = current.sections.firstOrNull { it.chapter.id == chapter.id } ?: return
         val pageCount = section.pages.size
         if (pageCount <= 0) return
-        viewModelScope.launch {
-            runCatching {
-                saveMutex.withLock {
-                    val now = _state.value
-                    if (now.entries.getOrNull(now.currentItemIndex)?.key != entryKey) {
-                        return@withLock
-                    }
-                    readingRepository.saveProgress(
-                        manga = manga,
-                        chapter = chapter,
-                        pageIndex = page,
-                        pageCount = pageCount,
-                    )
-                }
-            }
-        }
+        progressSink.submit(
+            snapshot = ReaderProgressSnapshot(
+                manga = manga,
+                chapter = chapter,
+                pageIndex = page,
+                pageCount = pageCount,
+            ),
+            isStillCurrent = {
+                val now = _state.value
+                now.entries.getOrNull(now.currentItemIndex)?.key == entryKey
+            },
+        )
     }
 
     private fun trimSections(

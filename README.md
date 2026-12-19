@@ -56,10 +56,10 @@
 本地不执行 Android 构建。所有校验在 GitHub Actions 完成：
 
 ```bash
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
 ```
 
-- `verify`：单元 / Room / ViewModel 测试、Lint、debug APK、androidTest APK；失败报告保留 1 天
+- `verify`：单元 / Room / ViewModel 测试、Lint、debug APK、release 变体编译检查、androidTest APK；失败报告保留 1 天
 - `android-qa`：API 30 Emulator 上运行 6 个 Compose 旅程测试，并截图 18 个浅色 / 深色 / 阅读器 / 设置 / 隐私 / Onboarding 场景；测试失败也会继续截图以便定位
 - 截图与测试报告：Actions artifact（1 天）与 [docs/screenshots](docs/screenshots)
 - Release：仅在 `main` 上的手动 dispatch 或 `[release]` 提交，且 `verify` 通过后重新构建 debug APK 并更新技术预览 Release

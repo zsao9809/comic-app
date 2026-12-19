@@ -14,8 +14,11 @@ import com.baimiao.reader.core.model.Chapter
 import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.DownloadGroup
 import com.baimiao.reader.core.model.DownloadItem
-import com.baimiao.reader.core.model.DownloadStatus
 import com.baimiao.reader.core.model.Manga
+import com.baimiao.reader.data.download.DownloadConcurrencyLimiter
+import com.baimiao.reader.data.download.DownloadCoordinator
+import com.baimiao.reader.data.download.DownloadPageFiles
+import com.baimiao.reader.data.download.DownloadProgressSnapshot
 import com.baimiao.reader.data.download.DownloadStorage
 import com.baimiao.reader.data.download.DownloadStore
 import com.baimiao.reader.data.download.DownloadWorker
@@ -23,13 +26,14 @@ import com.baimiao.reader.data.local.DownloadDao
 import com.baimiao.reader.data.local.DownloadEntity
 import com.baimiao.reader.data.local.DownloadState
 import com.baimiao.reader.data.preferences.SettingsRepository
+import com.baimiao.reader.demo.DemoSource
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -37,34 +41,80 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 
-class DownloadRepository(
-    context: Context,
+class DownloadRepository private constructor(
     private val dao: DownloadDao,
     private val store: DownloadStore,
     private val settingsRepository: SettingsRepository,
-    private val workManager: WorkManager,
-    private val time: TimeProvider = TimeProvider.System,
-    private val availableBytesProvider: () -> Long = { availableBytes(context) },
-    private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scheduler: DownloadWorkScheduler,
+    private val time: TimeProvider,
+    private val availableBytesProvider: () -> Long,
+    private val backgroundScope: CoroutineScope,
+    private val concurrencyLimiter: DownloadConcurrencyLimiter,
 ) : DownloadReader {
+    constructor(
+        context: Context,
+        dao: DownloadDao,
+        store: DownloadStore,
+        settingsRepository: SettingsRepository,
+        workManager: WorkManager,
+        time: TimeProvider = TimeProvider.System,
+        availableBytesProvider: () -> Long = { availableBytes(context) },
+        backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        concurrencyLimiter: DownloadConcurrencyLimiter = DownloadConcurrencyLimiter(),
+    ) : this(
+        dao = dao,
+        store = store,
+        settingsRepository = settingsRepository,
+        scheduler = WorkManagerDownloadScheduler(workManager),
+        time = time,
+        availableBytesProvider = availableBytesProvider,
+        backgroundScope = backgroundScope,
+        concurrencyLimiter = concurrencyLimiter,
+    )
+
+    internal constructor(
+        dao: DownloadDao,
+        store: DownloadStore,
+        settingsRepository: SettingsRepository,
+        scheduler: DownloadWorkScheduler,
+        time: TimeProvider = TimeProvider.System,
+        availableBytesProvider: () -> Long = { Long.MAX_VALUE },
+        backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        concurrencyLimiter: DownloadConcurrencyLimiter = DownloadConcurrencyLimiter(),
+    ) : this(
+        dao = dao,
+        store = store,
+        settingsRepository = settingsRepository,
+        scheduler = scheduler,
+        time = time,
+        availableBytesProvider = availableBytesProvider,
+        backgroundScope = backgroundScope,
+        concurrencyLimiter = concurrencyLimiter,
+    )
+
     private val observerJob: Job
 
     init {
-        // Re-apply the current Wi-Fi-only policy to already queued chapters whenever the setting
-        // changes so the summary and the actual WorkManager constraints stay in sync.
+        // Re-apply download policy whenever preferences change: Wi-Fi-only constraints for queued
+        // work (only when that flag changes) and the live chapter concurrency ceiling for
+        // active/waiting workers.
+        var lastWifiOnly: Boolean? = null
         observerJob = settingsRepository.settings
-            .map { it.downloads.wifiOnly }
+            .map { it.downloads }
             .distinctUntilChanged()
             .catch { }
-            .onEach { wifiOnly ->
-                try {
-                    rescheduleQueued(wifiOnly)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // A transient scheduling/DB failure should not crash the observer or app.
+            .onEach { downloads ->
+                concurrencyLimiter.updateLimit(downloads.maxConcurrentChapters)
+                if (lastWifiOnly != downloads.wifiOnly) {
+                    lastWifiOnly = downloads.wifiOnly
+                    try {
+                        rescheduleQueued(downloads.wifiOnly)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A transient scheduling/DB failure should not crash the observer or app.
+                    }
                 }
             }
             .launchIn(backgroundScope)
@@ -110,91 +160,141 @@ class DownloadRepository(
     fun diskUsage(): Long = store.cachedBytes()
 
     suspend fun enqueue(manga: Manga, chapter: Chapter): DownloadItem {
-        val existing = dao.find(manga.sourceId, chapter.id)
-        if (existing?.state == DownloadState.COMPLETED.name) return existing.toItem()
-        val now = time.nowMillis()
-        val queued = DownloadEntity(
-            sourceId = manga.sourceId,
-            chapterId = chapter.id,
-            mangaId = manga.id,
-            mangaTitle = manga.title,
-            chapterTitle = chapter.displayTitle,
-            chapterNumber = chapter.number,
-            coverUrl = manga.coverUrl,
-            pageCount = chapter.pageCount.coerceAtLeast(1),
-            downloadedPages = existing?.downloadedPages ?: 0,
-            bytes = 0,
-            pageFiles = emptyList(),
-            state = DownloadState.QUEUED.name,
-            error = null,
-            createdAt = existing?.createdAt ?: now,
-            updatedAt = now,
-        )
+        val key = DownloadCoordinator.key(manga.sourceId, chapter.id)
+        val wifiOnly = settingsRepository.current().downloads.wifiOnly
         val storageError = DownloadStorage.checkFreeSpace(
             availableBytes = availableBytesProvider(),
             requiredBytes = DownloadStorage.MIN_ENQUEUE_FREE_BYTES,
         )
-        val entity = if (storageError != null) {
-            queued.copy(
-                state = DownloadState.FAILED.name,
-                error = storageError.description,
+        return DownloadCoordinator.control(key) {
+            val existing = dao.find(manga.sourceId, chapter.id)
+            if (existing?.state == DownloadState.COMPLETED.name) {
+                return@control existing.toItem()
+            }
+            val now = time.nowMillis()
+            val progress = if (existing != null) {
+                withContext(Dispatchers.IO) {
+                    DownloadPageFiles.verifiedProgress(
+                        store = store,
+                        entity = existing,
+                        maxPages = chapter.pageCount.coerceAtLeast(1),
+                    )
+                }
+            } else {
+                DownloadProgressSnapshot.Empty
+            }
+            val queued = DownloadEntity(
+                sourceId = manga.sourceId,
+                chapterId = chapter.id,
+                mangaId = manga.id,
+                mangaTitle = manga.title,
+                chapterTitle = chapter.displayTitle,
+                chapterNumber = chapter.number,
+                coverUrl = manga.coverUrl,
+                pageCount = chapter.pageCount.coerceAtLeast(1),
+                // Preserve only progress whose files still exist; never advertise cleared pages.
+                downloadedPages = progress.downloadedPages,
+                bytes = progress.bytes,
+                pageFiles = progress.pageFiles,
+                state = if (storageError != null) {
+                    DownloadState.FAILED.name
+                } else {
+                    DownloadState.QUEUED.name
+                },
+                error = storageError?.description,
+                createdAt = existing?.createdAt ?: now,
+                updatedAt = now,
             )
-        } else {
-            queued
+            dao.upsert(queued)
+            val name = workName(queued.sourceId, queued.chapterId)
+            if (storageError != null) {
+                scheduler.cancel(name)
+            } else {
+                scheduler.enqueue(name, replace = true, entity = queued, wifiOnly = wifiOnly)
+            }
+            queued.toItem()
         }
-        dao.upsert(entity)
-        if (storageError != null) {
-            workManager.cancelUniqueWork(workName(entity.sourceId, entity.chapterId))
-        } else {
-            schedule(entity, replace = true)
-        }
-        return entity.toItem()
     }
 
     suspend fun pause(item: DownloadItem) {
-        dao.updateState(
-            sourceId = item.sourceId,
-            chapterId = item.chapterId,
-            state = DownloadState.PAUSED.name,
-            error = null,
-            updatedAt = time.nowMillis(),
-        )
-        workManager.cancelUniqueWork(workName(item.sourceId, item.chapterId))
+        val key = DownloadCoordinator.key(item.sourceId, item.chapterId)
+        DownloadCoordinator.control(key) {
+            // Only active rows become PAUSED; a completed or already-paused/failed row is left
+            // untouched. Invalidating the active token above makes any in-flight worker stale.
+            dao.updateStateIfActive(
+                sourceId = item.sourceId,
+                chapterId = item.chapterId,
+                state = DownloadState.PAUSED.name,
+                error = null,
+                updatedAt = time.nowMillis(),
+            )
+            scheduler.cancel(workName(item.sourceId, item.chapterId))
+        }
     }
 
     suspend fun resume(item: DownloadItem): Boolean {
-        val entity = dao.find(item.sourceId, item.chapterId) ?: return false
-        if (entity.state == DownloadState.COMPLETED.name) return false
+        val key = DownloadCoordinator.key(item.sourceId, item.chapterId)
+        val wifiOnly = settingsRepository.current().downloads.wifiOnly
         val storageError = DownloadStorage.checkFreeSpace(
             availableBytes = availableBytesProvider(),
             requiredBytes = DownloadStorage.MIN_ENQUEUE_FREE_BYTES,
         )
-        if (storageError != null) {
-            workManager.cancelUniqueWork(workName(item.sourceId, item.chapterId))
-            dao.updateState(
+        return DownloadCoordinator.control(key) {
+            val entity = dao.find(item.sourceId, item.chapterId) ?: return@control false
+            if (entity.state == DownloadState.COMPLETED.name) return@control false
+            val now = time.nowMillis()
+            val progress = withContext(Dispatchers.IO) {
+                DownloadPageFiles.verifiedProgress(store, entity)
+            }
+            val targetState = if (storageError != null) {
+                DownloadState.FAILED.name
+            } else {
+                DownloadState.QUEUED.name
+            }
+            val rows = dao.updateProgressIfState(
                 sourceId = item.sourceId,
                 chapterId = item.chapterId,
-                state = DownloadState.FAILED.name,
-                error = storageError.description,
-                updatedAt = time.nowMillis(),
+                expectedState = entity.state,
+                downloadedPages = progress.downloadedPages,
+                bytes = progress.bytes,
+                pageFiles = progress.pageFiles,
+                state = targetState,
+                error = storageError?.description,
+                updatedAt = now,
             )
-            return false
+            if (rows == 0) return@control false
+            val name = workName(entity.sourceId, entity.chapterId)
+            if (storageError != null) {
+                scheduler.cancel(name)
+                false
+            } else {
+                scheduler.enqueue(
+                    name = name,
+                    replace = true,
+                    entity = entity.copy(
+                        downloadedPages = progress.downloadedPages,
+                        bytes = progress.bytes,
+                        pageFiles = progress.pageFiles,
+                        state = targetState,
+                        error = null,
+                        updatedAt = now,
+                    ),
+                    wifiOnly = wifiOnly,
+                )
+                true
+            }
         }
-        dao.updateState(
-            sourceId = item.sourceId,
-            chapterId = item.chapterId,
-            state = DownloadState.QUEUED.name,
-            error = null,
-            updatedAt = time.nowMillis(),
-        )
-        schedule(entity, replace = true)
-        return true
     }
 
-    suspend fun delete(item: DownloadItem) = withContext(Dispatchers.IO) {
-        workManager.cancelUniqueWork(workName(item.sourceId, item.chapterId))
-        store.clearChapter(item.sourceId, item.mangaId, item.chapterId)
-        dao.delete(item.sourceId, item.chapterId)
+    suspend fun delete(item: DownloadItem) {
+        val key = DownloadCoordinator.key(item.sourceId, item.chapterId)
+        DownloadCoordinator.control(key) {
+            scheduler.cancel(workName(item.sourceId, item.chapterId))
+            withContext(Dispatchers.IO) {
+                store.clearChapter(item.sourceId, item.mangaId, item.chapterId)
+            }
+            dao.delete(item.sourceId, item.chapterId)
+        }
     }
 
     suspend fun deleteGroup(group: DownloadGroup) {
@@ -234,40 +334,14 @@ class DownloadRepository(
     private suspend fun rescheduleQueued(wifiOnly: Boolean) {
         dao.queued()
             .filter { it.state == DownloadState.QUEUED.name }
-            .forEach { entity -> schedule(entity, replace = true, wifiOnly = wifiOnly) }
-    }
-
-    private suspend fun schedule(entity: DownloadEntity, replace: Boolean) {
-        schedule(entity, replace, settingsRepository.current().downloads.wifiOnly)
-    }
-
-    private fun schedule(entity: DownloadEntity, replace: Boolean, wifiOnly: Boolean) {
-        val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(
-                Data.Builder()
-                    .putString(DownloadWorker.KEY_SOURCE_ID, entity.sourceId)
-                    .putString(DownloadWorker.KEY_MANGA_ID, entity.mangaId)
-                    .putString(DownloadWorker.KEY_CHAPTER_ID, entity.chapterId)
-                    .build(),
-            )
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(
-                        if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED,
-                    )
-                    .build(),
-            )
-            .setBackoffCriteria(
-                BackoffPolicy.EXPONENTIAL,
-                30,
-                TimeUnit.SECONDS,
-            )
-            .build()
-        workManager.enqueueUniqueWork(
-            workName(entity.sourceId, entity.chapterId),
-            if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
-            request,
-        )
+            .forEach { entity ->
+                scheduler.enqueue(
+                    name = workName(entity.sourceId, entity.chapterId),
+                    replace = true,
+                    entity = entity,
+                    wifiOnly = wifiOnly,
+                )
+            }
     }
 
     private fun workName(sourceId: String, chapterId: String): String =
@@ -287,4 +361,61 @@ class DownloadRepository(
             return String.format(java.util.Locale.CHINA, "%.2f GB", mb / 1024.0)
         }
     }
+}
+
+/** Small seam over WorkManager so repository state transitions can be unit-tested. */
+internal interface DownloadWorkScheduler {
+    fun enqueue(name: String, replace: Boolean, entity: DownloadEntity, wifiOnly: Boolean)
+
+    fun cancel(name: String)
+}
+
+private class WorkManagerDownloadScheduler(
+    private val workManager: WorkManager,
+) : DownloadWorkScheduler {
+    override fun enqueue(
+        name: String,
+        replace: Boolean,
+        entity: DownloadEntity,
+        wifiOnly: Boolean,
+    ) {
+        val request = OneTimeWorkRequestBuilder<DownloadWorker>()
+            .setInputData(
+                Data.Builder()
+                    .putString(DownloadWorker.KEY_SOURCE_ID, entity.sourceId)
+                    .putString(DownloadWorker.KEY_MANGA_ID, entity.mangaId)
+                    .putString(DownloadWorker.KEY_CHAPTER_ID, entity.chapterId)
+                    .build(),
+            )
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(downloadNetworkType(entity.sourceId, wifiOnly))
+                    .build(),
+            )
+            .setBackoffCriteria(
+                BackoffPolicy.EXPONENTIAL,
+                30,
+                TimeUnit.SECONDS,
+            )
+            .build()
+        workManager.enqueueUniqueWork(
+            name,
+            if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+            request,
+        )
+    }
+
+    override fun cancel(name: String) {
+        workManager.cancelUniqueWork(name)
+    }
+}
+
+/**
+ * Local demo pages are packaged resources and need no network, so their queued work must run even
+ * offline; remote sources keep the Wi-Fi-only / connected policy.
+ */
+internal fun downloadNetworkType(sourceId: String, wifiOnly: Boolean): NetworkType = when {
+    sourceId == DemoSource.SOURCE_ID -> NetworkType.NOT_REQUIRED
+    wifiOnly -> NetworkType.UNMETERED
+    else -> NetworkType.CONNECTED
 }

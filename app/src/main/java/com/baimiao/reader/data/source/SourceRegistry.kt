@@ -1,5 +1,7 @@
 package com.baimiao.reader.data.source
 
+import com.baimiao.reader.core.model.SourceException
+
 class SourceRegistry(sources: List<ComicSource>) {
     private val byId = sources.associateBy { it.id }
 
@@ -18,7 +20,14 @@ class SourceRegistry(sources: List<ComicSource>) {
         byId[DEFAULT_SOURCE_ID] ?: all.firstOrNull()
             ?: error("At least one comic source must be registered")
 
-    fun get(id: String): ComicSource = byId[id] ?: default
+    /**
+     * Resolves [id] strictly. A source that is missing from this build (for example a debug-only
+     * source in release, or a source removed after history/library entries were saved) must never
+     * silently resolve to Dongman: callers either catch [SourceException.NotFound] (UI displays
+     * unavailable/empty state) or propagate it as a normal source failure.
+     */
+    fun get(id: String): ComicSource =
+        byId[id] ?: throw SourceException.NotFound()
 
     fun contains(id: String): Boolean = byId.containsKey(id)
 
