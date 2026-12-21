@@ -109,7 +109,7 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 | `release` | `main` 上的手动 `workflow_dispatch` 或 `[release]` 提交，且 `verify` 通过；自行构建 APK，不依赖 artifact 下载 | `baimiao-1.0.0-preview.apk` + `SHA256SUMS.txt` 到 GitHub Release | Release 资产 |
 
 - 所有 `upload-artifact` 都是 `retention-days: 1`，没有更长的测试产物保留；配额耗尽时 `continue-on-error` 让 verify 仍然通过。
-- `cleanup.yml` 每 6 小时运行一次，删除超过 24 小时的 artifact 和 cache；0.5GB 是运营目标，不是平台保证（见 [CI_STORAGE.md](CI_STORAGE.md)）。
+- `cleanup.yml` 已移除定时触发，只保留手动 `workflow_dispatch`；artifact 采用 1 天保留期自动过期。0.5GB 是运营目标，不是平台保证（见 [CI_STORAGE.md](CI_STORAGE.md)）。
 - Gradle cache 显式关闭（`cache-disabled: true`）；不提交 `build/`、APK、AVD snapshot 或视频。
 
 ## 4. 截图清单（18）
