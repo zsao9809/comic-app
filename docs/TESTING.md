@@ -4,26 +4,27 @@
 
 ## 0. 证据边界
 
-- 当前树有 **593 个 JVM/Robolectric `@Test`（76 个测试类）**：`app/src/test` 511 个 / 65 个类，`app/src/testDebug` 82 个 / 11 个类（JM 源集）；另有 **6 个仪器化 `@Test`（1 个类）**，合计 599。
+- 当前树有 **629 个 JVM/Robolectric `@Test`（77 个测试类）**：`app/src/test` 547 个 / 66 个类，`app/src/testDebug` 82 个 / 11 个类（JM 源集）；另有 **6 个仪器化 `@Test`（1 个类）**，合计 635。本轮新增 36 个源多线路容错测试（`SourceEndpointPoolTest` 17 + 三源 17 + 协议错误解析 2）。
+- 本轮改动在 preview.111 之后，未触发云端 CI（GitHub Actions 配额耗尽，无法运行完整 `verify`）。新增/相关源测试已用本地纯 JVM harness（真实 OkHttp 4.12.0 / MockWebServer / kotlinx-serialization 1.7.3 / Jsoup 1.18.1 / JUnit 4，不跑 Gradle）编译并运行 80 个（9 个测试类：端点池 17、三源 33、三源解析器 16、`SourceSpeedEndpointsTest` 6、`SourceSpeedTesterTest` 8）全部通过；629 是当前树静态 `@Test` 计数，尚待计费周期恢复后的云端 verify 复验。
 - WebDAV 跨端同步相关 JVM/Robolectric 测试共 156 个（后端 98 + UI/ViewModel/文件名/URI 58；同步 UI 改版将配置表单拆出后新增 23 个），逐类明细见 [2026-12-19-webdav-sync.md](2026-12-19-webdav-sync.md)。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
-- 最近一次云端发布 run `50514986622`（2026-12-20，preview.111）的 `verify` 与 `Publish technical preview` 通过：593 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，发布 `1.0.0-preview.111`（`versionCode=111`），包含我的页只保留 WebDAV 列表入口并重排设置、详情状态卡右侧状态垂直居中、首页封面进详情与「继续阅读」小字恢复。
+- 最近一次云端发布 run `50514986622`（2026-12-20，preview.111，改动前）的 `verify` 与 `Publish technical preview` 通过：593 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，发布 `1.0.0-preview.111`（`versionCode=111`），包含我的页只保留 WebDAV 列表入口并重排设置、详情状态卡右侧状态垂直居中、首页封面进详情与「继续阅读」小字恢复。
 
 ## 1. 测试分层
 
 | 层 | 数量 | 位置 / 方式 | 覆盖 |
 | --- | ---: | --- | --- |
-| JVM / Robolectric / ViewModel 单元 | 593（76 类） | `app/src/test` 511 + `app/src/testDebug` 82；JUnit 4 + `runTest` + Robolectric（`@Config(sdk=[34])`）+ 内存 Room + MockWebServer | 来源解析与 JM、同步包 / 合并 / 恢复 / WebDAV / 凭据 / ViewModel、下载、阅读器、历史、设置、发现、首页、书架 |
+| JVM / Robolectric / ViewModel 单元 | 629（77 类） | `app/src/test` 547 + `app/src/testDebug` 82；JUnit 4 + `runTest`/`runBlocking` + Robolectric（`@Config(sdk=[34])`）+ 内存 Room + MockWebServer | 来源解析与 JM、三源端点池 / 失败切换、同步包 / 合并 / 恢复 / WebDAV / 凭据 / ViewModel、下载、阅读器、历史、设置、发现、首页、书架 |
 | Compose instrumentation | 6 | `BaimiaoUiTest`，AndroidJUnit4 | 演示源主链路、搜索与顶栏切换、搜索筛选、设置 / 隐私、Onboarding、书架滚动 |
 | Emulator 截图 | 18 场景 | `scripts/capture-screenshots.sh` + adb | 非像素断言的视觉证据 |
 
-说明：`app/src/test` 有 70 个 `.kt`，其中 4 个是 `testutil` 辅助类、1 个是 `SyncFakeCoordinator` 测试替身，不含 `@Test`；实际单元/Robolectric 测试类为 65 + 11 = 76 个，加 1 个仪器化类，共 77 个测试类。
+说明：`app/src/test` 有 71 个 `.kt`，其中 4 个是 `testutil` 辅助类、1 个是 `SyncFakeCoordinator` 测试替身，不含 `@Test`；实际单元/Robolectric 测试类为 66 + 11 = 77 个，加 1 个仪器化类，共 78 个测试类。
 
 ### 分组数量（可核对）
 
 | 范围 | `@Test` | 说明 |
 | --- | ---: | --- |
-| 来源解析 / 来源 / JM（含 `testDebug`） | 156 | MockWebServer / fixtures：MangaDex、咚漫、漫画社、再漫画、拷贝漫画、源注册与测速、JM 11 个源集测试类（82） |
+| 来源解析 / 来源 / JM（含 `testDebug`） | 192 | MockWebServer / fixtures：MangaDex、咚漫、漫画社、再漫画、拷贝漫画、源注册与测速、端点池 / 失败切换 / 协议校验（36）、JM 11 个源集测试类（82） |
 | 下载与本地存储状态 | 36 | 下载协调器、条件 DAO 迁移、暂停/继续/取消、路径安全、状态文案、下载仓库状态 |
 | Room / Repository / 偏好 | 25 | 阅读事务、书架合并、设置、搜索历史、基础 DAO |
 | WebDAV 同步后端 | 98 | 以下 8 个类 |
@@ -31,7 +32,7 @@
 | 阅读器 | 59 | 呈现、进度条、缩放、ReaderViewModel |
 | Demo 演示源 | 4 | 确定性标题、章节页数、搜索 |
 | 其他 ViewModel / UI / core | 157 | 首页、发现、详情、历史、书架、搜索、设置、个人页、作者搜索、章节标题等 |
-| **合计** | **593** | `app/src/test` 511 + `app/src/testDebug` 82 |
+| **合计** | **629** | `app/src/test` 547 + `app/src/testDebug` 82 |
 
 ### WebDAV 跨端同步测试（156）
 
@@ -49,6 +50,17 @@
 | `ui/screens/settings/SyncViewModelTest` | 25 | 共享配置摘要、刷新 / 保存后提示、三个同步操作与文件操作、进度 / 锁、取消与脱敏 |
 | `ui/screens/settings/SyncViewModelUriTest` | 6 | Robolectric `Uri`：文件导出 / 导入 / 覆盖导入 / 清空 |
 | `ui/screens/settings/SyncExportFileNameTest` | 2 | `baimiao-sync-YYYYMMDD-HHmm.json` 补零与格式 |
+
+### 源多线路容错测试（36）
+
+| 测试类 | `@Test` | 说明 |
+| --- | ---: | --- |
+| `data/source/SourceEndpointPoolTest` | 17 | 主线路失败切备用并成为首选、偏好跨实例持久化与非法值忽略、冷却跳过与到期重试、全部失败与全冷却恢复、`NotFound` 不冷却、混合 `NotFound` 与真实故障时保留真实错误、`reset()`、在途请求在重置后完成不回写偏好 / 冷却、单次尝试超时、总预算上限、外层取消 / 超时透传、去重、指数退避上限、冷却排序、空候选拒绝 |
+| `data/source/manhuashe/ManhuasheSourceTest` | 9（+3） | 主站 500 自动切 `311s.com` 候选并粘住、重置后回到主站；200 非内容 HTML 在详情 / 阅读页 / 列表均切备用且不污染缓存，相对资源按胜出候选解析；备用候选测速探针 ID / 名称 / Referer |
+| `data/source/zaimanhua/ZaimanhuaSourceTest` | 12（+6） | 非 JSON 解析失败与 500 切换、粘住与重置；偏好跨实例持久化；详情瞬时失败重试一次；备用候选测速；默认 `v4api` / `v3api` 探针 |
+| `data/source/copymanga/CopyMangaSourceTest` | 12（+8） | `chapter2` 接口优先、API 候选失败切换 / 重置、空 API 负载视为候选失败、页面 API 候选切换且不触网页、API 全失败切网页 AES 解密、API 与网页均失败时保留网页错误、候选测速、默认 10 个探针 |
+| `data/source/zaimanhua/ZaimanhuaParserTest` | 6（+1） | `errno != 0` / 缺少 `data` 的列表、详情、阅读页响应映射为 `Parse`；下架详情仍为 `NotFound` |
+| `data/source/copymanga/CopyMangaParserTest` | 6（+1） | 非 200 `code` 与缺少 `results` / `chapter` 的响应映射为 `Parse`；正常列表 / 详情 / 章节 / 阅读页映射不回归 |
 
 ### 仪器化 Compose（6）
 
@@ -141,6 +153,7 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 - **没有真实 MangaDex 网络测试**：source 测试全部是 MockWebServer/fixtures，不访问第三方内容；真实限流、图片 CDN、中文章节可用性没有自动化 smoke test。
 - **Room**：跨端同步的 DAO（`clear/all`）与 LWW 事务由 `SyncRepositoryTest` 在 CI 中以 Robolectric + 内存 Room 执行；没有 migration 测试（当前 version 1），没有并发/大库/磁盘满场景。
 - **设备/API 矩阵**：emulator 只有 API 30 x86_64；Robolectric 固定 sdk 34；没有 API 26/35/36、真机、低内存、旋转、进程死亡测试。
+- **源多线路容错**：仅通过本地纯 JVM MockWebServer harness 与静态审查验证；未做真实网络长时故障切换 / 冷却恢复 smoke，也未在云端 CI 运行当前树；第三方候选域名可能变化，需要后续维护。
 - **WebDAV 跨端同步**：`WebDavClientTest` 通过内部测试端点对 MockWebServer 本地 HTTP 端口验证传输，公开入口仍硬性要求 HTTPS；真实 HTTPS WebDAV 服务商互操作、真实 Android Keystore（非 Robolectric）以及桌面端 ↔ Android 真机往返尚无自动化 / 人工记录。`ProfileScreen` 同步入口 / `SyncScreen` / `SyncConfigScreen` 的 Compose 交互与弹窗无 instrumentation；v1 无墓碑 / ETag / 并发锁 / 自动同步。
 - **无障碍**：没有 TalkBack 手动记录；没有 font scale 200%、高对比度或 RTL UI 测试。Compose 测试只验证 tag 可见/可点，不验证朗读顺序。
 - **截图**：无 pixel diff、无基线、无失败阈值；只校验 PNG 头/大小/数量与 FATAL EXCEPTION。深色覆盖不完整。

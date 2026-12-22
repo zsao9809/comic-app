@@ -16,7 +16,7 @@ internal data class ManhuasheMangaPage(
 internal class ManhuasheParser(
     private val sourceId: String = "manhuashe",
 ) {
-    fun parseCards(html: String): List<Manga> {
+    fun parseCards(html: String, baseUrl: String = DEFAULT_BASE_URL): List<Manga> {
         val document = Jsoup.parse(html)
         return document.select("div.comic-item").mapNotNull { item ->
             val link = item.selectFirst("h3 a[href*=/comic_]")
@@ -31,7 +31,7 @@ internal class ManhuasheParser(
                 sourceId = sourceId,
                 id = id,
                 title = title,
-                coverUrl = absolute(item.selectFirst("a.comic-cover img[src]")?.attr("src")),
+                coverUrl = absolute(item.selectFirst("a.comic-cover img[src]")?.attr("src"), baseUrl),
                 author = item.selectFirst("p.comic-author")?.text()?.trim()?.takeIf { it.isNotEmpty() },
                 status = when {
                     item.selectFirst("span.update-badge")?.text()?.contains("完结") == true ->
@@ -47,7 +47,11 @@ internal class ManhuasheParser(
         }.distinctBy { it.id }
     }
 
-    fun parseMangaPage(html: String, mangaId: String): ManhuasheMangaPage {
+    fun parseMangaPage(
+        html: String,
+        mangaId: String,
+        baseUrl: String = DEFAULT_BASE_URL,
+    ): ManhuasheMangaPage {
         val document = Jsoup.parse(html)
         val title = document.selectFirst(".comic-main-info h1")?.text()?.trim()?.takeIf { it.isNotEmpty() }
             ?: document.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotEmpty() }
@@ -55,6 +59,7 @@ internal class ManhuasheParser(
         val cover = absolute(
             document.selectFirst(".comic-cover-large img[src]")?.attr("src")
                 ?: document.selectFirst("meta[property=og:image]")?.attr("content"),
+            baseUrl,
         )
         val stats = document.select(".comic-stats .stat-item span").map { it.text().trim() }
         val author = stats.firstOrNull { it.startsWith("作者") }
@@ -114,11 +119,14 @@ internal class ManhuasheParser(
         return ManhuasheMangaPage(manga = manga, chapters = chapters)
     }
 
-    fun parsePages(html: String): List<ComicPage> {
+    fun parsePages(html: String, baseUrl: String = DEFAULT_BASE_URL): List<ComicPage> {
         val document = Jsoup.parse(html)
         return document.select("div.comic-content img.comic-image")
             .mapNotNull { image ->
-                absolute(image.attr("src").takeIf { it.isNotBlank() } ?: image.attr("data-src"))
+                absolute(
+                    image.attr("src").takeIf { it.isNotBlank() } ?: image.attr("data-src"),
+                    baseUrl,
+                )
             }
             .distinct()
             .mapIndexed { index, url -> ComicPage(index = index, imageUrl = url) }
@@ -150,18 +158,20 @@ internal class ManhuasheParser(
         return title
     }
 
-    private fun absolute(raw: String?): String? {
+    private fun absolute(raw: String?, baseUrl: String): String? {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val origin = baseUrl.trimEnd('/')
         return when {
             value.startsWith("//") -> "https:$value"
-            value.startsWith("/") -> "https://www.311s.com$value"
+            value.startsWith("/") -> "$origin$value"
             value.startsWith("http://") -> "https://" + value.removePrefix("http://")
             value.startsWith("https://") -> value
-            else -> "https://www.311s.com/$value"
+            else -> "$origin/$value"
         }
     }
 
     private companion object {
+        const val DEFAULT_BASE_URL = "https://www.311s.com"
         val COMIC_LINK = Regex("""/comic_(\d+)\.html""")
         val CHAPTER_LINK = Regex("""/chapter_(\d+_\d+)\.html""")
         val TAG_LINK = Regex("""/category/tags/(\d+)""")

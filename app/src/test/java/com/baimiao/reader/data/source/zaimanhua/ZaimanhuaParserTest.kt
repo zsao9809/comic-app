@@ -3,6 +3,7 @@ package com.baimiao.reader.data.source.zaimanhua
 import com.baimiao.reader.core.model.PublicationStatus
 import com.baimiao.reader.core.model.SourceException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ZaimanhuaParserTest {
@@ -145,6 +146,22 @@ class ZaimanhuaParserTest {
 
         assertEquals(emptyList<com.baimiao.reader.core.model.Chapter>(), page.chapters)
         assertEquals("星海", page.manga.title)
+    }
+
+    @Test
+    fun `protocol error envelopes map to parse errors`() {
+        val list = runCatching {
+            parser.parseList("""{"errno":500,"errmsg":"busy","data":null}""")
+        }.exceptionOrNull()
+        assertTrue("expected Parse, was $list", list is SourceException.Parse)
+        val detail = runCatching {
+            parser.parseDetail("""{"errno":500,"data":null}""", mangaId = "42")
+        }.exceptionOrNull()
+        assertTrue("expected Parse, was $detail", detail is SourceException.Parse)
+        val pages = runCatching {
+            parser.parsePages("""{"errno":500,"data":null}""")
+        }.exceptionOrNull()
+        assertTrue("expected Parse, was $pages", pages is SourceException.Parse)
     }
 
     @Test(expected = SourceException.NotFound::class)

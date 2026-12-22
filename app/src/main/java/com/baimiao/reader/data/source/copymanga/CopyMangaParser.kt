@@ -5,6 +5,7 @@ import com.baimiao.reader.core.model.ComicPage
 import com.baimiao.reader.core.model.ContentRating
 import com.baimiao.reader.core.model.Manga
 import com.baimiao.reader.core.model.PublicationStatus
+import com.baimiao.reader.core.model.SourceException
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -109,10 +110,8 @@ internal class CopyMangaParser(
     private val dateFormat = DateTimeFormatter.ISO_LOCAL_DATE
     private val zone = ZoneId.of("Asia/Shanghai")
 
-    fun parseList(body: String): CopyMangaList {
-        val response = json.decodeFromString<CopyMangaResponse<CopyMangaList>>(body)
-        return response.results ?: CopyMangaList()
-    }
+    fun parseList(body: String): CopyMangaList =
+        requireSuccess(json.decodeFromString<CopyMangaResponse<CopyMangaList>>(body))
 
     fun parseListItems(body: String): Pair<List<Manga>, Int> {
         val page = parseList(body)
@@ -121,7 +120,7 @@ internal class CopyMangaParser(
 
     fun parseDetail(body: String): CopyMangaDetailPage {
         val response = json.decodeFromString<CopyMangaResponse<CopyMangaDetails>>(body)
-        val detail = response.results ?: throw IllegalArgumentException("Missing CopyManga detail")
+        val detail = requireSuccess(response)
         val manga = toManga(detail.comic)
             ?: throw IllegalArgumentException("Missing CopyManga comic")
         val groups = detail.groups.values
@@ -132,7 +131,7 @@ internal class CopyMangaParser(
 
     fun parseChapters(body: String, mangaId: String, group: CopyMangaGroup): Pair<List<Chapter>, Int> {
         val response = json.decodeFromString<CopyMangaResponse<CopyMangaChapterList>>(body)
-        val page = response.results ?: CopyMangaChapterList()
+        val page = requireSuccess(response)
         val chapters = page.list.mapNotNull { chapter ->
             if (chapter.uuid.isBlank() || chapter.name.isBlank()) return@mapNotNull null
             val title = if (group.pathWord == "default") chapter.name else "${group.name}：${chapter.name}"
@@ -152,7 +151,7 @@ internal class CopyMangaParser(
 
     fun parsePages(body: String): List<ComicPage> {
         val response = json.decodeFromString<CopyMangaResponse<CopyMangaChapterPayload>>(body)
-        val contents = response.results?.chapter?.contents.orEmpty()
+        val contents = requireSuccess(response).chapter?.contents ?: throw SourceException.Parse()
         return contents.filter { it.url.isNotBlank() }
             .mapIndexed { index, image -> ComicPage(index = index, imageUrl = image.url) }
     }
@@ -172,6 +171,12 @@ internal class CopyMangaParser(
         return json.decodeFromString<List<CopyMangaImage>>(plain)
             .filter { it.url.isNotBlank() }
             .mapIndexed { index, image -> ComicPage(index = index, imageUrl = image.url) }
+    }
+
+    private fun <T> requireSuccess(response: CopyMangaResponse<T>): T {
+        if (response.code == 404) throw SourceException.NotFound()
+        if (response.code != 200) throw SourceException.Parse()
+        return response.results ?: throw SourceException.Parse()
     }
 
     private fun toManga(comic: CopyMangaComic): Manga? {

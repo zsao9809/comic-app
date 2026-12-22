@@ -106,7 +106,7 @@ class SourceViewModelTest {
     @Test
     fun `reset network state targets the requested source, not the active source`() = runBlocking {
         val active = TestSource(id = "dongman", name = "咚漫")
-        val jmcomic = TestSource(id = "jmcomic", name = "JMComic")
+        val jmcomic = TestSource(id = "jmcomic", name = "JMComic", networkResetLabel = "图床")
         val viewModel = graph.track(
             SourceViewModel(SourceRegistry(listOf(active, jmcomic)), settings),
         )
@@ -121,7 +121,7 @@ class SourceViewModelTest {
         }
         assertEquals(0, active.resetCalls)
         assertEquals(1, jmcomic.resetCalls)
-        assertTrue(state.message.orEmpty().contains("已重置「JMComic」"))
+        assertTrue(state.message.orEmpty().contains("已重置「JMComic」的图床候选与健康度"))
     }
 
     @Test
@@ -207,6 +207,7 @@ private class TestSource(
     override val name: String,
     override val description: String = "test",
     override val websiteUrl: String = "",
+    override val networkResetLabel: String = "线路",
     private val resetFailure: Exception? = null,
 ) : ComicSource by FakeComicSource() {
     override val isOfficial: Boolean

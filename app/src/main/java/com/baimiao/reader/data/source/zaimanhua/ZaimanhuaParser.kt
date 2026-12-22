@@ -113,7 +113,10 @@ internal class ZaimanhuaParser(
 
     fun parseList(body: String): List<Manga> {
         val response = json.decodeFromString<ZaimanhuaListResponse>(body)
-        val items = response.data?.comicList.orEmpty() + response.data?.list.orEmpty()
+        if (response.errno == 2) throw SourceException.NotFound()
+        if (response.errno != 0) throw SourceException.Parse()
+        val data = response.data ?: throw SourceException.Parse()
+        val items = data.comicList + data.list
         return items.distinctBy { it.comic_id.takeIf { id -> id > 0 } ?: it.id }
             .mapNotNull(::toManga)
     }
@@ -121,7 +124,8 @@ internal class ZaimanhuaParser(
     fun parseDetail(body: String, mangaId: String): ZaimanhuaMangaPage {
         val response = json.decodeFromString<ZaimanhuaDetailResponse>(body)
         if (response.errno == 2) throw SourceException.NotFound()
-        val data = response.data?.data ?: throw IllegalArgumentException("Missing Zaimanhua detail")
+        if (response.errno != 0) throw SourceException.Parse()
+        val data = response.data?.data ?: throw SourceException.Parse()
         val chapters = data.chapters.orEmpty().flatMap { group ->
             group.data.orEmpty().mapNotNull { chapter ->
                 if (chapter.chapter_id <= 0) return@mapNotNull null
@@ -168,7 +172,9 @@ internal class ZaimanhuaParser(
 
     fun parsePages(body: String): List<ComicPage> {
         val response = json.decodeFromString<ZaimanhuaPagesResponse>(body)
-        val data = response.data?.data ?: return emptyList()
+        if (response.errno == 2) throw SourceException.NotFound()
+        if (response.errno != 0) throw SourceException.Parse()
+        val data = response.data?.data ?: throw SourceException.Parse()
         val urls = data.page_url_hd.ifEmpty { data.page_url }
         return urls.filter { it.isNotBlank() }
             .distinct()

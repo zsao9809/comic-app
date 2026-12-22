@@ -288,7 +288,7 @@ private fun SourceCard(
         if (source.supportsStatusFilter) add("支持状态筛选")
         if (source.supportsAuthorSearch) add("支持作者搜索")
         if (source.supportsDataSaver) add("支持省流图片")
-        if (source.supportsNetworkReset) add("可重置图床")
+        if (source.supportsNetworkReset) add("可重置${source.networkResetLabel}")
     }
 
     // The whole card selects the source (ripple clipped to card shape); nested
@@ -402,7 +402,7 @@ private fun SourceCard(
         if (onResetNetwork != null) {
             Spacer(Modifier.height(2.dp))
             BaimiaoInlineAction(
-                text = "重置「${source.name}」图床候选与健康度",
+                text = "重置「${source.name}」${source.networkResetLabel}候选与健康度",
                 onClick = onResetNetwork,
                 leadingIcon = {
                     Icon(

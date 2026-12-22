@@ -160,6 +160,13 @@ interface ComicSource {
      */
     val supportsNetworkReset: Boolean get() = false
 
+    /**
+     * Short noun for what [resetNetworkState] clears, used in source-info labels and reset
+     * messages. Defaults to "线路" (API/web endpoint candidates and health); JMComic overrides this
+     * with "图床" because its reset only covers image hosts.
+     */
+    val networkResetLabel: String get() = "线路"
+
     /** Clears transient network state (cached hosts, health counters). No-op by default. */
     suspend fun resetNetworkState() {}
 

@@ -11,6 +11,9 @@ import com.baimiao.reader.core.model.SourceEndpointProbe
 import com.baimiao.reader.core.model.SourceException
 import com.baimiao.reader.core.model.SourceTag
 import com.baimiao.reader.data.source.ComicSource
+import com.baimiao.reader.data.source.EndpointPreferenceStore
+import com.baimiao.reader.data.source.NoOpEndpointPreferenceStore
+import com.baimiao.reader.data.source.SourceEndpointPool
 import com.baimiao.reader.data.source.awaitSourceText
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -26,20 +29,28 @@ import okhttp3.Request
 
 class ZaimanhuaSource internal constructor(
     private val client: OkHttpClient,
-    private val baseUrl: String = DEFAULT_BASE_URL,
+    baseUrl: String = DEFAULT_BASE_URL,
     private val parser: ZaimanhuaParser = ZaimanhuaParser(),
+    baseUrls: List<String>? = null,
+    endpointStore: EndpointPreferenceStore = NoOpEndpointPreferenceStore,
 ) : ComicSource {
     override val id: String = SOURCE_ID
     override val name: String = "再漫画"
     override val description: String = "中文漫画聚合 · 非官方公开 API · 仅个人使用"
     override val websiteUrl: String = "https://www.zaimanhua.com"
     override val supportsLatest: Boolean = true
+    override val supportsNetworkReset: Boolean = true
+
+    private val candidateBaseUrls: List<String> =
+        baseUrls?.filter { it.isNotBlank() }?.distinct()?.takeIf { it.isNotEmpty() }
+            ?: if (baseUrl == DEFAULT_BASE_URL) DEFAULT_BASE_URLS else listOf(baseUrl)
+    private val endpoints = SourceEndpointPool(SOURCE_ID, candidateBaseUrls, endpointStore)
 
     private val detailCache = object : LinkedHashMap<String, ZaimanhuaMangaPage>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ZaimanhuaMangaPage>?): Boolean =
             size > 4
     }
-    private val detailMutex = Mutex()
+    private val detailLocks = Array(DETAIL_LOCK_STRIPES) { Mutex() }
     private val cacheEpoch = AtomicLong(0L)
 
     override suspend fun popular(limit: Int, offset: Int): MangaListPage = guarded {
@@ -57,13 +68,13 @@ class ZaimanhuaSource internal constructor(
     ): MangaListPage = guarded {
         val query = filters.query.trim()
         val page = offset.coerceAtLeast(0) / PAGE_SIZE + 1
-        val url = if (query.isNotEmpty()) {
+        val path = if (query.isNotEmpty()) {
             val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
-            "$baseUrl/search/index?keyword=$encoded&page=$page&sort=0&size=$PAGE_SIZE"
+            "/search/index?keyword=$encoded&page=$page&sort=0&size=$PAGE_SIZE"
         } else {
-            filterUrl(page, sortType = 1)
+            filterPath(page, sortType = 1)
         }
-        val items = parser.parseList(fetchText(url))
+        val items = fetchParsed(path) { parser.parseList(it) }
         MangaListPage(
             items = items.take(limit.coerceAtLeast(1)),
             hasMore = items.size >= limit.coerceAtLeast(1),
@@ -91,7 +102,7 @@ class ZaimanhuaSource internal constructor(
         if (separator <= 0 || separator == chapterId.lastIndex) throw SourceException.NotFound()
         val mangaId = chapterId.substring(0, separator)
         val chapter = chapterId.substring(separator + 1)
-        val pages = parser.parsePages(fetchText("$baseUrl/comic/chapter/$mangaId/$chapter"))
+        val pages = fetchParsed("/comic/chapter/$mangaId/$chapter") { parser.parsePages(it) }
         if (pages.isEmpty()) throw SourceException.NotFound()
         pages
     }
@@ -102,7 +113,7 @@ class ZaimanhuaSource internal constructor(
 
     private suspend fun listPage(limit: Int, offset: Int, sortType: Int): MangaListPage {
         val page = offset.coerceAtLeast(0) / PAGE_SIZE + 1
-        val items = parser.parseList(fetchText(filterUrl(page, sortType)))
+        val items = fetchParsed(filterPath(page, sortType)) { parser.parseList(it) }
         return MangaListPage(
             items = items.take(limit.coerceAtLeast(1)),
             hasMore = items.size >= limit.coerceAtLeast(1),
@@ -110,8 +121,8 @@ class ZaimanhuaSource internal constructor(
         )
     }
 
-    private fun filterUrl(page: Int, sortType: Int): String =
-        "$baseUrl/comic/filter/list?status=0&theme=0&zone=0&cate=0&sortType=$sortType&page=$page&size=$PAGE_SIZE"
+    private fun filterPath(page: Int, sortType: Int): String =
+        "/comic/filter/list?status=0&theme=0&zone=0&cate=0&sortType=$sortType&page=$page&size=$PAGE_SIZE"
 
     override fun clearTransientCache() {
         synchronized(detailCache) {
@@ -120,40 +131,50 @@ class ZaimanhuaSource internal constructor(
         }
     }
 
-    override fun speedTestEndpoints(): List<SourceEndpointProbe> = listOf(
-        SourceEndpointProbe(
-            id = "zaimanhua-filter-api",
-            name = "分类列表 API",
-            url = "$baseUrl/comic/filter/list?status=0&theme=0&zone=0&cate=0&sortType=1&page=1&size=20",
-            kind = SourceEndpointKind.API,
-            headers = mapOf(
-                "Accept" to "application/json",
-                "Accept-Language" to "zh-CN,zh;q=0.9",
+    override suspend fun resetNetworkState() {
+        endpoints.reset()
+    }
+
+    override fun speedTestEndpoints(): List<SourceEndpointProbe> {
+        val apiProbes = endpoints.candidates().mapIndexed { index, base ->
+            val primary = index == 0
+            SourceEndpointProbe(
+                id = if (primary) "zaimanhua-filter-api" else "zaimanhua-filter-api-${index + 1}",
+                name = if (primary) "分类列表 API" else "分类列表 API（备用 $index）",
+                url = base + filterPath(page = 1, sortType = 1),
+                kind = SourceEndpointKind.API,
+                headers = mapOf(
+                    "Accept" to "application/json",
+                    "Accept-Language" to "zh-CN,zh;q=0.9",
+                ),
+            )
+        }
+        return apiProbes + listOf(
+            SourceEndpointProbe(
+                id = "zaimanhua-website",
+                name = "网站首页",
+                url = "https://www.zaimanhua.com/",
+                kind = SourceEndpointKind.API,
             ),
-        ),
-        SourceEndpointProbe(
-            id = "zaimanhua-website",
-            name = "网站首页",
-            url = "https://www.zaimanhua.com/",
-            kind = SourceEndpointKind.API,
-        ),
-        SourceEndpointProbe(
-            id = "zaimanhua-images",
-            name = "图片 CDN · images.zaimanhua.com",
-            url = "https://images.zaimanhua.com/",
-            kind = SourceEndpointKind.IMAGE,
-        ),
-        SourceEndpointProbe(
-            id = "zaimanhua-i",
-            name = "图片 CDN · i.zaimanhua.com",
-            url = "https://i.zaimanhua.com/",
-            kind = SourceEndpointKind.IMAGE,
-        ),
-    )
+            SourceEndpointProbe(
+                id = "zaimanhua-images",
+                name = "图片 CDN · images.zaimanhua.com",
+                url = "https://images.zaimanhua.com/",
+                kind = SourceEndpointKind.IMAGE,
+            ),
+            SourceEndpointProbe(
+                id = "zaimanhua-i",
+                name = "图片 CDN · i.zaimanhua.com",
+                url = "https://i.zaimanhua.com/",
+                kind = SourceEndpointKind.IMAGE,
+            ),
+        )
+    }
 
     private suspend fun detail(mangaId: String): ZaimanhuaMangaPage {
         synchronized(detailCache) { detailCache[mangaId] }?.let { return it }
-        return detailMutex.withLock {
+        val lock = detailLocks[Math.floorMod(mangaId.hashCode(), detailLocks.size)]
+        return lock.withLock {
             val snapshot = synchronized(detailCache) {
                 detailCache[mangaId] to cacheEpoch.get()
             }
@@ -171,10 +192,9 @@ class ZaimanhuaSource internal constructor(
         var last: Exception? = null
         repeat(2) { attempt ->
             try {
-                return parser.parseDetail(
-                    fetchText("$baseUrl/comic/detail/$mangaId?channel=android"),
-                    mangaId,
-                )
+                return fetchParsed("/comic/detail/$mangaId?channel=android") { body ->
+                    parser.parseDetail(body, mangaId)
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (notFound: SourceException.NotFound) {
@@ -187,14 +207,15 @@ class ZaimanhuaSource internal constructor(
         throw last ?: SourceException.Parse()
     }
 
-    private suspend fun fetchText(url: String): String {
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", "application/json")
-            .header("Accept-Language", "zh-CN,zh;q=0.9")
-            .build()
-        return client.awaitSourceText(request)
-    }
+    private suspend fun <T> fetchParsed(path: String, parse: (String) -> T): T =
+        endpoints.execute { base ->
+            val request = Request.Builder()
+                .url(base + path)
+                .header("Accept", "application/json")
+                .header("Accept-Language", "zh-CN,zh;q=0.9")
+                .build()
+            parse(client.awaitSourceText(request))
+        }
 
     private suspend fun <T> guarded(block: suspend () -> T): T {
         try {
@@ -217,6 +238,11 @@ class ZaimanhuaSource internal constructor(
     companion object {
         const val SOURCE_ID = "zaimanhua"
         const val DEFAULT_BASE_URL = "https://v4api.zaimanhua.com/app/v1"
+        val DEFAULT_BASE_URLS: List<String> = listOf(
+            "https://v4api.zaimanhua.com/app/v1",
+            "https://v3api.zaimanhua.com/app/v1",
+        )
         private const val PAGE_SIZE = 20
+        private const val DETAIL_LOCK_STRIPES = 16
     }
 }

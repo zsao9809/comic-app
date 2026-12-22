@@ -1,6 +1,7 @@
 package com.baimiao.reader.data.source.manhuashe
 
 import com.baimiao.reader.core.model.SearchFilters
+import com.baimiao.reader.core.model.SourceEndpointKind
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -9,7 +10,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -44,7 +44,7 @@ class ManhuasheSourceTest {
     }
 
     @Test
-    fun `search uses the path search endpoint and maps cards`() = runTest {
+    fun `search uses the path search endpoint and maps cards`() = runBlocking {
         server.enqueue(htmlResponse(CARDS_HTML))
 
         val page = source.search(
@@ -60,7 +60,7 @@ class ManhuasheSourceTest {
     }
 
     @Test
-    fun `chapters and pages use comic and chapter ids`() = runTest {
+    fun `chapters and pages use comic and chapter ids`() = runBlocking {
         server.enqueue(htmlResponse(DETAIL_HTML))
 
         val chapters = source.chapters(mangaId = "42", offset = 0, limit = 1)
@@ -83,7 +83,7 @@ class ManhuasheSourceTest {
     }
 
     @Test
-    fun `clearTransientCache clears detail page and tag caches`() = runTest {
+    fun `clearTransientCache clears detail page and tag caches`() = runBlocking {
         server.enqueue(htmlResponse(DETAIL_HTML))
         server.enqueue(htmlResponse(DETAIL_HTML))
         server.enqueue(htmlResponse(TAGS_HTML))
@@ -172,6 +172,190 @@ class ManhuasheSourceTest {
         val elapsedMs = (System.nanoTime() - cancelStartedAt) / 1_000_000L
 
         assertTrue("cancellation should be prompt, took ${elapsedMs}ms", elapsedMs < 1_000L)
+    }
+
+    @Test
+    fun `popular fails over to backup endpoint and reset retries primary`() = runBlocking {
+        val primary = MockWebServer()
+        val backup = MockWebServer()
+        primary.start()
+        backup.start()
+        try {
+            primary.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    MockResponse().setResponseCode(500)
+            }
+            backup.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    htmlResponse(CARDS_HTML)
+            }
+            val primaryBase = primary.url("/").toString().trimEnd('/')
+            val backupBase = backup.url("/").toString().trimEnd('/')
+            val resilient = ManhuasheSource(
+                client = OkHttpClient.Builder()
+                    .callTimeout(5, TimeUnit.SECONDS)
+                    .build(),
+                baseUrls = listOf(primaryBase, backupBase),
+            )
+
+            val popular = resilient.popular(limit = 20, offset = 0)
+
+            assertEquals(listOf("42"), popular.items.map { it.id })
+            assertEquals(1, primary.requestCount)
+            assertEquals(1, backup.requestCount)
+            assertEquals("/category/", primary.takeRequest().requestUrl!!.encodedPath)
+            assertEquals("/category/", backup.takeRequest().requestUrl!!.encodedPath)
+
+            resilient.latest(limit = 20, offset = 0)
+
+            assertEquals(1, primary.requestCount)
+            assertEquals(2, backup.requestCount)
+            assertEquals("/custom/new", backup.takeRequest().requestUrl!!.encodedPath)
+
+            resilient.resetNetworkState()
+            resilient.clearTransientCache()
+            resilient.latest(limit = 20, offset = 0)
+
+            assertEquals(2, primary.requestCount)
+            assertEquals(3, backup.requestCount)
+            val retried = primary.takeRequest()
+            assertEquals("/custom/new", retried.requestUrl!!.encodedPath)
+            assertEquals("$primaryBase/", retried.getHeader("Referer"))
+        } finally {
+            primary.shutdown()
+            backup.shutdown()
+        }
+    }
+
+    @Test
+    fun `non-content html fails over and resolves relative assets against backup`() = runBlocking {
+        val primary = MockWebServer()
+        val backup = MockWebServer()
+        primary.start()
+        backup.start()
+        try {
+            primary.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    htmlResponse("<html><body>maintenance</body></html>")
+            }
+            backup.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    when (request.requestUrl?.encodedPath) {
+                        "/comic_42.html" -> htmlResponse(
+                            """
+                            <div class="comic-cover-large"><img src="/cover/42.webp"></div>
+                            <div class="comic-main-info">
+                              <h1>星海</h1>
+                              <div class="chapter-list">
+                                <div class="chapter-item"><a href="/chapter_42_100.html" title="1 启程">1 启程</a></div>
+                              </div>
+                            </div>
+                            """.trimIndent(),
+                        )
+                        "/chapter_42_100.html" -> htmlResponse(PAGES_HTML)
+                        else -> htmlResponse(CARDS_HTML)
+                    }
+            }
+            val primaryBase = primary.url("/").toString().trimEnd('/')
+            val backupBase = backup.url("/").toString().trimEnd('/')
+            val resilient = ManhuasheSource(
+                client = OkHttpClient.Builder().callTimeout(5, TimeUnit.SECONDS).build(),
+                baseUrls = listOf(primaryBase, backupBase),
+            )
+
+            val manga = resilient.manga("42")
+            assertEquals("星海", manga.title)
+            assertEquals("$backupBase/cover/42.webp", manga.coverUrl)
+
+            resilient.resetNetworkState()
+            val pages = resilient.pages("42_100", dataSaver = false)
+            assertEquals(
+                listOf("https://manhua.5um.net/a/1.webp", "https://manhua.5um.net/a/2.webp"),
+                pages.map { it.imageUrl },
+            )
+
+            resilient.resetNetworkState()
+            val latest = resilient.latest(limit = 20, offset = 0)
+            assertEquals(listOf("42"), latest.items.map { it.id })
+
+            assertEquals(3, primary.requestCount)
+            assertEquals(3, backup.requestCount)
+            assertEquals(
+                listOf("/comic_42.html", "/chapter_42_100.html", "/custom/new"),
+                (1..3).map { primary.takeRequest().requestUrl!!.encodedPath },
+            )
+            assertEquals(
+                listOf("/comic_42.html", "/chapter_42_100.html", "/custom/new"),
+                (1..3).map { backup.takeRequest().requestUrl!!.encodedPath },
+            )
+        } finally {
+            primary.shutdown()
+            backup.shutdown()
+        }
+    }
+
+    @Test
+    fun `speedTestEndpoints includes backup candidate probes with unique ids and headers`() {
+        val resilient = ManhuasheSource(
+            client = OkHttpClient(),
+            baseUrls = listOf("https://a.invalid", "https://b.invalid"),
+        )
+
+        val probes = resilient.speedTestEndpoints()
+        val api = probes.filter { it.kind == SourceEndpointKind.API }
+        val images = probes.filter { it.kind == SourceEndpointKind.IMAGE }
+
+        assertEquals("https://a.invalid", resilient.websiteUrl)
+        assertEquals(8, probes.size)
+        assertEquals(probes.size, probes.map { it.id }.toSet().size)
+        assertEquals(
+            listOf(
+                "https://a.invalid/category/",
+                "https://a.invalid/custom/new",
+                "https://a.invalid/",
+                "https://b.invalid/category/",
+                "https://b.invalid/custom/new",
+                "https://b.invalid/",
+            ),
+            api.map { it.url },
+        )
+        assertEquals(
+            listOf(
+                "manhuashe-category-api",
+                "manhuashe-new-api",
+                "manhuashe-website",
+                "manhuashe-category-api-2",
+                "manhuashe-new-api-2",
+                "manhuashe-website-2",
+            ),
+            api.map { it.id },
+        )
+        assertEquals(
+            listOf(
+                "分类列表 API",
+                "新作 API",
+                "网站首页",
+                "分类列表 API（备用 1）",
+                "新作 API（备用 1）",
+                "网站首页（备用 1）",
+            ),
+            api.map { it.name },
+        )
+        api.take(3).forEach {
+            assertEquals("https://a.invalid/", it.headers["Referer"])
+            assertEquals("zh-CN,zh;q=0.9", it.headers["Accept-Language"])
+        }
+        api.drop(3).forEach {
+            assertEquals("https://b.invalid/", it.headers["Referer"])
+            assertEquals("zh-CN,zh;q=0.9", it.headers["Accept-Language"])
+        }
+        assertEquals(
+            listOf("https://comic.5um.net/", "https://manhua.5um.net/"),
+            images.map { it.url },
+        )
+        images.forEach {
+            assertEquals("https://a.invalid/", it.headers["Referer"])
+        }
     }
 
     private fun htmlResponse(body: String): MockResponse = MockResponse()

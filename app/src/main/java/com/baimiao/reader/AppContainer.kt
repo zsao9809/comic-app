@@ -18,8 +18,11 @@ import com.baimiao.reader.data.repository.DownloadRepository
 import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
+import com.baimiao.reader.data.source.EndpointPreferenceStore
 import com.baimiao.reader.data.source.JmComicProvider
 import com.baimiao.reader.data.source.JmComicProviderFactory
+import com.baimiao.reader.data.source.NoOpEndpointPreferenceStore
+import com.baimiao.reader.data.source.SharedPreferencesEndpointStore
 import com.baimiao.reader.data.source.SourceRegistry
 import com.baimiao.reader.data.source.SourceSpeedTester
 import com.baimiao.reader.data.source.mangadex.ApiRateLimiter
@@ -132,18 +135,25 @@ class AppContainer(context: Context) {
     )
 
     private val dongmanSource = DongmanSource(client = sourceOkHttpClient)
+    private val sourceEndpointStore: EndpointPreferenceStore = if (BuildConfig.DEBUG) {
+        SharedPreferencesEndpointStore(
+            appContext.getSharedPreferences("source_endpoints", Context.MODE_PRIVATE),
+        )
+    } else {
+        NoOpEndpointPreferenceStore
+    }
     private val manhuasheSource: ManhuasheSource? = if (BuildConfig.DEBUG) {
-        ManhuasheSource(client = sourceOkHttpClient)
+        ManhuasheSource(client = sourceOkHttpClient, endpointStore = sourceEndpointStore)
     } else {
         null
     }
     private val zaimanhuaSource: ZaimanhuaSource? = if (BuildConfig.DEBUG) {
-        ZaimanhuaSource(client = sourceOkHttpClient)
+        ZaimanhuaSource(client = sourceOkHttpClient, endpointStore = sourceEndpointStore)
     } else {
         null
     }
     private val copyMangaSource: CopyMangaSource? = if (BuildConfig.DEBUG) {
-        CopyMangaSource(client = sourceOkHttpClient)
+        CopyMangaSource(client = sourceOkHttpClient, endpointStore = sourceEndpointStore)
     } else {
         null
     }

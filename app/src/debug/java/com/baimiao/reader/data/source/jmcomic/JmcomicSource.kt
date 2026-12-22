@@ -39,6 +39,7 @@ class JmcomicSource internal constructor(
     override val supportsDownload: Boolean = false
     override val supportsStatusFilter: Boolean = false
     override val supportsNetworkReset: Boolean = true
+    override val networkResetLabel: String = "图床"
 
     override suspend fun resetNetworkState() {
         domains.resetImageHealth()

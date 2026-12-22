@@ -92,7 +92,7 @@ class SourceViewModel(
                 ?: failure?.let { it::class.simpleName }
                 ?: "未知错误"
             val message = if (failure == null) {
-                "已重置「${source.name}」的图床候选与健康度"
+                "已重置「${source.name}」的${source.networkResetLabel}候选与健康度"
             } else {
                 "重置「${source.name}」失败：$reason"
             }

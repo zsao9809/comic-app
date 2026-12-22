@@ -1,5 +1,6 @@
 package com.baimiao.reader.data.source.copymanga
 
+import com.baimiao.reader.core.model.SourceException
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -130,6 +131,30 @@ class CopyMangaParserTest {
             pages.map { it.imageUrl },
         )
         assertTrue(pages.all { it.index >= 0 })
+    }
+
+    @Test
+    fun `non-200 envelopes and missing payloads map to parse errors`() {
+        val list = runCatching {
+            parser.parseListItems("""{"code":500,"results":null}""")
+        }.exceptionOrNull()
+        assertTrue("expected Parse, was $list", list is SourceException.Parse)
+        val detail = runCatching {
+            parser.parseDetail("""{"code":500,"results":null}""")
+        }.exceptionOrNull()
+        assertTrue("expected Parse, was $detail", detail is SourceException.Parse)
+        val pages = runCatching {
+            parser.parsePages("""{"code":200,"results":null}""")
+        }.exceptionOrNull()
+        assertTrue("expected Parse, was $pages", pages is SourceException.Parse)
+        val chapters = runCatching {
+            parser.parseChapters(
+                """{"code":200,"results":null}""",
+                mangaId = "haizeiwang",
+                group = CopyMangaGroup(pathWord = "default", name = "默认"),
+            )
+        }.exceptionOrNull()
+        assertTrue("expected Parse, was $chapters", chapters is SourceException.Parse)
     }
 
     @Test
