@@ -12,3 +12,5 @@ Target: stay below 0.5 GB of GitHub Actions artifact/cache storage.
 - Note that this repository's cleanup only covers `comic-app`; the separate private `comic-app-desktop` repository keeps its own caches/artifacts (Gradle cache is NOT disabled there) and must be cleaned via its own Settings → Actions or a separate manual process.
 
 The cap is an operational target, not a technical guarantee: GitHub storage accounting includes artifacts and caches from all workflows in the repository. Re-check the Actions storage page before a release burst.
+
+- The repository was made public on 2026-12-23: standard GitHub-hosted runner compute is free and does not consume the private-repo included compute usage, but Actions artifacts still share the account-level 500 MB artifact/Packages allowance; keep the 1-day retention and avoid uploading large artifacts.
