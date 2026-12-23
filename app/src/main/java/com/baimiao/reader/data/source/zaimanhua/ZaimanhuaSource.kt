@@ -68,13 +68,15 @@ class ZaimanhuaSource internal constructor(
     ): MangaListPage = guarded {
         val query = filters.query.trim()
         val page = offset.coerceAtLeast(0) / PAGE_SIZE + 1
-        val path = if (query.isNotEmpty()) {
+        val items = if (query.isNotEmpty()) {
             val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
-            "/search/index?keyword=$encoded&page=$page&sort=0&size=$PAGE_SIZE"
+            fetchParsed(
+                "/api/v1/comic2/search?keyword=$encoded&page=$page&size=$PAGE_SIZE",
+                pcApi = true,
+            ) { parser.parseList(it) }
         } else {
-            filterPath(page, sortType = 1)
+            fetchParsed(filterPath(page, sortType = 1)) { parser.parseList(it) }
         }
-        val items = fetchParsed(path) { parser.parseList(it) }
         MangaListPage(
             items = items.take(limit.coerceAtLeast(1)),
             hasMore = items.size >= limit.coerceAtLeast(1),
@@ -207,15 +209,22 @@ class ZaimanhuaSource internal constructor(
         throw last ?: SourceException.Parse()
     }
 
-    private suspend fun <T> fetchParsed(path: String, parse: (String) -> T): T =
-        endpoints.execute { base ->
-            val request = Request.Builder()
-                .url(base + path)
-                .header("Accept", "application/json")
-                .header("Accept-Language", "zh-CN,zh;q=0.9")
-                .build()
-            parse(client.awaitSourceText(request))
-        }
+    private suspend fun <T> fetchParsed(
+        path: String,
+        pcApi: Boolean = false,
+        parse: (String) -> T,
+    ): T = endpoints.execute { base ->
+        val url = if (pcApi) pcApiUrl(base, path) else base + path
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
+            .build()
+        parse(client.awaitSourceText(request))
+    }
+
+    private fun pcApiUrl(base: String, path: String): String =
+        base.trimEnd('/').removeSuffix("/app/v1") + path
 
     private suspend fun <T> guarded(block: suspend () -> T): T {
         try {

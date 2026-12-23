@@ -135,6 +135,22 @@
 
 **证据边界**：两路复核均为静态阅读；实现后在本地用真实 OkHttp 4.12.0 / MockWebServer / kotlinx-serialization 1.7.3 / Jsoup 1.18.1 / JUnit 4 的纯 JVM `kotlinc` harness（不跑 Gradle）编译并运行 9 个相关测试类共 **80 个测试全部通过**（端点池 17、三源 33、三源解析器 16、`SourceSpeedEndpointsTest` 6、`SourceSpeedTesterTest` 8）。仓库于 2026-12-23 转为公开后，标准 `ubuntu-latest` runner 免费额度生效，云端 run `51226131645`（提交 `9fc3b89`）的 `verify` 通过：629 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest` 全部成功；本次未触发 Emulator QA 与 Release 发布，最新已发布仍是 `1.0.0-preview.111`。未做真实网络长时故障 / 冷却恢复 smoke；拷贝漫画网页候选在当前网络均不可用（530 / 超时），网页兜底仅由 MockWebServer 验证；漫画社图片 CDN 的 Referer 仍固定为 `www.311s.com`，未实测主域下线时 CDN 对备用 Referer 的接受情况。
 
+### Round 9 — 再漫画搜索结果旧库 ID 导致详情失败（2026-12-23）
+
+用户反馈：再漫画首页、推荐列表、搜索列表与封面正常，但点击搜索结果进入详情页显示“没能翻开这一页”，副标题为“没有找到这本作品”。先只读排查（不改文件）确认：
+
+- 首页 / 推荐（`/comic/filter/list` 当前目录）前 20+20 个作品调用 `manga()` + `chapters()` 全部成功（40/40），详情响应 `errno=0`、约 5.6 KB / 0.2s；v4api 与 v3api 一致。
+- 旧搜索接口 `/search/index` 返回的条目普遍 `comic_id=0`、`last_update_chapter_id=0`、`last_updatetime=0`，详情接口对其返回 `errno=2, errmsg=漫画不存在或已被删除`，映射为 `SourceException.NotFound`。实测“恋爱”20/20、“海贼王”16/16、“原神”17/17、“和组织宿敌”18/20 搜索条目详情失败；封面仍由旧 CDN 路径托管，因此列表看似正常。
+- 同源 PC 当前目录搜索接口 `/api/v1/comic2/search?keyword=&page=&size=`（v4api / v3api / manhua.zaimanhua.com 一致）返回当前作品 ID，且空结果 / 尾页返回 `comicList: null`；实测“恋爱”19 条、“原神”10 条、“和组织宿敌”20 条，抽查详情与章节图片全部成功。
+
+修复（不改变详情接口与三源端点池机制）：
+
+- `ZaimanhuaSource.search` 对非空关键词改用同源 `/api/v1/comic2/search`（由 API origin 派生，仍走同一 `SourceEndpointPool` 候选池），空关键词继续使用筛选列表。
+- `ZaimanhuaParser` 将 `comicList` / `list` 改为可空并启用 `coerceInputValues`，`comicList: null` 映射为空结果而非解析失败；`/search/index` 旧接口不再用于新搜索。
+- 测试更新为断言 `/api/v1/comic2/search`、`page` / `size` 参数与 PC 搜索 JSON 结构，新增尾页 `comicList: null` 空结果用例（`ZaimanhuaSourceTest` 13 个）。
+
+**证据边界**：本地纯 JVM harness（真实 OkHttp / MockWebServer / kotlinx-serialization / Jsoup / JUnit 4）编译并运行 9 个相关测试类共 **81 个测试全部通过**；线上只读 smoke 验证搜索首批结果详情与章节图片正常。已存在的历史 / 书架旧搜索结果 ID 属于已删除作品，仍会显示“没有找到这本作品”；本轮未改 Emulator QA 与 Release 发布。
+
 ## 结论
 
-Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）；Round 4 的同步 UI 改版经三路复核与修复后，云端 run `50493573218` 的 verify 与 Release 发布通过（`preview.108`）；Round 5 的同步 UI 最终简化与首页卡片瘦身经三路复核及增量复验后，云端 run `50503095849` 的 verify 与 Release 发布通过（`preview.109`）；Round 6 的首页封面详情入口 / 「继续阅读」恢复与我的页三等分紧凑按钮经两路复核后，云端 run `50510431731` 的 verify 与 Release 发布通过（`preview.110`）；Round 7 撤掉我的页快捷按钮只留 WebDAV 列表入口、将设置移到其上方并把状态卡右侧状态垂直居中，经两路复核及增量复验后，云端 run `50514986622` 的 verify 与 Release 发布通过（`preview.111`）；Round 8 为 Debug 三源接入多候选线路与失败切换，经两路独立复核及修复后，本地纯 JVM harness 通过 80 个相关测试，仓库转公开后云端 run `51226131645` 的 `verify` 通过（629 个 JVM/Robolectric 测试、Lint 与 debug / release / androidTest 编译），尚未运行 Emulator QA 与 Release 发布。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
+Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）；Round 4 的同步 UI 改版经三路复核与修复后，云端 run `50493573218` 的 verify 与 Release 发布通过（`preview.108`）；Round 5 的同步 UI 最终简化与首页卡片瘦身经三路复核及增量复验后，云端 run `50503095849` 的 verify 与 Release 发布通过（`preview.109`）；Round 6 的首页封面详情入口 / 「继续阅读」恢复与我的页三等分紧凑按钮经两路复核后，云端 run `50510431731` 的 verify 与 Release 发布通过（`preview.110`）；Round 7 撤掉我的页快捷按钮只留 WebDAV 列表入口、将设置移到其上方并把状态卡右侧状态垂直居中，经两路复核及增量复验后，云端 run `50514986622` 的 verify 与 Release 发布通过（`preview.111`）；Round 8 为 Debug 三源接入多候选线路与失败切换，经两路独立复核及修复后，本地纯 JVM harness 通过 80 个相关测试，仓库转公开后云端 run `51226131645` 的 `verify` 通过（629 个 JVM/Robolectric 测试、Lint 与 debug / release / androidTest 编译），尚未运行 Emulator QA 与 Release 发布。Round 9 修复再漫画搜索返回已删除旧库 ID 导致详情 NotFound 的问题，改用同源 PC 当前目录搜索接口并兼容 `comicList: null`，本地 81 个相关测试通过，待新一轮云端 verify 复验。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。

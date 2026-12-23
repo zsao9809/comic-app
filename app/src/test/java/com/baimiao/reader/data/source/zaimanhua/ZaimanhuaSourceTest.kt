@@ -49,7 +49,7 @@ class ZaimanhuaSourceTest {
     }
 
     @Test
-    fun `search uses the public json endpoint`() = runBlocking {
+    fun `search uses the current catalog api instead of the legacy search index`() = runBlocking {
         server.enqueue(jsonResponse(SEARCH_JSON))
 
         val page = source.search(
@@ -59,8 +59,10 @@ class ZaimanhuaSourceTest {
         )
         val request = server.takeRequest()
 
-        assertEquals("/app/v1/search/index", request.requestUrl!!.encodedPath)
+        assertEquals("/api/v1/comic2/search", request.requestUrl!!.encodedPath)
         assertEquals("星海", request.requestUrl!!.queryParameter("keyword"))
+        assertEquals("1", request.requestUrl!!.queryParameter("page"))
+        assertEquals("20", request.requestUrl!!.queryParameter("size"))
         assertEquals(listOf("42"), page.items.map { it.id })
         assertEquals(false, page.hasMore)
     }
@@ -162,6 +164,23 @@ class ZaimanhuaSourceTest {
     }
 
     @Test
+    fun `search past the last page maps null comic list to an empty page`() = runBlocking {
+        server.enqueue(
+            jsonResponse(
+                """{"errno":0,"errmsg":"","data":{"comicList":null,"totalNum":19}}""",
+            ),
+        )
+
+        val page = source.search(SearchFilters(query = "恋爱"), limit = 20, offset = 20)
+        val request = server.takeRequest()
+
+        assertEquals("/api/v1/comic2/search", request.requestUrl!!.encodedPath)
+        assertEquals("2", request.requestUrl!!.queryParameter("page"))
+        assertEquals(emptyList<String>(), page.items.map { it.id })
+        assertEquals(false, page.hasMore)
+    }
+
+    @Test
     fun `search fails over on invalid json and reset clears sticky preference`() = runBlocking {
         val primary = MockWebServer()
         val backup = MockWebServer()
@@ -201,20 +220,20 @@ class ZaimanhuaSourceTest {
 
             val first = source.search(SearchFilters(query = "星海"), limit = 20, offset = 0)
             assertEquals(listOf("42"), first.items.map { it.id })
-            assertEquals(listOf("/app/v1/search/index"), primaryPaths)
-            assertEquals(listOf("/app/v1/search/index"), backupPaths)
+            assertEquals(listOf("/api/v1/comic2/search"), primaryPaths)
+            assertEquals(listOf("/api/v1/comic2/search"), backupPaths)
 
             primaryHealthy.set(true)
             val second = source.search(SearchFilters(query = "星海"), limit = 20, offset = 0)
             assertEquals(listOf("42"), second.items.map { it.id })
-            assertEquals(listOf("/app/v1/search/index"), primaryPaths)
-            assertEquals(listOf("/app/v1/search/index", "/app/v1/search/index"), backupPaths)
+            assertEquals(listOf("/api/v1/comic2/search"), primaryPaths)
+            assertEquals(listOf("/api/v1/comic2/search", "/api/v1/comic2/search"), backupPaths)
 
             source.resetNetworkState()
             val third = source.search(SearchFilters(query = "星海"), limit = 20, offset = 0)
             assertEquals(listOf("42"), third.items.map { it.id })
-            assertEquals(listOf("/app/v1/search/index", "/app/v1/search/index"), primaryPaths)
-            assertEquals(listOf("/app/v1/search/index", "/app/v1/search/index"), backupPaths)
+            assertEquals(listOf("/api/v1/comic2/search", "/api/v1/comic2/search"), primaryPaths)
+            assertEquals(listOf("/api/v1/comic2/search", "/api/v1/comic2/search"), backupPaths)
         } finally {
             primary.shutdown()
             backup.shutdown()
@@ -448,19 +467,22 @@ class ZaimanhuaSourceTest {
         val SEARCH_JSON = """
             {
               "errno": 0,
+              "errmsg": "",
               "data": {
-                "list": [
+                "comicList": [
                   {
                     "id": 42,
-                    "title": "星海",
+                    "name": "星海",
                     "authors": "作者甲",
                     "types": "奇幻,冒险",
                     "status": "连载中",
                     "cover": "https://images.zaimanhua.com/42.png",
-                    "last_updatetime": 1700000000,
-                    "last_update_chapter_name": "第2话"
+                    "last_update_chapter_name": "第2话",
+                    "last_update_chapter_id": 101,
+                    "comic_py": "xinghai"
                   }
-                ]
+                ],
+                "totalNum": 1
               }
             }
         """.trimIndent()

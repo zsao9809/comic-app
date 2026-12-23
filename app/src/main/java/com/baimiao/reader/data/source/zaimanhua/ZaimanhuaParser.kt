@@ -18,8 +18,8 @@ internal data class ZaimanhuaListResponse(
 
 @Serializable
 internal data class ZaimanhuaListData(
-    val comicList: List<ZaimanhuaListItem> = emptyList(),
-    val list: List<ZaimanhuaListItem> = emptyList(),
+    val comicList: List<ZaimanhuaListItem>? = null,
+    val list: List<ZaimanhuaListItem>? = null,
     val total: Int? = null,
 )
 
@@ -109,14 +109,17 @@ internal data class ZaimanhuaMangaPage(
 internal class ZaimanhuaParser(
     private val sourceId: String = "zaimanhua",
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     fun parseList(body: String): List<Manga> {
         val response = json.decodeFromString<ZaimanhuaListResponse>(body)
         if (response.errno == 2) throw SourceException.NotFound()
         if (response.errno != 0) throw SourceException.Parse()
         val data = response.data ?: throw SourceException.Parse()
-        val items = data.comicList + data.list
+        val items = data.comicList.orEmpty() + data.list.orEmpty()
         return items.distinctBy { it.comic_id.takeIf { id -> id > 0 } ?: it.id }
             .mapNotNull(::toManga)
     }
