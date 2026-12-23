@@ -5,7 +5,7 @@
 ## 0. 证据边界
 
 - 当前树有 **629 个 JVM/Robolectric `@Test`（77 个测试类）**：`app/src/test` 547 个 / 66 个类，`app/src/testDebug` 82 个 / 11 个类（JM 源集）；另有 **6 个仪器化 `@Test`（1 个类）**，合计 635。本轮新增 36 个源多线路容错测试（`SourceEndpointPoolTest` 17 + 三源 17 + 协议错误解析 2）。
-- 本轮改动在 preview.111 之后，未触发云端 CI（GitHub Actions 配额耗尽，无法运行完整 `verify`）。新增/相关源测试已用本地纯 JVM harness（真实 OkHttp 4.12.0 / MockWebServer / kotlinx-serialization 1.7.3 / Jsoup 1.18.1 / JUnit 4，不跑 Gradle）编译并运行 80 个（9 个测试类：端点池 17、三源 33、三源解析器 16、`SourceSpeedEndpointsTest` 6、`SourceSpeedTesterTest` 8）全部通过；629 是当前树静态 `@Test` 计数，尚待计费周期恢复后的云端 verify 复验。
+- 本轮改动随后通过云端 run `51226131645`（2026-12-23，提交 `9fc3b89`，仓库转为公开后标准 `ubuntu-latest` runner 免费额度）的 `verify`：629 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest` 全部通过（`Assemble · test · lint` 成功，Emulator QA 与 Release 发布未触发）。新增/相关源测试另有本地纯 JVM harness（真实 OkHttp 4.12.0 / MockWebServer / kotlinx-serialization 1.7.3 / Jsoup 1.18.1 / JUnit 4，不跑 Gradle）运行 80 个（9 个测试类：端点池 17、三源 33、三源解析器 16、`SourceSpeedEndpointsTest` 6、`SourceSpeedTesterTest` 8）全部通过。
 - WebDAV 跨端同步相关 JVM/Robolectric 测试共 156 个（后端 98 + UI/ViewModel/文件名/URI 58；同步 UI 改版将配置表单拆出后新增 23 个），逐类明细见 [2026-12-19-webdav-sync.md](2026-12-19-webdav-sync.md)。
 - 仓库提交了精选的 18 张 Emulator PNG（[screenshots](screenshots/)）和同样的 instrumentation 结果文字证据；JUnit XML / Lint HTML / 完整 Actions artifact 仍只保留 1 天。
 - 最近一次云端发布 run `50514986622`（2026-12-20，preview.111，改动前）的 `verify` 与 `Publish technical preview` 通过：593 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest`，发布 `1.0.0-preview.111`（`versionCode=111`），包含我的页只保留 WebDAV 列表入口并重排设置、详情状态卡右侧状态垂直居中、首页封面进详情与「继续阅读」小字恢复。
@@ -153,7 +153,7 @@ bash scripts/capture-screenshots.sh apk/app-debug.apk screenshots
 - **没有真实 MangaDex 网络测试**：source 测试全部是 MockWebServer/fixtures，不访问第三方内容；真实限流、图片 CDN、中文章节可用性没有自动化 smoke test。
 - **Room**：跨端同步的 DAO（`clear/all`）与 LWW 事务由 `SyncRepositoryTest` 在 CI 中以 Robolectric + 内存 Room 执行；没有 migration 测试（当前 version 1），没有并发/大库/磁盘满场景。
 - **设备/API 矩阵**：emulator 只有 API 30 x86_64；Robolectric 固定 sdk 34；没有 API 26/35/36、真机、低内存、旋转、进程死亡测试。
-- **源多线路容错**：仅通过本地纯 JVM MockWebServer harness 与静态审查验证；未做真实网络长时故障切换 / 冷却恢复 smoke，也未在云端 CI 运行当前树；第三方候选域名可能变化，需要后续维护。
+- **源多线路容错**：已通过云端 `verify` 的 MockWebServer 单测（含 36 个新增用例）与本地纯 JVM harness；未做真实网络长时故障切换 / 冷却恢复 smoke，也未运行 Emulator QA；第三方候选域名可能变化，需要后续维护。
 - **WebDAV 跨端同步**：`WebDavClientTest` 通过内部测试端点对 MockWebServer 本地 HTTP 端口验证传输，公开入口仍硬性要求 HTTPS；真实 HTTPS WebDAV 服务商互操作、真实 Android Keystore（非 Robolectric）以及桌面端 ↔ Android 真机往返尚无自动化 / 人工记录。`ProfileScreen` 同步入口 / `SyncScreen` / `SyncConfigScreen` 的 Compose 交互与弹窗无 instrumentation；v1 无墓碑 / ETag / 并发锁 / 自动同步。
 - **无障碍**：没有 TalkBack 手动记录；没有 font scale 200%、高对比度或 RTL UI 测试。Compose 测试只验证 tag 可见/可点，不验证朗读顺序。
 - **截图**：无 pixel diff、无基线、无失败阈值；只校验 PNG 头/大小/数量与 FATAL EXCEPTION。深色覆盖不完整。
