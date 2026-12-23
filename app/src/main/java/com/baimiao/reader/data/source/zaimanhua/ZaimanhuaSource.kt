@@ -223,6 +223,8 @@ class ZaimanhuaSource internal constructor(
         parse(client.awaitSourceText(request))
     }
 
+    // The legacy /search/index API returns many removed works whose /comic/detail answer is
+    // errno=2; the PC catalog search keeps IDs in sync with the current detail catalog.
     private fun pcApiUrl(base: String, path: String): String =
         base.trimEnd('/').removeSuffix("/app/v1") + path
 
