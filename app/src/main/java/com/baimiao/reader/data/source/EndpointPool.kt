@@ -53,6 +53,8 @@ internal class SharedPreferencesEndpointStore(
  *
  * Each candidate attempt is bounded by [attemptTimeoutMs] and the whole call by [totalTimeoutMs].
  * Caller cancellation (including an enclosing `withTimeout`) is always propagated untouched.
+ * [reset] increments a generation so completions from requests that started before the reset never
+ * write back a stale preferred endpoint or cooldown.
  */
 internal class SourceEndpointPool(
     private val sourceId: String,
