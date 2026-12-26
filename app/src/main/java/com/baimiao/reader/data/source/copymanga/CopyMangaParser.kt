@@ -95,6 +95,7 @@ internal data class CopyMangaChapterPayload(
 @Serializable
 internal data class CopyMangaChapterPayloadData(
     val contents: List<CopyMangaImage> = emptyList(),
+    val words: List<Int> = emptyList(),
 )
 
 internal data class CopyMangaDetailPage(
@@ -151,8 +152,23 @@ internal class CopyMangaParser(
 
     fun parsePages(body: String): List<ComicPage> {
         val response = json.decodeFromString<CopyMangaResponse<CopyMangaChapterPayload>>(body)
-        val contents = requireSuccess(response).chapter?.contents ?: throw SourceException.Parse()
-        return contents.filter { it.url.isNotBlank() }
+        val chapter = requireSuccess(response).chapter ?: throw SourceException.Parse()
+        val contents = chapter.contents
+        val ordered = when {
+            chapter.words.isEmpty() -> contents
+            chapter.words.size != contents.size -> throw SourceException.Parse()
+            else -> {
+                val orderedIndexes = IntArray(contents.size)
+                chapter.words.forEachIndexed { contentsIndex, pageIndex ->
+                    if (pageIndex !in contents.indices || orderedIndexes[pageIndex] != 0) {
+                        throw SourceException.Parse()
+                    }
+                    orderedIndexes[pageIndex] = contentsIndex + 1
+                }
+                orderedIndexes.map { contents[it - 1] }
+            }
+        }
+        return ordered.filter { it.url.isNotBlank() }
             .mapIndexed { index, image -> ComicPage(index = index, imageUrl = image.url) }
     }
 

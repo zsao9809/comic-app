@@ -166,6 +166,21 @@
 
 **证据边界**：修复后本地纯 JVM harness 编译并运行 9 个相关测试类共 **81 个测试全部通过**；用带 `Baimiao/... (Android; ...)` 拦截器的 OkHttpClient 实测同一话 `CopyMangaSource.pages()` 返回 **29 页**，章节列表 12 话正常。随后云端 run `51953780273`（提交 `27e2282`）的 `verify` 通过：630 个 JVM/Robolectric 测试、Lint、`assembleDebug`、`assembleRelease`、`assembleDebugAndroidTest` 全部成功，生成 `baimiao-1.0.0-preview.115-debug.apk` 供真机验证完整章节；未触发 Emulator QA 与 Release 发布。
 
+### Round 11 — 拷贝漫画章节图片乱序（2026-12-26）
+
+用户反馈：修复 5 页截断后页数完整，但约第 7 页后顺序错乱。线上抓包确认（同一话 `size=29`）：
+
+- 桌面 UA 的 `chapter2.results.chapter.contents` 有 29 项，但只有前若干项有序，后半段被服务端打乱；同响应的 `words` 是 `0..28` 的页码排列，按 `words` 重排后图片 URL 时间戳严格递增。
+- 两次请求 `contents` 打乱顺序不同（`words` 随之变化），说明不能用 `contents` 原顺序，也不能依赖固定前缀。
+- 此前 `CopyMangaParser.parsePages()` 直接按 `contents` 顺序映射，忽略了 `words`，因此完整但乱序；上次验证只检查了页数、首尾 URL，没有逐页校验顺序。
+
+修复：
+
+- `CopyMangaParser.parsePages()` 按 `words` 映射把每张图放回 `words[i]` 位置；`words` 为空时兼容按 `contents` 原顺序返回；`words` 数量不符、页码越界或重复时抛出 `SourceException.Parse`，触发端点池切换候选。
+- 测试：`CopyMangaParserTest` 新增 `contents` 乱序 + `words` 重排及非法排列用例；`CopyMangaSourceTest` 的 `CHAPTER2_JSON` fixture 改为乱序 + `words`，确保源层输出顺序正确。
+
+**证据边界**：本地纯 JVM harness 9 个相关测试类共 **82 个测试全部通过**；线上用带 `Baimiao/... (Android; ...)` 拦截器的客户端实测同一话返回 29 页，页码索引连续且文件名时间戳严格递增。当前源码尚未运行新一轮云端 verify 与 APK 发布。
+
 ## 结论
 
-Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）；Round 4 的同步 UI 改版经三路复核与修复后，云端 run `50493573218` 的 verify 与 Release 发布通过（`preview.108`）；Round 5 的同步 UI 最终简化与首页卡片瘦身经三路复核及增量复验后，云端 run `50503095849` 的 verify 与 Release 发布通过（`preview.109`）；Round 6 的首页封面详情入口 / 「继续阅读」恢复与我的页三等分紧凑按钮经两路复核后，云端 run `50510431731` 的 verify 与 Release 发布通过（`preview.110`）；Round 7 撤掉我的页快捷按钮只留 WebDAV 列表入口、将设置移到其上方并把状态卡右侧状态垂直居中，经两路复核及增量复验后，云端 run `50514986622` 的 verify 与 Release 发布通过（`preview.111`）；Round 8 为 Debug 三源接入多候选线路与失败切换，经两路独立复核及修复后，本地纯 JVM harness 通过 80 个相关测试，仓库转公开后云端 run `51226131645` 的 `verify` 通过（629 个 JVM/Robolectric 测试、Lint 与 debug / release / androidTest 编译），尚未运行 Emulator QA 与 Release 发布。Round 9 修复再漫画搜索返回已删除旧库 ID 导致详情 NotFound 的问题，改用同源 PC 当前目录搜索接口并兼容 `comicList: null`，本地 81 个相关测试通过，随后云端 run `51334054523` 的 `verify` 通过（630 个 JVM/Robolectric 测试、Lint 与 debug / release / androidTest 编译），尚未运行 Emulator QA 与 Release 发布。Round 10 修复拷贝漫画 `chapter2` 因 App/Android UA 被服务端截断为前 5 页的问题，API / 网页请求改用桌面 Chrome UA，本地 81 个相关测试通过，随后云端 run `51953780273` 的 `verify` 通过（630 个 JVM/Robolectric 测试、Lint 与 debug / release / androidTest 编译），生成 `preview.115-debug` APK 供真机复验，尚未运行 Emulator QA 与 Release 发布。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。
+Round 1/2 的修复已落地，并由 fresh-context 审阅者复核；`48638066943` 云端 run 的 verify、emulator QA 与 Release 发布通过。Round 3 的 WebDAV 跨端同步经三路独立复核与终检修复后，云端 run `50483671205` 的 verify 与 Release 发布通过（`preview.107`）；Round 4 的同步 UI 改版经三路复核与修复后，云端 run `50493573218` 的 verify 与 Release 发布通过（`preview.108`）；Round 5 的同步 UI 最终简化与首页卡片瘦身经三路复核及增量复验后，云端 run `50503095849` 的 verify 与 Release 发布通过（`preview.109`）；Round 6 的首页封面详情入口 / 「继续阅读」恢复与我的页三等分紧凑按钮经两路复核后，云端 run `50510431731` 的 verify 与 Release 发布通过（`preview.110`）；Round 7 撤掉我的页快捷按钮只留 WebDAV 列表入口、将设置移到其上方并把状态卡右侧状态垂直居中，经两路复核及增量复验后，云端 run `50514986622` 的 verify 与 Release 发布通过（`preview.111`）；Round 8 为 Debug 三源接入多候选线路与失败切换，经两路独立复核及修复后，本地纯 JVM harness 通过 80 个相关测试，仓库转公开后云端 run `51226131645` 的 `verify` 通过（629 个 JVM/Robolectric 测试、Lint 与 debug / release / androidTest 编译），尚未运行 Emulator QA 与 Release 发布。Round 9 修复再漫画搜索返回已删除旧库 ID 导致详情 NotFound 的问题，改用同源 PC 当前目录搜索接口并兼容 `comicList: null`，本地 81 个相关测试通过，随后云端 run `51334054523` 的 `verify` 通过（630 个 JVM/Robolectric 测试、Lint 与 debug / release / androidTest 编译），尚未运行 Emulator QA 与 Release 发布。Round 10 修复拷贝漫画 `chapter2` 因 App/Android UA 被服务端截断为前 5 页的问题，API / 网页请求改用桌面 Chrome UA，本地 81 个相关测试通过，随后云端 run `51953780273` 的 `verify` 通过（630 个 JVM/Robolectric 测试、Lint 与 debug / release / androidTest 编译），生成 `preview.115-debug` APK 供真机复验，尚未运行 Emulator QA 与 Release 发布。Round 11 修复拷贝漫画 `chapter2.contents` 乱序：解析按 `words` 页码映射重排并校验排列，本地 82 个相关测试与线上逐页时间戳复验通过，待新一轮云端 verify 与 APK 发布。它仍是一个 **debug 签名技术预览**：没有生产签名/AAB/商店材料，未做 API 26/35/36、TalkBack、200% 字体、旋转/进程死亡的完整人工验收。任何公开分发前应基于发布时的完整 CI run、artifact 与人工设备检查重新验收；本文不构成法律意见。

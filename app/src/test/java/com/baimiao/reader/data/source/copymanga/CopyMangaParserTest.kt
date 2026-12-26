@@ -158,6 +158,40 @@ class CopyMangaParserTest {
     }
 
     @Test
+    fun `api page payload reorders shuffled contents by words`() {
+        val pages = parser.parsePages(
+            """
+            {
+              "code": 200,
+              "results": {
+                "chapter": {
+                  "contents": [
+                    {"url": "https://img.example/2.jpg"},
+                    {"url": "https://img.example/0.jpg"},
+                    {"url": "https://img.example/1.jpg"}
+                  ],
+                  "words": [2, 0, 1]
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(
+            listOf("https://img.example/0.jpg", "https://img.example/1.jpg", "https://img.example/2.jpg"),
+            pages.map { it.imageUrl },
+        )
+        assertEquals(listOf(0, 1, 2), pages.map { it.index })
+
+        val invalid = runCatching {
+            parser.parsePages(
+                """{"code":200,"results":{"chapter":{"contents":[{"url":"a"},{"url":"b"}],"words":[0,0]}}}""",
+            )
+        }.exceptionOrNull()
+        assertTrue("expected Parse, was $invalid", invalid is SourceException.Parse)
+    }
+
+    @Test
     fun `api page payload maps contents`() {
         val pages = parser.parsePages(
             """

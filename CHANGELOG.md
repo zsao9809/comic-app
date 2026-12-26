@@ -69,6 +69,7 @@
 
 ### Fixed
 
+- 修复拷贝漫画章节图片乱序：`chapter2.contents` 后半段会被服务端打乱，解析现按 `words` 页码映射重排，`words` 异常时回退候选端点
 - 修复拷贝漫画部分章节只显示 5 页：API 请求改发桌面 Chrome UA，避免服务端对移动 / Android UA 截断 `chapter2` 为前 5 页（同一话实测桌面 UA 29 页、Baimiao/Android UA 5 页）
 - 修复再漫画搜索结果多为旧库条目、点进详情提示“没有找到这本作品”的问题：搜索改用同源当前目录接口 `/api/v1/comic2/search`，兼容 `comicList: null` 的空结果 / 尾页响应
 - JM 列表 / 搜索 / 详情首屏不再被域名发现与 `/setting` 预热长时间阻塞

@@ -531,9 +531,10 @@ class CopyMangaSourceTest {
               "results": {
                 "chapter": {
                   "contents": [
-                    {"url": "https://img.example/1.webp"},
-                    {"url": "https://img.example/2.webp"}
-                  ]
+                    {"url": "https://img.example/2.webp"},
+                    {"url": "https://img.example/1.webp"}
+                  ],
+                  "words": [1, 0]
                 }
               }
             }
