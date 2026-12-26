@@ -269,6 +269,9 @@ class CopyMangaSource internal constructor(
         .url(url)
         .header("Accept", "application/json")
         .header("Accept-Language", "zh-CN,zh;q=0.9")
+        // The chapter2 API returns only the first 5 pages for mobile/Android UAs; a desktop UA
+        // receives the full chapter (e.g. 29 vs 5 pages for the same chapter).
+        .header("User-Agent", DESKTOP_USER_AGENT)
         .header("platform", "1")
         .header("version", WEB_VERSION)
         .build()
@@ -277,11 +280,7 @@ class CopyMangaSource internal constructor(
         .url(url)
         .header("Accept", "text/html,application/xhtml+xml")
         .header("Accept-Language", "zh-CN,zh;q=0.9")
-        .header(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        )
+        .header("User-Agent", DESKTOP_USER_AGENT)
         .build()
 
     private suspend fun <T> guarded(block: suspend () -> T): T {
@@ -320,6 +319,9 @@ class CopyMangaSource internal constructor(
             "https://www.copy202602.com",
         )
         private const val WEB_VERSION = "2026.10.16"
+        private const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         private const val MAX_LIMIT = 100
         private const val CHAPTER_PAGE_SIZE = 500
         private val CCT_REGEX = Regex("""var cct = '([^']*)'""")

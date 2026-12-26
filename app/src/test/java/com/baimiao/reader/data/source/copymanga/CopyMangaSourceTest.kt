@@ -59,6 +59,7 @@ class CopyMangaSourceTest {
         assertEquals("/api/v3/search/comic", request.requestUrl!!.encodedPath)
         assertEquals("1", request.getHeader("platform"))
         assertEquals("2026.10.16", request.getHeader("version"))
+        assertDesktopUserAgent(request.getHeader("User-Agent"))
         assertEquals("海贼", request.requestUrl!!.queryParameter("q"))
         assertEquals(listOf("haizeiwang"), page.items.map { it.id })
         assertEquals(false, page.hasMore)
@@ -84,7 +85,9 @@ class CopyMangaSourceTest {
         )
         assertTrue(pages.first().index == 0)
 
-        val paths = (1..4).map { server.takeRequest().requestUrl!!.encodedPath }
+        val requests = (1..4).map { server.takeRequest() }
+        requests.forEach { assertDesktopUserAgent(it.getHeader("User-Agent")) }
+        val paths = requests.map { it.requestUrl!!.encodedPath }
         assertEquals(
             listOf(
                 "/api/v3/comic2/haizeiwang",
@@ -113,6 +116,7 @@ class CopyMangaSourceTest {
         assertEquals("1", request.requestUrl!!.queryParameter("platform"))
         assertEquals("1", request.getHeader("platform"))
         assertEquals("2026.10.16", request.getHeader("version"))
+        assertDesktopUserAgent(request.getHeader("User-Agent"))
     }
 
     @Test
@@ -416,6 +420,14 @@ class CopyMangaSourceTest {
         val elapsedMs = (System.nanoTime() - cancelStartedAt) / 1_000_000L
 
         assertTrue("cancellation should be prompt, took ${elapsedMs}ms", elapsedMs < 1_000L)
+    }
+
+    private fun assertDesktopUserAgent(userAgent: String?) {
+        assertTrue(
+            "expected desktop UA, was $userAgent",
+            userAgent.orEmpty().startsWith("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"),
+        )
+        assertTrue("app/mobile UA must not be sent", !userAgent.orEmpty().contains("Android"))
     }
 
     private fun jsonResponse(body: String): MockResponse = MockResponse()
