@@ -35,7 +35,7 @@ fun AboutScreen(onBack: () -> Unit, onPrivacy: () -> Unit) {
     val contentBody = buildString {
         append("默认内容源为咚漫官网公开的免费章节，可选 MangaDex 公共 API（仅安全分级的中文与繁体中文内容）。")
         if (BuildConfig.DEBUG) {
-            append("当前为 Debug 个人预览，还注册非官方聚合源「漫画社」「再漫画」「拷贝漫画」、成人内容源「JMComic」与演示书库，仅供作者个人调试使用，release 构建不注册；JMComic 首次选择前需确认已成年并了解成人内容分级。")
+            append("当前为 Debug 个人预览，还注册非官方聚合源「漫画社」「再漫画」「拷贝漫画」、成人内容源「JMComic」「E站（E-Hentai）」与演示书库，仅供作者个人调试使用，release 构建不注册；两个成人源首次选择前需确认已成年并了解成人内容分级。")
         }
         append("白描不托管漫画，也不绕过任何付费或登录限制。作品与汉化内容归原作者、出版方与汉化组所有，请在条件允许时支持正版。")
     }

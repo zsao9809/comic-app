@@ -7,8 +7,9 @@ class SourceRegistry(sources: List<ComicSource>) {
 
     /**
      * Official sources always come first (Dongman default, then MangaDex), followed by debug-only
-     * personal/aggregator sources in registration order, with the adult source and demo catalog
-     * last. Keeping the ordering here guarantees JMComic can never surface as the first source.
+     * personal/aggregator sources in registration order, with the debug-only adult sources
+     * (JMComic, E站/E-Hentai) and demo catalog last. Keeping the ordering here guarantees an adult
+     * source can never surface as the first source.
      */
     val all: List<ComicSource> = sources.sortedBy { sourceRank(it) }
 
@@ -39,7 +40,8 @@ class SourceRegistry(sources: List<ComicSource>) {
 private fun sourceRank(source: ComicSource): Int = when {
     source.id == SourceRegistry.DEFAULT_SOURCE_ID -> 0
     source.isOfficial -> 1
-    source.id == ComicSource.SOURCE_ID_JMCOMIC -> 3
+    source.id == ComicSource.SOURCE_ID_JMCOMIC ||
+        source.id == ComicSource.SOURCE_ID_EHENTAI -> 3
     source.id == "demo" -> 4
     else -> 2
 }

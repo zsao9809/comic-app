@@ -18,6 +18,8 @@ import com.baimiao.reader.data.repository.DownloadRepository
 import com.baimiao.reader.data.repository.LibraryRepository
 import com.baimiao.reader.data.repository.ReadingRepository
 import com.baimiao.reader.data.repository.SearchHistoryRepository
+import com.baimiao.reader.data.source.EhentaiProvider
+import com.baimiao.reader.data.source.EhentaiProviderFactory
 import com.baimiao.reader.data.source.EndpointPreferenceStore
 import com.baimiao.reader.data.source.JmComicProvider
 import com.baimiao.reader.data.source.JmComicProviderFactory
@@ -127,6 +129,13 @@ class AppContainer(context: Context) {
     private val jmComicProvider: JmComicProvider =
         JmComicProviderFactory.create(appContext, baseOkHttpClient)
 
+    /**
+     * Debug builds supply the live E站 (E-Hentai) source and `ehimg://` fetcher from `src/debug`;
+     * release builds compile a no-op provider with no E-Hentai implementation.
+     */
+    private val ehentaiProvider: EhentaiProvider =
+        EhentaiProviderFactory.create(appContext, baseOkHttpClient)
+
     val database: BaimiaoDatabase = BaimiaoDatabase.build(appContext)
     val networkMonitor: NetworkMonitor = NetworkMonitor(appContext)
 
@@ -174,6 +183,7 @@ class AppContainer(context: Context) {
             zaimanhuaSource?.let(::add)
             copyMangaSource?.let(::add)
             jmComicProvider.source?.let(::add)
+            ehentaiProvider.source?.let(::add)
             demoSource?.let(::add)
         },
     )
@@ -239,6 +249,7 @@ class AppContainer(context: Context) {
         ImageLoader.Builder(appContext)
             .components {
                 jmComicProvider.imageFetcherFactory?.let { factory -> add(factory) }
+                ehentaiProvider.imageFetcherFactory?.let { factory -> add(factory) }
                 add(OkHttpNetworkFetcherFactory(callFactory = { okHttpClient }))
             }
             .diskCache {

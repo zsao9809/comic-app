@@ -28,7 +28,7 @@
 
 | 区域 | 已实现 |
 | --- | --- |
-| 发现 | 咚漫官方免费条漫（默认源）、MangaDex 中文内容、JMComic（仅 Debug 个人预览）、热门 / 最新、关键词搜索、题材 / 状态 / 排序筛选、分页加载、搜索历史 |
+| 发现 | 咚漫官方免费条漫（默认源）、MangaDex 中文内容、JMComic 与 E站 / E-Hentai（成人源，需年龄确认，仅 Debug 个人预览）、热门 / 最新、关键词搜索、题材 / 状态 / 排序筛选、分页加载、搜索历史 |
 | 书架 | 收藏与进度合并、在读 / 未开始筛选、最近阅读 / 加入 / 标题排序、检查更新 |
 | 作品详情 | 沉浸式封面、来源与章节数、收藏、章节正倒序、逐话下载、已读 / 进度标记 |
 | 阅读器 | 纵向 / 分页、方向、缩放、进度拖动、章节切换、自动隐藏控制栏、离线内容、阅读设置即时生效、页码开关 |
@@ -39,7 +39,7 @@
 
 ## 内容源与版权
 
-正式构建注册 **咚漫官网公开免费章节**（默认内容源）与 **MangaDex 公共 API** 两个远程内容源；Debug 预览额外注册非官方聚合源「漫画社」「再漫画」「拷贝漫画」，仅供作者个人使用，release 构建不注册。咚漫只读取官网公开的免费页面，不绕过登录、付费或地区限制；MangaDex 只请求安全内容分级与中文 / 繁体中文章节，不再补入英文。Debug 预览另注册「JMComic」：使用禁漫官方 App 的移动端接口，只读公开免费内容，不爬取网页端，接口内容按成人分级（`ContentRating.PORNOGRAPHIC`）标记；该源仅 Debug 注册，release 构建不注册，仅供作者个人调试，公开发布前应移除。白描不托管漫画；正式构建不内置第三方聚合站点，Debug 个人预览的漫画社/再漫画/拷贝漫画仅供作者个人使用，公开发布前应移除。Debug 构建还包含一个完全原创的虚构演示书库，仅用于 UI 测试与截图。Debug 聚合源均支持多候选线路与失败切换（漫画社 `www.311s.com` / `311s.com`；再漫画 `v4api.zaimanhua.com` / `v3api.zaimanhua.com`；拷贝漫画 `api.copy202601.com` / `api.copy202602.com` 等 API 与网页候选），失败线路指数冷却并在本机记住可用线路，可在内容源信息页重置。
+正式构建注册 **咚漫官网公开免费章节**（默认内容源）与 **MangaDex 公共 API** 两个远程内容源；Debug 预览额外注册非官方聚合源「漫画社」「再漫画」「拷贝漫画」，仅供作者个人使用，release 构建不注册。咚漫只读取官网公开的免费页面，不绕过登录、付费或地区限制；MangaDex 只请求安全内容分级与中文 / 繁体中文章节，不再补入英文。Debug 预览另注册「JMComic」：使用禁漫官方 App 的移动端接口，只读公开免费内容，不爬取网页端，接口内容按成人分级（`ContentRating.PORNOGRAPHIC`）标记；该源仅 Debug 注册，release 构建不注册，仅供作者个人调试，公开发布前应移除。Debug 预览还注册「E站（E-Hentai）」成人内容源：仅匿名读取 e-hentai.org 公开画廊页面，不登录、不保存 Cookie，不接入 ExHentai 账号内容（ExHentai 需要登录 Cookie，未集成，仅作为测速域名候选）；提供最新 / 热门 / 搜索 / 详情 / 阅读，列表与搜索为游标分页，章节页清单拉取全部批次并校验数量与顺序（不做截断），图片懒解析并在过期时重新加载；内容按成人分级标记，首次选择前需确认已成年，仅 Debug 注册，release 构建不注册，公开发布前应移除。白描不托管漫画；正式构建不内置第三方聚合站点，Debug 个人预览的漫画社/再漫画/拷贝漫画/E站仅供作者个人使用，公开发布前应移除。Debug 构建还包含一个完全原创的虚构演示书库，仅用于 UI 测试与截图。Debug 聚合源均支持多候选线路与失败切换（漫画社 `www.311s.com` / `311s.com`；再漫画 `v4api.zaimanhua.com` / `v3api.zaimanhua.com`；拷贝漫画 `api.copy202601.com` / `api.copy202602.com` 等 API 与网页候选），失败线路指数冷却并在本机记住可用线路，可在内容源信息页重置。
 
 如果你计划商用或上架，请先阅读 [docs/LEGAL.md](docs/LEGAL.md) 并就所在地区的版权、备案、隐私和未成年人保护要求咨询专业人士。
 
@@ -90,7 +90,7 @@
 ```
 app/src/main/java/com/baimiao/reader/
   core/model/       领域模型与章节排序
-  data/source/      ComicSource、MangaDex、咚漫、演示源
+  data/source/      ComicSource、MangaDex、咚漫、演示源；Debug 源集含漫画社/再漫画/拷贝漫画/JMComic/E站（release 不注册）
   data/local/       Room
   data/repository/  目录、书架、阅读、下载、搜索历史
   data/download/    DownloadStore、WorkManager Worker

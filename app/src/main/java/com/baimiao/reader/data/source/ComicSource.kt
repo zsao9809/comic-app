@@ -29,10 +29,10 @@ interface ComicSource {
 
     /**
      * Whether this source serves adult content and requires an explicit age/content confirmation
-     * before it can be selected. Only the debug-only JMComic source currently opts in.
+     * before it can be selected. Only the debug-only adult sources (JMComic, E站/E-Hentai) opt in.
      */
     val isAdultContent: Boolean
-        get() = id == SOURCE_ID_JMCOMIC
+        get() = id == SOURCE_ID_JMCOMIC || id == SOURCE_ID_EHENTAI
 
     /**
      * Whether [pages] honours the data-saver preference. Only MangaDex provides lower-resolution
@@ -61,7 +61,8 @@ interface ComicSource {
             SOURCE_ID_DONGMAN,
             SOURCE_ID_MANHUASHE,
             SOURCE_ID_ZAIMANHUA,
-            SOURCE_ID_COPYMANGA -> emptySet()
+            SOURCE_ID_COPYMANGA,
+            SOURCE_ID_EHENTAI -> emptySet()
             SOURCE_ID_JMCOMIC -> setOf(MangaSort.POPULAR, MangaSort.LATEST)
             else -> MangaSort.entries.toSet()
         }
@@ -78,6 +79,7 @@ interface ComicSource {
     val supportsStatusFilter: Boolean
         get() = when (id) {
             SOURCE_ID_JMCOMIC,
+            SOURCE_ID_EHENTAI,
             SOURCE_ID_MANHUASHE,
             SOURCE_ID_ZAIMANHUA,
             SOURCE_ID_COPYMANGA -> false
@@ -102,7 +104,8 @@ interface ComicSource {
     val supportsTagWithQuery: Boolean
         get() = when (id) {
             SOURCE_ID_MANHUASHE,
-            SOURCE_ID_JMCOMIC -> false
+            SOURCE_ID_JMCOMIC,
+            SOURCE_ID_EHENTAI -> false
             else -> true
         }
 
@@ -115,7 +118,8 @@ interface ComicSource {
         get() = when (id) {
             SOURCE_ID_DONGMAN,
             SOURCE_ID_ZAIMANHUA,
-            SOURCE_ID_COPYMANGA -> false
+            SOURCE_ID_COPYMANGA,
+            SOURCE_ID_EHENTAI -> false
             else -> true
         }
 
@@ -131,6 +135,7 @@ interface ComicSource {
             SOURCE_ID_MANGADEX -> true
             SOURCE_ID_DONGMAN,
             SOURCE_ID_JMCOMIC,
+            SOURCE_ID_EHENTAI,
             SOURCE_ID_MANHUASHE,
             SOURCE_ID_ZAIMANHUA,
             SOURCE_ID_COPYMANGA,
@@ -145,13 +150,16 @@ interface ComicSource {
      * Whether the current search API can look up works by author name.
      *
      * Defaults to `true` so every existing source keeps its behaviour. A source that only supports
-     * title queries can opt out; the details screen then explains that author search is
-     * unavailable instead of navigating to an empty result page.
+     * title queries can opt out (E站/E-Hentai has no author search); the details screen then
+     * explains that author search is unavailable instead of navigating to an empty result page.
      */
-    val supportsAuthorSearch: Boolean get() = true
+    val supportsAuthorSearch: Boolean get() = id != SOURCE_ID_EHENTAI
 
-    /** Whether tags can be searched directly by tag name from the details screen. */
-    val supportsTagSearch: Boolean get() = true
+    /**
+     * Whether tags can be searched directly by tag name from the details screen. E站/E-Hentai
+     * returns free-form gallery tags without a searchable tag catalogue, so it opts out.
+     */
+    val supportsTagSearch: Boolean get() = id != SOURCE_ID_EHENTAI
 
     /**
      * Whether the source exposes a manual network-state reset in the source info screen.
@@ -212,6 +220,7 @@ interface ComicSource {
         const val SOURCE_ID_MANHUASHE = "manhuashe"
         const val SOURCE_ID_ZAIMANHUA = "zaimanhua"
         const val SOURCE_ID_COPYMANGA = "copymanga"
+        const val SOURCE_ID_EHENTAI = "ehentai"
         const val SOURCE_ID_DEMO = "demo"
     }
 }

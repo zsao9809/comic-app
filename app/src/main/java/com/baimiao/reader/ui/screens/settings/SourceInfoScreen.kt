@@ -145,7 +145,7 @@ fun SourceInfoScreen(
                     if (personalSources.isNotEmpty()) {
                         SourceGroupHeader(
                             title = "Debug 个人预览源",
-                            subtitle = "非官方聚合源、成人源与演示书库，仅供作者个人调试；release 构建不注册",
+                            subtitle = "非官方聚合源、成人源（JMComic、E站）与演示书库，仅供作者个人调试；release 构建不注册",
                         )
                         personalSources.forEach { source ->
                             val adultConfirmed = !source.isAdultContent ||
@@ -184,7 +184,7 @@ fun SourceInfoScreen(
                         if (isDebugBuild) {
                             Spacer(Modifier.height(12.dp))
                             LegalParagraph(
-                                "Debug 个人预览还注册非官方聚合源「漫画社」「再漫画」「拷贝漫画」以及成人内容源「JMComic」，仅供作者个人调试使用，release 构建不注册。JMComic 通过禁漫官方 App 的移动端接口只读取公开免费内容，不爬取网页端，内容按成人分级标记；首次选择前必须确认已成年并了解内容分级，确认前不显示其外部网站链接。所有作品、封面与汉化内容的版权归原平台、原作者、出版方与汉化组所有。",
+                                "Debug 个人预览还注册非官方聚合源「漫画社」「再漫画」「拷贝漫画」以及成人内容源「JMComic」「E站（E-Hentai）」，仅供作者个人调试使用，release 构建不注册。JMComic 通过禁漫官方 App 的移动端接口只读取公开免费内容，不爬取网页端，内容按成人分级标记；E站仅匿名读取 e-hentai.org 公开画廊页面，不登录、不保存 Cookie，也不接入 ExHentai 账号内容，内容按成人分级标记；首次选择任一成人源前必须确认已成年并了解内容分级，确认前不显示其外部网站链接与测速入口。所有作品、封面与汉化内容的版权归原平台、原作者、出版方与汉化组所有。",
                             )
                         }
                         Spacer(Modifier.height(12.dp))
@@ -356,7 +356,7 @@ private fun SourceCard(
             if (source.isAdultContent && !adultConfirmed) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "年满 18 岁并确认内容分级后显示外部网站",
+                    text = "年满 18 岁并确认内容分级后显示外部网站与测速",
                     style = MaterialTheme.typography.labelSmall,
                     color = BaimiaoTheme.colors.inkMuted,
                 )
@@ -385,20 +385,22 @@ private fun SourceCard(
                 },
             )
         }
-        Spacer(Modifier.height(4.dp))
-        BaimiaoInlineAction(
-            text = "测速「${source.name}」",
-            onClick = onSpeedTest,
-            modifier = Modifier.testTag("source_speed_test_${source.id}"),
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.Speed,
-                    contentDescription = null,
-                    tint = BaimiaoTheme.colors.indigo,
-                    modifier = Modifier.size(14.dp),
-                )
-            },
-        )
+        if (!(source.isAdultContent && !adultConfirmed)) {
+            Spacer(Modifier.height(4.dp))
+            BaimiaoInlineAction(
+                text = "测速「${source.name}」",
+                onClick = onSpeedTest,
+                modifier = Modifier.testTag("source_speed_test_${source.id}"),
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Speed,
+                        contentDescription = null,
+                        tint = BaimiaoTheme.colors.indigo,
+                        modifier = Modifier.size(14.dp),
+                    )
+                },
+            )
+        }
         if (onResetNetwork != null) {
             Spacer(Modifier.height(2.dp))
             BaimiaoInlineAction(

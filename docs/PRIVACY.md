@@ -1,6 +1,6 @@
 # Privacy policy · 隐私政策
 
-_Last updated: 2026-12-23._
+_Last updated: 2026-12-27._
 
 Baimiao is local-first. It does not create an account, does not include advertising, analytics, crash-reporting or social SDKs, and by default does not upload your library, reading history or search history. The only upload path is the optional WebDAV sync that you configure yourself, described below.
 
@@ -17,8 +17,8 @@ This data remains until you clear it in Settings, delete a download, or uninstal
 
 The default source is Dongman (official free public chapters); MangaDex is an optional public-API source. When you use discovery, search, details, online reading or download:
 
-- Direct HTTPS requests are made to the selected source and its image CDN: Dongman (`m.dongmanmanhua.cn`, `cdn.dongmanmanhua.cn`, `cdn-sns.dongmanmanhua.cn`), MangaDex (`api.mangadex.org`, `uploads.mangadex.org`, `*.mangadex.network`), or — in debug-only personal preview builds — the unofficial aggregators Manhuashe (`www.311s.com`, `311s.com`, `comic.5um.net`, `manhua.5um.net`), Zaimanhua (`v4api.zaimanhua.com`, `v3api.zaimanhua.com`, `images.zaimanhua.com`, `i.zaimanhua.com`), CopyManga (`api.copy202601.com`, `api.copy202602.com`, `api.copy4000.com`, `api.manga2026.xyz`, `api.mangacopy.com`, `www.copy4000.com`, `www.mangacopy.com`, `www.copy202601.com`, `www.copy202602.com`, `*.mangafunb.fun`), and JMComic (the official JMComic app's mobile API and rotating image CDNs, including its domain-server text files that publish the current API / image hosts). Debug builds also include an offline fictional demo catalog that makes no network requests.
-- Requests include your IP address, the app User-Agent, the requested manga/chapter identifiers, and — when you search — the search text. Each source processes these requests under its own terms and privacy policy.
+- Direct HTTPS requests are made to the selected source and its image CDN: Dongman (`m.dongmanmanhua.cn`, `cdn.dongmanmanhua.cn`, `cdn-sns.dongmanmanhua.cn`), MangaDex (`api.mangadex.org`, `uploads.mangadex.org`, `*.mangadex.network`), or — in debug-only personal preview builds — the unofficial aggregators Manhuashe (`www.311s.com`, `311s.com`, `comic.5um.net`, `manhua.5um.net`), Zaimanhua (`v4api.zaimanhua.com`, `v3api.zaimanhua.com`, `images.zaimanhua.com`, `i.zaimanhua.com`), CopyManga (`api.copy202601.com`, `api.copy202602.com`, `api.copy4000.com`, `api.manga2026.xyz`, `api.mangacopy.com`, `www.copy4000.com`, `www.mangacopy.com`, `www.copy202601.com`, `www.copy202602.com`, `*.mangafunb.fun`), JMComic (the official JMComic app's mobile API and rotating image CDNs, including its domain-server text files that publish the current API / image hosts), and E站 / E-Hentai (`e-hentai.org` public gallery pages, `ehgt.org`, `*.hath.network` and other image hosts returned by the viewer pages; `exhentai.org` is listed only as a speed-test probe candidate and requires login cookies, so the anonymous source does not log in or use ExHentai content). Debug builds also include an offline fictional demo catalog that makes no network requests.
+- Requests include your IP address, a User-Agent (the app UA, or a desktop browser UA where a source requires it), the requested gallery/chapter identifiers, and — when you search — the search text. Each source processes these requests under its own terms and privacy policy.
 - Only when you explicitly test the connection or run WebDAV sync/upload/download actions, direct HTTPS requests are sent to the WebDAV server you entered, using Basic Auth with the saved username and password. The sync file contains only bookshelf entries, reading history, chapter progress and sync metadata (format, version, source, timestamp). Search history, app preferences, content-source selection, adult confirmation, downloads, image cache and WebDAV credentials are not included.
 - Baimiao has no proxy or hosted sync server and does not receive a copy of those requests. Your chosen WebDAV server processes them under its own terms and privacy policy.
 
@@ -28,7 +28,7 @@ The default source is Dongman (official free public chapters); MangaDex is an op
 
 ## Children and content
 
-MangaDex requests use its `safe` content rating only; Dongman only exposes free public chapters. Debug preview builds additionally register the unofficial JMComic source: its responses are marked as pornographic, and the app requires an explicit age/content confirmation the first time the source is selected; its external website link is hidden until that confirmation is given. The source is never registered in release builds. The app is not directed at children under 13. No identity-based age verification, parental control or real-name system is included in this preview.
+MangaDex requests use its `safe` content rating only; Dongman only exposes free public chapters. Debug preview builds additionally register the unofficial JMComic source and the E站 (E-Hentai) source: both serve adult galleries marked as pornographic. E-Hentai anonymously reads public `e-hentai.org` pages without logging in, storing cookies or using ExHentai account content. For both sources the app requires an explicit age/content confirmation the first time the source is selected, and the external website link and speed-test entry are hidden until that confirmation is given. Neither source is registered in release builds. The app is not directed at children under 13. No identity-based age verification, parental control or real-name system is included in this preview.
 
 ## Your choices
 

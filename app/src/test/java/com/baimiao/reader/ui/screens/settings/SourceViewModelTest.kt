@@ -85,7 +85,7 @@ class SourceViewModelTest {
     }
 
     @Test
-    fun `registry orders official sources first and jmcomic last`() {
+    fun `registry orders official sources first and adult sources before demo`() {
         val ordered = SourceRegistry(
             listOf(
                 TestSource(id = "jmcomic", name = "JMComic"),
@@ -98,6 +98,28 @@ class SourceViewModelTest {
 
         assertEquals(
             listOf("dongman", "mangadex", "manhuashe", "jmcomic", "demo"),
+            ordered.all.map { it.id },
+        )
+        assertEquals(listOf("dongman", "mangadex"), ordered.official.map { it.id })
+    }
+
+    @Test
+    fun `registry orders ehentai alongside jmcomic before demo`() {
+        val ordered = SourceRegistry(
+            listOf(
+                TestSource(id = "jmcomic", name = "JMComic"),
+                TestSource(id = "demo", name = "演示书库"),
+                TestSource(id = "ehentai", name = "E站"),
+                TestSource(id = "manhuashe", name = "漫画社"),
+                TestSource(id = "mangadex", name = "MangaDex"),
+                TestSource(id = "dongman", name = "咚漫"),
+            ),
+        )
+
+        // Both adult sources share rank 3, so production registration order (JMComic then E站)
+        // is preserved; the fictional demo catalog stays last.
+        assertEquals(
+            listOf("dongman", "mangadex", "manhuashe", "jmcomic", "ehentai", "demo"),
             ordered.all.map { it.id },
         )
         assertEquals(listOf("dongman", "mangadex"), ordered.official.map { it.id })
@@ -184,6 +206,40 @@ class SourceViewModelTest {
     }
 
     @Test
+    fun `ehentai adult source requires age confirmation before it becomes active`() = runBlocking {
+        val dongman = TestSource(id = "dongman", name = "咚漫")
+        val ehentai = TestSource(id = "ehentai", name = "E站")
+        val viewModel = graph.track(
+            SourceViewModel(SourceRegistry(listOf(dongman, ehentai)), settings),
+        )
+        withTimeout(5_000) {
+            viewModel.state.first { it.sources.isNotEmpty() && it.activeSourceId == "dongman" }
+        }
+
+        viewModel.selectSource("ehentai")
+
+        val pending = withTimeout(5_000) {
+            viewModel.state.first { it.pendingAdultSource != null }
+        }
+        assertEquals("ehentai", pending.pendingAdultSource?.id)
+        assertEquals("dongman", settings.settings.first().activeSourceId)
+
+        viewModel.confirmAdultSource()
+
+        val selected = withTimeout(5_000) {
+            viewModel.state.first {
+                it.activeSourceId == "ehentai" &&
+                    it.pendingAdultSource == null &&
+                    it.message != null
+            }
+        }
+        assertTrue("ehentai" in selected.confirmedAdultSourceIds)
+        assertEquals("ehentai", settings.settings.first().activeSourceId)
+        assertTrue(selected.message.orEmpty().contains("已切换到「E站」"))
+        assertTrue(selected.message.orEmpty().contains("已确认成人内容"))
+    }
+
+    @Test
     fun `opening a website failure reports a nearby source-specific message`() = runBlocking {
         val dongman = TestSource(id = "dongman", name = "咚漫", websiteUrl = "https://example.invalid")
         val viewModel = graph.track(
@@ -213,7 +269,7 @@ private class TestSource(
     override val isOfficial: Boolean
         get() = id == ComicSource.SOURCE_ID_DONGMAN || id == ComicSource.SOURCE_ID_MANGADEX
     override val isAdultContent: Boolean
-        get() = id == ComicSource.SOURCE_ID_JMCOMIC
+        get() = id == ComicSource.SOURCE_ID_JMCOMIC || id == ComicSource.SOURCE_ID_EHENTAI
     override val supportsNetworkReset: Boolean = true
 
     var resetCalls: Int = 0
