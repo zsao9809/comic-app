@@ -25,9 +25,9 @@ import okio.buffer
  * a host-independent key, decodes off the main thread and returns a ready `Image` (or a streaming
  * source for GIFs).
  *
- * Raw bytes are stored in Coil's disk cache only after they are known to be usable: immediately for
- * GIFs, and after a successful decode for regular pages, so corrupt or error responses cannot
- * poison the cache.
+ * Raw bytes are stored in Coil's disk cache only after a full decode succeeds (bitmap for regular
+ * pages, frame decode for GIFs), and cached bytes are re-validated before use, so corrupt,
+ * truncated or placeholder responses cannot poison the cache.
  */
 internal class EhImageFetcher(
     private val downloader: EhImageDownloader,

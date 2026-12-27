@@ -12,7 +12,7 @@ import android.graphics.BitmapFactory
  */
 internal object EhImageCodec {
 
-    /** Cheap magic-number check for JPEG, PNG, GIF, WebP and AVIF/HEIF-style `ftyp` containers. */
+    /** Cheap magic-number check for JPEG, PNG, GIF and WebP before a full decode. */
     fun looksLikeImage(bytes: ByteArray): Boolean {
         if (bytes.size < 12) return false
         return when {
